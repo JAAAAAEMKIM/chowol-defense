@@ -5,47 +5,12 @@ import { GAME_CONFIG, COLORS, ENEMY_STATS, LANES, LANE_ORDER, LANE_DIVIDER_Y, SK
 import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
 import type { EnemyType, Lane, AugmentEffect } from '../types/GameTypes';
+import { BaseGameScene, EnemySprite } from './BaseGameScene';
 
-interface EnemySprite extends Phaser.GameObjects.Sprite {
-  enemyType: EnemyType;
-  lane: Lane;
-  hp: number;
-  maxHp: number;
-  speed: number;
-  baseSpeed: number; // Store original speed for slow effect
-  atk: number;
-  attackRange: number;
-  isElite: boolean;
-  isAttacking: boolean;
-  lastAttackTime: number;
-  healthBar: Phaser.GameObjects.Graphics;
-  isFrozen: boolean;
-  freezeEndTime: number;
-  isSlowed: boolean;
-  slowEndTime: number;
-  // 새로운 증강 효과용
-  burnEffect?: { endTime: number; dps: number; spreadable: boolean };
-  hitByProjectiles?: Set<string>; // 관통 중복 방지
-}
-
-export default class GameScene extends Phaser.Scene {
-  // Core game objects
-  private hero!: Phaser.GameObjects.Sprite;
-  private wall!: Phaser.GameObjects.Graphics;
-  private wallX!: number;
-
+export default class GameScene extends BaseGameScene {
   // Lane visuals
   private laneGraphics!: Phaser.GameObjects.Graphics;
-
-  // Enemy group with pooling
-  private enemies!: Phaser.Physics.Arcade.Group;
-
-  // Hero state
-  private currentLane: Lane = 'mid';
-  private isMovingLane: boolean = false;
-
-  // Combat
-  private lastAttackTime: number = 0;
+  private wall!: Phaser.GameObjects.Graphics;
 
   // Spawning
   private spawnTimer: number = 0;
@@ -58,23 +23,28 @@ export default class GameScene extends Phaser.Scene {
   private gateMeleeBlades: { sprite: Phaser.GameObjects.Sprite; damage: number; range: number; lastAttackTime: number; interval: number }[] = [];
   private attackDrones: { sprite: Phaser.GameObjects.Sprite; lastAttackTime: number; damage: number; interval: number }[] = [];
   private gateTurret?: { lastFireTime: number; damage: number; interval: number; knockback?: boolean };
-  private gateAuraLastTick: number = 0;
   private attackCounter: number = 0; // 번개 낙인용
   private momentumStacks: number = 0; // 기세 스택
   private projectileIdCounter: number = 0; // 관통 투사체 ID
   private lastMeteorTime: number = 0; // 유성우 타이머
   private mirrorHero?: Phaser.GameObjects.Sprite; // 분신
 
-  // Input handled via event listeners in setupInput()
-
   constructor() {
-    super({ key: 'GameScene' });
+    super('GameScene');
+  }
+
+  // Helper method to use effectSystem from BaseGameScene
+  private showDamageNumber(x: number, y: number, damage: number, isCrit: boolean): void {
+    this.effectSystem.showDamageNumber(x, y, damage, isCrit);
   }
 
   create(): void {
     // Reset state
     gameState.reset();
     this.currentLane = 'mid';
+
+    // Initialize systems (from BaseGameScene)
+    this.initializeSystems();
 
     // Create background
     this.createBackground();
@@ -108,44 +78,11 @@ export default class GameScene extends Phaser.Scene {
     eventManager.emit('wave:started', { wave: 1 });
   }
 
-  private createBackground(): void {
-    const bg = this.add.graphics();
-    bg.setDepth(-1);
+  protected createBackground(): void {
+    // Call parent implementation
+    super.createBackground();
 
-    // UI Area (top 30%) - dark sky/background
-    bg.fillStyle(0x1a1a2e, 1);
-    bg.fillRect(0, 0, GAME_CONFIG.WIDTH, LAYOUT.UI_AREA_PX);
-
-    // Add gradient effect to UI area
-    bg.fillStyle(0x16213e, 0.8);
-    bg.fillRect(0, LAYOUT.UI_AREA_PX - 40, GAME_CONFIG.WIDTH, 40);
-
-    // Game Area (bottom 70%) - grass-like background for each lane
-    const gameStartY = LAYOUT.GAME_AREA_START_Y;
-    const laneHeight = LAYOUT.GAME_AREA_PX / 3;
-    const colors = [0x3d6b3d, 0x4a7a4a, 0x3d6b3d]; // Green shades for each lane
-
-    LANE_ORDER.forEach((_lane, index) => {
-      const y = gameStartY + index * laneHeight;
-      bg.fillStyle(colors[index], 1);
-      bg.fillRect(0, y, GAME_CONFIG.WIDTH, laneHeight);
-    });
-
-    // Add subtle grass texture pattern in game area
-    bg.lineStyle(1, 0x2d5a2d, 0.3);
-    for (let i = 0; i < GAME_CONFIG.WIDTH; i += 40) {
-      for (let j = gameStartY + 20; j < GAME_CONFIG.HEIGHT - 20; j += 30) {
-        const offset = (j % 60 === 0) ? 20 : 0;
-        bg.lineBetween(i + offset, j, i + offset + 15, j - 8);
-        bg.lineBetween(i + offset, j, i + offset + 10, j - 12);
-      }
-    }
-
-    // Divider line between UI and game area
-    bg.lineStyle(3, 0x444466, 0.8);
-    bg.lineBetween(0, gameStartY, GAME_CONFIG.WIDTH, gameStartY);
-
-    // Add decorative elements
+    // Add GameScene-specific decorative elements
     this.createDecorations();
   }
 
@@ -249,17 +186,15 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  private createLaneVisuals(): void {
+  protected createLaneVisuals(): void {
+    // Call parent implementation
+    super.createLaneVisuals();
+
+    // Store reference for GameScene-specific use
     this.laneGraphics = this.add.graphics();
     this.laneGraphics.setDepth(0);
 
-    // Draw lane divider lines (within game area)
-    this.laneGraphics.lineStyle(2, 0x444466, 0.6);
-    LANE_DIVIDER_Y.forEach((y) => {
-      this.laneGraphics.lineBetween(0, y, GAME_CONFIG.WIDTH, y);
-    });
-
-    // Lane labels (subtle, on right side)
+    // Add lane labels (GameScene-specific)
     const laneNames = ['TOP', 'MID', 'BOT'];
     LANE_ORDER.forEach((lane, index) => {
       const y = LANES[lane].y;
@@ -272,9 +207,11 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  private createWall(): void {
-    this.wallX = GAME_CONFIG.WIDTH * 0.08; // Move wall further right for better visibility
+  protected createWall(): void {
+    // Call parent implementation
+    super.createWall();
 
+    // GameScene-specific: Store wall graphics reference
     this.wall = this.add.graphics();
     this.wall.setDepth(1);
 
@@ -365,72 +302,21 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private createHero(): void {
-    // Position hero BEHIND the wall (to the left)
-    const x = this.wallX - 30;
-    const y = LANES[this.currentLane].y;
+  protected createHero(): void {
+    // Call parent implementation
+    super.createHero();
 
-    // Use animated sprite if available, fallback to placeholder
-    const textureKey = this.textures.exists('hero_idle') ? 'hero_idle' : 'hero';
-    this.hero = this.add.sprite(x, y, textureKey);
-    this.hero.setDepth(5);
-
-    // Scale down the 192x192 sprites to fit game (0.5 * 1.5 = 0.75)
+    // GameScene-specific: Override scale for hero
     if (this.textures.exists('hero_idle')) {
       this.hero.setScale(0.75);
-      // Hero sprite faces left by default, so NO flip needed (enemies come from right, hero looks right at them)
-      // The sprite sheet has hero facing left, so we DON'T flip
-      // Play idle animation
-      if (this.anims.exists('hero_idle')) {
-        this.hero.play('hero_idle');
-      }
     }
-
-    // Hero indicator (shows which lane)
-    this.updateHeroPosition();
   }
 
-  private updateHeroPosition(): void {
-    const targetY = LANES[this.currentLane].y;
-    const targetX = this.wallX - 30; // Keep hero behind wall
+  protected setupInput(): void {
+    // Call parent implementation
+    super.setupInput();
 
-    if (this.isMovingLane) {
-      // Animate to new lane
-      this.tweens.add({
-        targets: this.hero,
-        y: targetY,
-        duration: 150,
-        ease: 'Power2',
-        onComplete: () => {
-          this.isMovingLane = false;
-        },
-      });
-    } else {
-      this.hero.y = targetY;
-    }
-    this.hero.x = targetX;
-
-    gameState.setHeroLane(this.currentLane);
-  }
-
-  private createEnemyPool(): void {
-    this.enemies = this.physics.add.group({
-      classType: Phaser.GameObjects.Sprite,
-      maxSize: 100,
-      runChildUpdate: false,
-    });
-  }
-
-  private setupInput(): void {
-    // Keyboard - using keydown events for lane movement
-    if (this.input.keyboard) {
-      this.input.keyboard.on('keydown-UP', () => this.moveHeroUp());
-      this.input.keyboard.on('keydown-DOWN', () => this.moveHeroDown());
-      this.input.keyboard.on('keydown-W', () => this.moveHeroUp());
-      this.input.keyboard.on('keydown-S', () => this.moveHeroDown());
-    }
-
-    // Touch - swipe up/down or tap on lane
+    // GameScene-specific: Add touch handler for lanes
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.handleTouch(pointer);
     });
@@ -452,30 +338,18 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private moveHeroUp(): void {
-    if (this.isMovingLane || gameState.isPaused()) return;
-
-    const currentIndex = LANE_ORDER.indexOf(this.currentLane);
-    if (currentIndex > 0) {
-      this.isMovingLane = true;
-      this.currentLane = LANE_ORDER[currentIndex - 1];
-      this.updateHeroPosition();
-      // Notify UI to update lane indicators
-      eventManager.emit('hero:lane_changed', { lane: this.currentLane });
-    }
+  protected moveHeroUp(): void {
+    if (gameState.isPaused()) return;
+    super.moveHeroUp();
+    // Notify UI to update lane indicators
+    eventManager.emit('hero:lane_changed', { lane: this.currentLane });
   }
 
-  private moveHeroDown(): void {
-    if (this.isMovingLane || gameState.isPaused()) return;
-
-    const currentIndex = LANE_ORDER.indexOf(this.currentLane);
-    if (currentIndex < LANE_ORDER.length - 1) {
-      this.isMovingLane = true;
-      this.currentLane = LANE_ORDER[currentIndex + 1];
-      this.updateHeroPosition();
-      // Notify UI to update lane indicators
-      eventManager.emit('hero:lane_changed', { lane: this.currentLane });
-    }
+  protected moveHeroDown(): void {
+    if (gameState.isPaused()) return;
+    super.moveHeroDown();
+    // Notify UI to update lane indicators
+    eventManager.emit('hero:lane_changed', { lane: this.currentLane });
   }
 
   private moveToLane(lane: Lane): void {
@@ -483,7 +357,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.isMovingLane = true;
     this.currentLane = lane;
-    this.updateHeroPosition();
+    this.animateHeroMove();
     // Notify UI to update lane indicators
     eventManager.emit('hero:lane_changed', { lane: this.currentLane });
   }
@@ -507,7 +381,7 @@ export default class GameScene extends Phaser.Scene {
       if (this.currentLane !== lane) {
         this.currentLane = lane;
         this.isMovingLane = true;
-        this.updateHeroPosition();
+        this.animateHeroMove();
       }
     });
 
@@ -540,9 +414,13 @@ export default class GameScene extends Phaser.Scene {
     // Update enemies (movement and attacking wall)
     this.updateEnemies(time, delta);
 
-    // 증강 시스템 업데이트
-    this.updateBurnEffects(delta);
-    this.updateGateAuraEffects(time);
+    // Update secondary weapons (from BaseGameScene)
+    this.updateSecondaryWeapons(time, delta);
+
+    // Update magic effects (from BaseGameScene)
+    this.updateMagicEffects(time, delta);
+
+    // GameScene-specific augment systems
     this.updateGateTurret(time);
     this.setupGateMelee();
     this.updateGateMelee(time);
@@ -550,7 +428,6 @@ export default class GameScene extends Phaser.Scene {
     this.updateAttackDrones(time);
     this.setupMirrorHero();
     this.updateMirrorHero(time);
-    this.updateMeteorShower(time);
 
     // Update wall visual
     this.drawWall();
@@ -617,24 +494,24 @@ export default class GameScene extends Phaser.Scene {
 
     if (this.spawnTimer >= adjustedInterval) {
       this.spawnTimer = 0;
-      this.spawnEnemy();
+      // Random lane
+      const lane = LANE_ORDER[Phaser.Math.Between(0, 2)];
+      // Random enemy type
+      const type = this.getRandomEnemyType();
+      const isElite = Math.random() < gameState.getDifficulty().eliteChance;
+      this.spawnEnemy(lane, type, isElite);
     }
   }
 
-  private spawnEnemy(): void {
-    // Random lane
-    const lane = LANE_ORDER[Phaser.Math.Between(0, 2)];
-
-    // Random enemy type
-    const type = this.getRandomEnemyType();
-    const isElite = Math.random() < gameState.getDifficulty().eliteChance;
+  protected spawnEnemy(lane: Lane, type: string, isElite: boolean): void {
+    const enemyType = type as EnemyType;
 
     const x = GAME_CONFIG.WIDTH * GAME_CONFIG.ENEMY_SPAWN_X;
     const y = LANES[lane].y + Phaser.Math.Between(-30, 30); // Slight Y variation within lane
 
     // Use animated sprite if available
-    const runKey = `enemy_${type}_run`;
-    const textureKey = this.textures.exists(runKey) ? runKey : `enemy_${type}`;
+    const runKey = `enemy_${enemyType}_run`;
+    const textureKey = this.textures.exists(runKey) ? runKey : `enemy_${enemyType}`;
 
     const enemy = this.enemies.get(x, y, textureKey) as EnemySprite;
     if (!enemy) return;
@@ -645,10 +522,10 @@ export default class GameScene extends Phaser.Scene {
     enemy.setVisible(true);
 
     // Set enemy data
-    const stats = ENEMY_STATS[type.toUpperCase() as keyof typeof ENEMY_STATS];
+    const stats = ENEMY_STATS[enemyType.toUpperCase() as keyof typeof ENEMY_STATS];
     const hpMult = gameState.getDifficulty().hpMultiplier;
 
-    enemy.enemyType = type;
+    enemy.enemyType = enemyType;
     enemy.lane = lane;
     enemy.maxHp = Math.floor(stats.HP * hpMult * (isElite ? 3 : 1));
     enemy.hp = enemy.maxHp;
@@ -683,7 +560,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     // Play run animation if available
-    const animKey = `enemy_${type}_run`;
+    const animKey = `enemy_${enemyType}_run`;
     if (this.anims.exists(animKey)) {
       enemy.play(animKey);
     }
@@ -693,7 +570,7 @@ export default class GameScene extends Phaser.Scene {
 
     eventManager.emit('enemy:spawned', {
       enemyId: enemy.name || `enemy_${Date.now()}`,
-      type,
+      type: enemyType,
       isElite,
     });
   }
@@ -739,74 +616,33 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private updateCombat(time: number): void {
-    const hero = gameState.getHero();
-    const attackInterval = 1000 / hero.atkSpeed;
-
-    if (time - this.lastAttackTime < attackInterval) {
-      return;
-    }
-
-    // Find nearest enemy IN CURRENT LANE (no range limit)
-    const target = this.findNearestEnemyInLane();
-    if (!target) return;
-
-    this.lastAttackTime = time;
-    this.attackEnemy(target);
+  protected updateCombat(time: number): void {
+    // Use base class combat system
+    super.updateCombat(time);
   }
 
-  private findNearestEnemyInLane(): EnemySprite | null {
-    const heroX = this.hero.x;
-    let nearest: EnemySprite | null = null;
-    let nearestDist = Infinity;
-
-    this.enemies.children.each((child) => {
-      const enemy = child as EnemySprite;
-      if (!enemy.active) return true;
-
-      // Only attack enemies in hero's current lane
-      if (enemy.lane !== this.currentLane) return true;
-
-      // Target enemies at any position (including those at wall)
-      // Use absolute distance to find nearest
-      const dist = Math.abs(enemy.x - heroX);
-      if (dist < nearestDist) {
-        nearestDist = dist;
-        nearest = enemy;
-      }
-      return true;
-    });
-
-    return nearest;
-  }
-
-  private attackEnemy(enemy: EnemySprite): void {
-    const hero = gameState.getHero();
-
-    // Calculate damage
-    const isCrit = Math.random() < hero.critChance;
-    let damage = hero.atk;
+  protected attackEnemy(enemy: EnemySprite, _time: number): void {
+    // GameScene-specific: Apply momentum stacks and executioner
+    let damageMultiplier = 1;
 
     // 기세 스택 적용
     if (this.momentumStacks > 0) {
-      damage *= (1 + this.momentumStacks * 0.03);
+      damageMultiplier *= (1 + this.momentumStacks * 0.03);
     }
 
-    // 처형자 효과 (HP 30% 이하 적)
-    const executionerAugment = this.getAugmentByType('conditional');
-    if (executionerAugment && executionerAugment.effect.type === 'conditional') {
-      if (executionerAugment.effect.condition === 'target_hp_below_30' && enemy.hp / enemy.maxHp < 0.3) {
-        damage *= 2; // +100% 피해
-      }
-    }
+    // Store original damage calculation from combat system
+    const result = this.combatSystem.calculateDamage(enemy.hp / enemy.maxHp);
+    let damage = result.damage * damageMultiplier;
+    const isCrit = result.isCrit;
 
-    if (isCrit) {
-      damage *= hero.critDamage;
+    // 처형자 효과
+    if (result.isExecute) {
+      damage = this.combatSystem.applyExecutioner(damage);
     }
-    damage = Math.floor(damage);
 
     // 공격 카운터 증가 (번개 낙인용)
     this.attackCounter++;
+    const attackResult = this.combatSystem.onAttack();
 
     // Play hero attack animation if available
     if (this.anims.exists('hero_attack')) {
@@ -818,68 +654,32 @@ export default class GameScene extends Phaser.Scene {
       });
     }
 
-    // 투사체 증강 확인
+    // 투사체 발사 (증강 확인)
     const projectileAugment = this.getProjectileAugment();
-
     if (projectileAugment) {
       this.fireAugmentedProjectile(enemy, damage, isCrit, projectileAugment);
     } else {
-      // Show projectile that tracks enemy in real-time
-      this.showTrackingProjectile(this.hero.x, this.hero.y, enemy, damage, isCrit);
+      // Use projectile system from base class
+      const hasProjectileAugment = this.projectileSystem.fireWithAugment(
+        this.hero.x,
+        this.hero.y,
+        enemy,
+        enemy.lane,
+        damage,
+        isCrit
+      );
+
+      if (!hasProjectileAugment) {
+        this.projectileSystem.fireBasic(this.hero.x, this.hero.y, enemy, damage, isCrit);
+      }
     }
 
-    // 마법 효과 적용
-    this.applyMagicEffectsOnAttack(enemy, damage, isCrit);
-  }
+    // 마법 효과 적용 (use magicEffectSystem from base)
+    this.magicEffectSystem.applyMagicEffectsOnAttack(enemy, damage, isCrit, attackResult.attackCount);
 
-  private applyHitFeedback(enemy: EnemySprite, isCrit: boolean): void {
-    // Flash white
-    enemy.setTint(0xffffff);
-
-    // Knockback effect (push enemy back)
-    const knockbackDist = isCrit ? 25 : 12;
-
-    this.tweens.add({
-      targets: enemy,
-      x: enemy.x + knockbackDist,
-      duration: 80,
-      ease: 'Power2',
-      yoyo: true,
-      onComplete: () => {
-        // Restore tint after knockback
-        if (enemy.active) {
-          if (enemy.isFrozen) {
-            enemy.setTint(0x00ffff);
-          } else if (enemy.isSlowed) {
-            enemy.setTint(0x888888);
-          } else if (enemy.isElite) {
-            enemy.setTint(COLORS.ELITE_TINT);
-          } else {
-            enemy.clearTint();
-          }
-        }
-      },
-    });
-
-    // Shake effect for crits
-    if (isCrit) {
-      this.tweens.add({
-        targets: enemy,
-        y: enemy.y - 5,
-        duration: 50,
-        yoyo: true,
-        repeat: 2,
-      });
-    }
-
-    // Brief stagger (pause animation)
-    if (enemy.anims && enemy.anims.isPlaying) {
-      enemy.anims.pause();
-      this.time.delayedCall(150, () => {
-        if (enemy.active && enemy.anims) {
-          enemy.anims.resume();
-        }
-      });
+    // 번개 낙인 트리거
+    if (attackResult.triggerLightningBrand) {
+      this.effectSystem.showLightning(enemy.x, enemy.y);
     }
   }
 
@@ -1092,7 +892,7 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private killEnemy(enemy: EnemySprite): void {
+  protected killEnemy(enemy: EnemySprite): void {
     const type = enemy.enemyType;
     const stats = ENEMY_STATS[type.toUpperCase() as keyof typeof ENEMY_STATS];
 
@@ -1170,25 +970,6 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private releaseEnemy(enemy: EnemySprite): void {
-    enemy.setActive(false);
-    enemy.setVisible(false);
-
-    // Reset all state for clean reuse
-    enemy.isFrozen = false;
-    enemy.isSlowed = false;
-    enemy.freezeEndTime = 0;
-    enemy.slowEndTime = 0;
-    enemy.isAttacking = false;
-    enemy.clearTint();
-
-    if (enemy.healthBar) {
-      enemy.healthBar.clear();
-    }
-
-    const body = enemy.body as Phaser.Physics.Arcade.Body;
-    if (body) body.enable = false;
-  }
 
   private updateEnemies(time: number, delta: number): void {
     const wallHitX = this.wallX + 20; // Right edge of wall
@@ -1258,49 +1039,6 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private updateEnemyHealthBar(enemy: EnemySprite): void {
-    if (!enemy.healthBar) return;
-
-    const barWidth = 40;
-    const barHeight = 4;
-    const x = enemy.x - barWidth / 2;
-    const y = enemy.y - 25;
-
-    enemy.healthBar.clear();
-
-    // Only show if damaged
-    if (enemy.hp < enemy.maxHp) {
-      enemy.healthBar.fillStyle(COLORS.HEALTH_BAR_BG, 1);
-      enemy.healthBar.fillRect(x, y, barWidth, barHeight);
-
-      const healthPercent = enemy.hp / enemy.maxHp;
-      enemy.healthBar.fillStyle(COLORS.HEALTH_BAR_ENEMY, 1);
-      enemy.healthBar.fillRect(x, y, barWidth * healthPercent, barHeight);
-    }
-  }
-
-  private showDamageNumber(x: number, y: number, damage: number, isCrit: boolean): void {
-    const color = isCrit ? '#ffff00' : '#ffffff';
-    const size = isCrit ? '24px' : '18px';
-
-    const text = this.add.text(x, y, damage.toString(), {
-      font: `bold ${size} Arial`,
-      color,
-      stroke: '#000000',
-      strokeThickness: 2,
-    });
-    text.setOrigin(0.5, 0.5);
-    text.setDepth(100);
-
-    this.tweens.add({
-      targets: text,
-      y: y - 40,
-      alpha: 0,
-      duration: 800,
-      ease: 'Power2',
-      onComplete: () => text.destroy(),
-    });
-  }
 
   private pauseGame(): void {
     gameState.setPaused(true);
@@ -1707,36 +1445,6 @@ export default class GameScene extends Phaser.Scene {
             onComplete: () => shard.destroy(),
           });
         }
-      }
-    }
-  }
-
-  private updateEnemyStatusEffects(enemy: EnemySprite, _time: number): void {
-    const currentTime = Date.now();
-
-    // Check freeze expiration
-    if (enemy.isFrozen && currentTime >= enemy.freezeEndTime) {
-      enemy.isFrozen = false;
-      enemy.speed = enemy.baseSpeed;
-
-      // Restore tint
-      if (enemy.isElite) {
-        enemy.setTint(COLORS.ELITE_TINT);
-      } else {
-        enemy.clearTint();
-      }
-    }
-
-    // Check slow expiration
-    if (enemy.isSlowed && currentTime >= enemy.slowEndTime) {
-      enemy.isSlowed = false;
-      enemy.speed = enemy.baseSpeed;
-
-      // Restore tint
-      if (enemy.isElite) {
-        enemy.setTint(COLORS.ELITE_TINT);
-      } else {
-        enemy.clearTint();
       }
     }
   }
@@ -2176,8 +1884,9 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  // 마법 효과 적용
-  private applyMagicEffectsOnAttack(enemy: EnemySprite, damage: number, _isCrit?: boolean): void {
+  // Legacy method - kept for reference, now handled by MagicEffectSystem
+  // @ts-expect-error - Legacy code kept for reference
+  private _legacyApplyMagicEffectsOnAttack(enemy: EnemySprite, damage: number, _isCrit?: boolean): void {
     const augments = gameState.getAugments();
 
     for (const augment of augments) {
@@ -2241,7 +1950,7 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  private findNearestUnchainedEnemy(source: EnemySprite, chained: Set<string>, maxDist: number): EnemySprite | null {
+  protected findNearestUnchainedEnemy(source: EnemySprite, chained: Set<string>, maxDist: number): EnemySprite | null {
     let nearest: EnemySprite | null = null;
     let nearestDist = maxDist;
 
@@ -2356,7 +2065,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   // 화상 효과 업데이트 (update에서 호출)
-  private updateBurnEffects(delta: number): void {
+  // @ts-expect-error - Legacy code kept for reference
+  private _legacyUpdateBurnEffects(delta: number): void {
     const currentTime = Date.now();
 
     this.enemies.children.each((child) => {
@@ -2465,7 +2175,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   // 문 오라 효과 업데이트
-  private updateGateAuraEffects(time: number): void {
+  // @ts-expect-error - Legacy code kept for reference
+  private _legacyUpdateGateAuraEffects(time: number): void {
     const augments = gameState.getAugments();
     const wallX = this.wallX + 20;
 
@@ -3116,7 +2827,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   // 유성우 업데이트
-  private updateMeteorShower(time: number): void {
+  // @ts-expect-error - Legacy code kept for reference
+  private _legacyUpdateMeteorShower(time: number): void {
     const augments = gameState.getAugments();
 
     for (const augment of augments) {
