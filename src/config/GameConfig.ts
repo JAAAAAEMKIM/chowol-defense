@@ -8,6 +8,7 @@ import MenuScene from '../scenes/MenuScene';
 import GameScene from '../scenes/GameScene';
 import UIScene from '../scenes/UIScene';
 import GameOverScene from '../scenes/GameOverScene';
+import PracticeScene from '../scenes/PracticeScene';
 
 export const phaserConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -26,7 +27,7 @@ export const phaserConfig: Phaser.Types.Core.GameConfig = {
       debug: import.meta.env.DEV,
     },
   },
-  scene: [BootScene, MenuScene, GameScene, UIScene, GameOverScene],
+  scene: [BootScene, MenuScene, GameScene, UIScene, GameOverScene, PracticeScene],
   render: {
     pixelArt: false,
     antialias: true,

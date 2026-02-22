@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { GAME_CONFIG, COLORS, ENEMY_STATS, LANES, LANE_ORDER, LANE_DIVIDER_Y, SKILL_DATA, DIFFICULTY_SCALING, PROJECTILE_CONFIG, WAVE_CONFIG, LAYOUT } from '../config/Constants';
 import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
-import type { EnemyType, Lane } from '../types/GameTypes';
+import type { EnemyType, Lane, AugmentEffect } from '../types/GameTypes';
 
 interface EnemySprite extends Phaser.GameObjects.Sprite {
   enemyType: EnemyType;
@@ -23,6 +23,9 @@ interface EnemySprite extends Phaser.GameObjects.Sprite {
   freezeEndTime: number;
   isSlowed: boolean;
   slowEndTime: number;
+  // 새로운 증강 효과용
+  burnEffect?: { endTime: number; dps: number; spreadable: boolean };
+  hitByProjectiles?: Set<string>; // 관통 중복 방지
 }
 
 export default class GameScene extends Phaser.Scene {
@@ -50,6 +53,17 @@ export default class GameScene extends Phaser.Scene {
 
   // Wave system
   private waveTimer: number = 0;
+
+  // 증강 시스템 상태
+  private gateMeleeBlades: { sprite: Phaser.GameObjects.Sprite; damage: number; range: number; lastAttackTime: number; interval: number }[] = [];
+  private attackDrones: { sprite: Phaser.GameObjects.Sprite; lastAttackTime: number; damage: number; interval: number }[] = [];
+  private gateTurret?: { lastFireTime: number; damage: number; interval: number; knockback?: boolean };
+  private gateAuraLastTick: number = 0;
+  private attackCounter: number = 0; // 번개 낙인용
+  private momentumStacks: number = 0; // 기세 스택
+  private projectileIdCounter: number = 0; // 관통 투사체 ID
+  private lastMeteorTime: number = 0; // 유성우 타이머
+  private mirrorHero?: Phaser.GameObjects.Sprite; // 분신
 
   // Input handled via event listeners in setupInput()
 
@@ -526,6 +540,18 @@ export default class GameScene extends Phaser.Scene {
     // Update enemies (movement and attacking wall)
     this.updateEnemies(time, delta);
 
+    // 증강 시스템 업데이트
+    this.updateBurnEffects(delta);
+    this.updateGateAuraEffects(time);
+    this.updateGateTurret(time);
+    this.setupGateMelee();
+    this.updateGateMelee(time);
+    this.setupAttackDrones();
+    this.updateAttackDrones(time);
+    this.setupMirrorHero();
+    this.updateMirrorHero(time);
+    this.updateMeteorShower(time);
+
     // Update wall visual
     this.drawWall();
   }
@@ -760,10 +786,27 @@ export default class GameScene extends Phaser.Scene {
     // Calculate damage
     const isCrit = Math.random() < hero.critChance;
     let damage = hero.atk;
+
+    // 기세 스택 적용
+    if (this.momentumStacks > 0) {
+      damage *= (1 + this.momentumStacks * 0.03);
+    }
+
+    // 처형자 효과 (HP 30% 이하 적)
+    const executionerAugment = this.getAugmentByType('conditional');
+    if (executionerAugment && executionerAugment.effect.type === 'conditional') {
+      if (executionerAugment.effect.condition === 'target_hp_below_30' && enemy.hp / enemy.maxHp < 0.3) {
+        damage *= 2; // +100% 피해
+      }
+    }
+
     if (isCrit) {
       damage *= hero.critDamage;
     }
     damage = Math.floor(damage);
+
+    // 공격 카운터 증가 (번개 낙인용)
+    this.attackCounter++;
 
     // Play hero attack animation if available
     if (this.anims.exists('hero_attack')) {
@@ -775,8 +818,18 @@ export default class GameScene extends Phaser.Scene {
       });
     }
 
-    // Show projectile that tracks enemy in real-time
-    this.showTrackingProjectile(this.hero.x, this.hero.y, enemy, damage, isCrit);
+    // 투사체 증강 확인
+    const projectileAugment = this.getProjectileAugment();
+
+    if (projectileAugment) {
+      this.fireAugmentedProjectile(enemy, damage, isCrit, projectileAugment);
+    } else {
+      // Show projectile that tracks enemy in real-time
+      this.showTrackingProjectile(this.hero.x, this.hero.y, enemy, damage, isCrit);
+    }
+
+    // 마법 효과 적용
+    this.applyMagicEffectsOnAttack(enemy, damage, isCrit);
   }
 
   private applyHitFeedback(enemy: EnemySprite, isCrit: boolean): void {
@@ -831,26 +884,20 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private showTrackingProjectile(fromX: number, fromY: number, enemy: EnemySprite, damage: number, isCrit: boolean): void {
-    // Main projectile - bright core
-    const projectile = this.add.graphics();
+    // Main projectile - use arrow sprite
+    const projectile = this.add.sprite(fromX, fromY, 'arrow');
     projectile.setDepth(20);
-    projectile.fillStyle(0xffff00, 1);
-    projectile.fillCircle(0, 0, 8);
-    projectile.fillStyle(0xffffff, 1);
-    projectile.fillCircle(0, 0, 4);
-    projectile.x = fromX;
-    projectile.y = fromY;
+    projectile.setScale(0.8);
 
-    // Trail particles
-    const trailCount = 5;
-    const trails: Phaser.GameObjects.Graphics[] = [];
+    // Trail particles using spark sprites
+    const trailCount = 3;
+    const trails: Phaser.GameObjects.Sprite[] = [];
     for (let i = 0; i < trailCount; i++) {
-      const trail = this.add.graphics();
+      const trail = this.add.sprite(fromX, fromY, 'spark_0');
       trail.setDepth(19);
-      trail.fillStyle(0xffaa00, 0.7 - i * 0.12);
-      trail.fillCircle(0, 0, 5 - i * 0.8);
-      trail.x = fromX;
-      trail.y = fromY;
+      trail.setScale(0.3 - i * 0.05);
+      trail.setAlpha(0.7 - i * 0.15);
+      trail.setTint(0xffaa00);
       trails.push(trail);
     }
 
@@ -916,6 +963,9 @@ export default class GameScene extends Phaser.Scene {
         projectile.x += vx;
         projectile.y += vy;
 
+        // Rotate arrow to face direction
+        projectile.setRotation(Math.atan2(dy, dx));
+
         // Update trails with delay effect
         for (let i = trailCount - 1; i > 0; i--) {
           trails[i].x = trails[i - 1].x;
@@ -942,37 +992,36 @@ export default class GameScene extends Phaser.Scene {
     if (this.anims.exists('impact_anim')) {
       const impact = this.add.sprite(x, y, 'impact_0');
       impact.setDepth(21);
-      impact.setScale(0.8);
+      impact.setScale(1.6); // 2x scale (was 0.8)
       impact.play('impact_anim');
       impact.once('animationcomplete', () => impact.destroy());
     } else {
-      // Fallback: Ring burst effect
-      const ring = this.add.graphics();
-      ring.setDepth(21);
-      ring.lineStyle(3, 0xffff00, 1);
-      ring.strokeCircle(0, 0, 5);
-      ring.x = x;
-      ring.y = y;
+      // Fallback: Ring burst effect using sparkle sprite
+      const sparkleKey = this.textures.exists('sparkle_0') ? 'sparkle_0' : 'spark';
+      if (this.textures.exists(sparkleKey)) {
+        const ring = this.add.sprite(x, y, sparkleKey);
+        ring.setDepth(21);
+        ring.setScale(1.0); // 2x scale (was 0.5)
+        ring.setTint(0xffff00);
 
-      this.tweens.add({
-        targets: ring,
-        scaleX: 3,
-        scaleY: 3,
-        alpha: 0,
-        duration: 200,
-        ease: 'Power2',
-        onComplete: () => ring.destroy(),
-      });
+        this.tweens.add({
+          targets: ring,
+          scaleX: 3.0, // 2x scale (was 1.5)
+          scaleY: 3.0, // 2x scale (was 1.5)
+          alpha: 0,
+          duration: 200,
+          ease: 'Power2',
+          onComplete: () => ring.destroy(),
+        });
+      }
     }
 
-    // Spark particles (always show for extra feedback)
+    // Spark particles using sprite
     for (let i = 0; i < 5; i++) {
-      const spark = this.add.graphics();
+      const spark = this.add.sprite(x, y, 'spark_0');
       spark.setDepth(21);
-      spark.fillStyle(0xffff00, 1);
-      spark.fillCircle(0, 0, 3);
-      spark.x = x;
-      spark.y = y;
+      spark.setScale(0.6); // 2x scale (was 0.3)
+      spark.setTint(0xffff00);
 
       const angle = (i / 5) * Math.PI * 2 + Math.random() * 0.3;
       const dist = 18 + Math.random() * 8;
@@ -982,8 +1031,61 @@ export default class GameScene extends Phaser.Scene {
         x: x + Math.cos(angle) * dist,
         y: y + Math.sin(angle) * dist,
         alpha: 0,
-        scale: 0.5,
+        scale: 0.15,
         duration: 180,
+        ease: 'Power2',
+        onComplete: () => spark.destroy(),
+      });
+    }
+  }
+
+  private showPierceImpactEffect(x: number, y: number): void {
+    // Main impact effect with cyan tint (2x scale)
+    if (this.anims.exists('impact_anim')) {
+      const impact = this.add.sprite(x, y, 'impact_0');
+      impact.setDepth(21);
+      impact.setScale(1.6);
+      impact.setTint(0x00ffff);
+      impact.play('impact_anim');
+      impact.once('animationcomplete', () => impact.destroy());
+    }
+
+    // Directional impact for pierce effect
+    if (this.textures.exists('directional_impact_0')) {
+      const dirImpact = this.add.sprite(x, y, 'directional_impact_0');
+      dirImpact.setDepth(22);
+      dirImpact.setScale(2.5); // 2x scale (was ~1.25)
+      dirImpact.setTint(0x00ffff);
+      if (this.anims.exists('directional_impact_anim')) {
+        dirImpact.play('directional_impact_anim');
+        dirImpact.once('animationcomplete', () => dirImpact.destroy());
+      } else {
+        this.tweens.add({
+          targets: dirImpact,
+          alpha: 0,
+          duration: 200,
+          onComplete: () => dirImpact.destroy(),
+        });
+      }
+    }
+
+    // Cyan spark particles (2x scale)
+    for (let i = 0; i < 6; i++) {
+      const spark = this.add.sprite(x, y, 'spark_0');
+      spark.setDepth(22);
+      spark.setScale(0.8); // 2x scale (was ~0.4)
+      spark.setTint(0x88ffff);
+
+      const angle = (i / 6) * Math.PI * 2;
+      const dist = 25 + Math.random() * 15;
+
+      this.tweens.add({
+        targets: spark,
+        x: x + Math.cos(angle) * dist,
+        y: y + Math.sin(angle) * dist,
+        alpha: 0,
+        scale: 0.3,
+        duration: 250,
         ease: 'Power2',
         onComplete: () => spark.destroy(),
       });
@@ -1000,6 +1102,9 @@ export default class GameScene extends Phaser.Scene {
     gameState.addXP(xp);
     gameState.addScore(Math.floor(score));
     gameState.recordKill(type);
+
+    // 기세 스택 처리
+    this.onEnemyKilled();
 
     eventManager.emit('enemy:killed', {
       enemyId: enemy.name || 'enemy',
@@ -1126,6 +1231,9 @@ export default class GameScene extends Phaser.Scene {
 
       // Damage the wall
       gameState.damageGate(enemy.atk);
+
+      // 가시 성벽 등 문 방어 효과 적용
+      this.applyGateDefenseEffects(enemy);
 
       eventManager.emit('enemy:reached_gate', {
         enemyId: enemy.name || 'enemy',
@@ -1392,24 +1500,44 @@ export default class GameScene extends Phaser.Scene {
     // Screen shake
     this.cameras.main.shake(200, 0.015);
 
-    // Add rising particles
+    // Add rising particles using fire sprites
     for (let i = 0; i < 15; i++) {
-      const particle = this.add.graphics();
-      particle.setDepth(100);
-      particle.fillStyle(0xff6600, 1);
-      particle.fillCircle(0, 0, 6 + Math.random() * 4);
-      particle.x = gateX + Math.random() * range;
-      particle.y = 100 + Math.random() * (GAME_CONFIG.HEIGHT - 200);
+      const fireKey = `fire_0${(i % 3) + 1}`;
+      const startX = gateX + Math.random() * range;
+      const startY = 100 + Math.random() * (GAME_CONFIG.HEIGHT - 200);
 
-      this.tweens.add({
-        targets: particle,
-        y: particle.y - 60 - Math.random() * 40,
-        alpha: 0,
-        scale: 0,
-        duration: 500 + Math.random() * 200,
-        ease: 'Power2',
-        onComplete: () => particle.destroy(),
-      });
+      if (this.textures.exists(fireKey)) {
+        const particle = this.add.sprite(startX, startY, fireKey);
+        particle.setDepth(100);
+        particle.setScale(0.6 + Math.random() * 0.3);
+
+        this.tweens.add({
+          targets: particle,
+          y: startY - 60 - Math.random() * 40,
+          alpha: 0,
+          scaleX: 0.2,
+          scaleY: 0.2,
+          duration: 500 + Math.random() * 200,
+          ease: 'Power2',
+          onComplete: () => particle.destroy(),
+        });
+      } else if (this.textures.exists('spark')) {
+        const particle = this.add.sprite(startX, startY, 'spark');
+        particle.setDepth(100);
+        particle.setScale(0.5);
+        particle.setTint(0xff6600);
+
+        this.tweens.add({
+          targets: particle,
+          y: startY - 60 - Math.random() * 40,
+          alpha: 0,
+          scaleX: 0.1,
+          scaleY: 0.1,
+          duration: 500 + Math.random() * 200,
+          ease: 'Power2',
+          onComplete: () => particle.destroy(),
+        });
+      }
     }
   }
 
@@ -1417,7 +1545,7 @@ export default class GameScene extends Phaser.Scene {
   private showSkill3Effect(): void {
     const laneY = LANES[this.currentLane].y;
 
-    // Ice crystal particles spreading across lane
+    // Ice crystal particles spreading across lane using ice sprites
     const numCrystals = 12;
     for (let i = 0; i < numCrystals; i++) {
       const startX = this.hero.x + 50;
@@ -1425,15 +1553,21 @@ export default class GameScene extends Phaser.Scene {
       const offsetY = (Math.random() - 0.5) * 60;
 
       this.time.delayedCall(i * 30, () => {
-        // Ice crystal
-        const crystal = this.add.graphics();
+        // Ice crystal using sparkle or ice sprite
+        let crystal: Phaser.GameObjects.Sprite;
+        if (this.textures.exists('sparkle_0')) {
+          crystal = this.add.sprite(startX, laneY + offsetY, 'sparkle_0');
+          crystal.setTint(0x88ffff);
+          crystal.setScale(0.5);
+        } else if (this.textures.exists('spark')) {
+          crystal = this.add.sprite(startX, laneY + offsetY, 'spark');
+          crystal.setTint(0x88ffff);
+          crystal.setScale(0.6);
+        } else {
+          crystal = this.add.sprite(startX, laneY + offsetY, 'spark');
+          crystal.setTint(0x00ffff);
+        }
         crystal.setDepth(100);
-        crystal.fillStyle(0x00ffff, 0.9);
-        crystal.fillCircle(0, 0, 12);
-        crystal.fillStyle(0xffffff, 0.8);
-        crystal.fillCircle(0, 0, 6);
-        crystal.x = startX;
-        crystal.y = laneY + offsetY;
 
         this.tweens.add({
           targets: crystal,
@@ -1449,37 +1583,53 @@ export default class GameScene extends Phaser.Scene {
       });
     }
 
-    // Horizontal wave effect across the lane
-    const wave = this.add.graphics();
-    wave.setDepth(99);
+    // Horizontal wave effect using ice sprites
+    const waveSprites: Phaser.GameObjects.Sprite[] = [];
+    const waveCount = 8;
+    for (let i = 0; i < waveCount; i++) {
+      const waveX = this.wallX + 100 + (GAME_CONFIG.WIDTH - this.wallX - 100) * (i / waveCount);
+      const waveY = laneY;
 
-    // Draw ice wave
-    wave.fillStyle(0x00ffff, 0.4);
-    wave.fillRect(this.wallX + 80, laneY - 70, GAME_CONFIG.WIDTH - this.wallX - 80, 140);
-
-    // Ice pattern lines
-    wave.lineStyle(2, 0x88ffff, 0.7);
-    for (let i = 0; i < 8; i++) {
-      const y = laneY - 50 + i * 15;
-      wave.lineBetween(this.wallX + 80, y, GAME_CONFIG.WIDTH, y);
+      if (this.textures.exists('ice_0')) {
+        const iceWave = this.add.sprite(waveX, waveY, 'ice_0');
+        iceWave.setScale(0.8);
+        iceWave.setDepth(99);
+        iceWave.setAlpha(0.6);
+        iceWave.setTint(0x88ffff);
+        waveSprites.push(iceWave);
+      } else if (this.textures.exists('sparkle_0')) {
+        const sparkleWave = this.add.sprite(waveX, waveY, 'sparkle_0');
+        sparkleWave.setScale(1.0);
+        sparkleWave.setDepth(99);
+        sparkleWave.setAlpha(0.7);
+        sparkleWave.setTint(0x88ffff);
+        waveSprites.push(sparkleWave);
+      }
     }
 
-    // Animate wave
-    wave.setAlpha(0);
-    this.tweens.add({
-      targets: wave,
-      alpha: 0.8,
-      duration: 150,
-      ease: 'Power2',
-      onComplete: () => {
-        this.tweens.add({
-          targets: wave,
-          alpha: 0,
-          duration: 500,
-          ease: 'Power2',
-          onComplete: () => wave.destroy(),
-        });
-      },
+    // Animate wave sprites
+    waveSprites.forEach((sprite, index) => {
+      sprite.setAlpha(0);
+      this.tweens.add({
+        targets: sprite,
+        alpha: 0.7,
+        scaleX: 1.2,
+        scaleY: 1.2,
+        duration: 150,
+        delay: index * 20,
+        ease: 'Power2',
+        onComplete: () => {
+          this.tweens.add({
+            targets: sprite,
+            alpha: 0,
+            scaleX: 1.5,
+            scaleY: 1.5,
+            duration: 300,
+            ease: 'Power2',
+            onComplete: () => sprite.destroy(),
+          });
+        },
+      });
     });
 
     // Screen flash
@@ -1505,28 +1655,59 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private showIceburstEffect(x: number, y: number): void {
-    // Small ice burst
-    for (let i = 0; i < 6; i++) {
-      const shard = this.add.graphics();
-      shard.setDepth(101);
-      shard.fillStyle(0x88ffff, 0.9);
-      shard.fillTriangle(0, -8, -4, 4, 4, 4);
-      shard.x = x;
-      shard.y = y;
+    // Use ice sprite animation
+    if (this.textures.exists('ice_0')) {
+      const ice = this.add.sprite(x, y, 'ice_0');
+      ice.setScale(0.6);
+      ice.setDepth(101);
+      ice.setTint(0x88ffff);
 
-      const angle = (i / 6) * Math.PI * 2;
-      const dist = 20 + Math.random() * 15;
+      if (this.anims.exists('ice')) {
+        ice.play('ice');
+        ice.on('animationcomplete', () => ice.destroy());
+      } else {
+        // Manual frame animation fallback
+        let frame = 0;
+        const maxFrames = 18;
+        const timer = this.time.addEvent({
+          delay: 30,
+          callback: () => {
+            frame++;
+            if (frame < maxFrames && this.textures.exists(`ice_${frame}`)) {
+              ice.setTexture(`ice_${frame}`);
+            } else {
+              timer.destroy();
+              ice.destroy();
+            }
+          },
+          repeat: maxFrames - 1,
+        });
+      }
+    } else {
+      // Fallback: small ice particles using spark sprite
+      for (let i = 0; i < 6; i++) {
+        const sparkKey = this.textures.exists('spark') ? 'spark' : null;
+        if (sparkKey) {
+          const shard = this.add.sprite(x, y, sparkKey);
+          shard.setDepth(101);
+          shard.setTint(0x88ffff);
+          shard.setScale(0.4);
 
-      this.tweens.add({
-        targets: shard,
-        x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist,
-        alpha: 0,
-        rotation: Math.random() * Math.PI,
-        duration: 250,
-        ease: 'Power2',
-        onComplete: () => shard.destroy(),
-      });
+          const angle = (i / 6) * Math.PI * 2;
+          const dist = 20 + Math.random() * 15;
+
+          this.tweens.add({
+            targets: shard,
+            x: x + Math.cos(angle) * dist,
+            y: y + Math.sin(angle) * dist,
+            alpha: 0,
+            rotation: Math.random() * Math.PI,
+            duration: 250,
+            ease: 'Power2',
+            onComplete: () => shard.destroy(),
+          });
+        }
+      }
     }
   }
 
@@ -1568,9 +1749,1480 @@ export default class GameScene extends Phaser.Scene {
     this.scene.start('GameOverScene');
   }
 
+  // =====================
+  // 증강 시스템 메서드들
+  // =====================
+
+  private getAugmentByType(type: string): { effect: AugmentEffect } | undefined {
+    const augments = gameState.getAugments();
+    return augments.find(a => a.effect.type === type);
+  }
+
+  private getProjectileAugment(): { effect: AugmentEffect } | undefined {
+    const augments = gameState.getAugments();
+    return augments.find(a =>
+      a.effect.type === 'projectile_multi' ||
+      a.effect.type === 'projectile_pierce' ||
+      a.effect.type === 'projectile_explosive' ||
+      a.effect.type === 'projectile_split'
+    );
+  }
+
+  private fireAugmentedProjectile(target: EnemySprite, damage: number, isCrit: boolean, augment: { effect: AugmentEffect }): void {
+    const effect = augment.effect;
+
+    switch (effect.type) {
+      case 'projectile_multi':
+        this.fireMultiShot(target, damage, effect.count, effect.damageRatio, effect.spread || 0);
+        break;
+      case 'projectile_pierce':
+        this.firePiercingProjectile(target, damage, isCrit, effect.pierceCount, effect.damageDecay);
+        break;
+      case 'projectile_explosive':
+        this.fireExplosiveProjectile(target, damage, isCrit, effect.radius, effect.splashRatio);
+        break;
+      case 'projectile_split':
+        this.fireSplitProjectile(target, damage, isCrit, effect.splitCount, effect.splitRatio);
+        break;
+      default:
+        this.showTrackingProjectile(this.hero.x, this.hero.y, target, damage, isCrit);
+    }
+  }
+
+  // 다중 사격
+  private fireMultiShot(target: EnemySprite, damage: number, count: number, ratio: number, spread: number): void {
+    const adjustedDamage = Math.floor(damage * ratio);
+
+    for (let i = 0; i < count; i++) {
+      const angleOffset = spread > 0 ? (i - (count - 1) / 2) * spread : 0;
+      const offsetY = Math.tan(angleOffset * Math.PI / 180) * 100;
+
+      this.time.delayedCall(i * 50, () => {
+        if (target.active) {
+          this.showTrackingProjectile(this.hero.x, this.hero.y + offsetY, target, adjustedDamage, false);
+        }
+      });
+    }
+  }
+
+  // 관통 투사체
+  private firePiercingProjectile(_target: EnemySprite, damage: number, isCrit: boolean, pierceCount: number, damageDecay: number): void {
+    this.projectileIdCounter++; // 카운터 증가 (ID 추적용)
+    let currentDamage = damage;
+    let remainingPierces = pierceCount;
+    const hitEnemies = new Set<string>();
+
+    // Piercing projectile - use arrow with cyan tint
+    const projectile = this.add.sprite(this.hero.x, this.hero.y, 'arrow');
+    projectile.setDepth(20);
+    projectile.setScale(1.2, 0.8);
+    projectile.setTint(0x00ffff);
+    projectile.setRotation(0); // Face right
+
+    const speed = PROJECTILE_CONFIG.SPEED * 1.5;
+    const direction = { x: 1, y: 0 }; // 오른쪽으로 직진
+
+    const updateEvent = this.time.addEvent({
+      delay: 16,
+      loop: true,
+      callback: () => {
+        if (!projectile.active) {
+          updateEvent.destroy();
+          return;
+        }
+
+        projectile.x += direction.x * speed * (16 / 1000);
+        projectile.y += direction.y * speed * (16 / 1000);
+
+        // 화면 밖으로 나가면 제거
+        if (projectile.x > GAME_CONFIG.WIDTH + 50) {
+          projectile.destroy();
+          updateEvent.destroy();
+          return;
+        }
+
+        // 적 충돌 체크
+        this.enemies.children.each((child) => {
+          const enemy = child as EnemySprite;
+          if (!enemy.active || enemy.lane !== this.currentLane) return true;
+
+          const enemyKey = enemy.name || `enemy_${enemy.x}_${enemy.y}`;
+          if (hitEnemies.has(enemyKey)) return true;
+
+          const dist = Math.sqrt(Math.pow(projectile.x - enemy.x, 2) + Math.pow(projectile.y - enemy.y, 2));
+          if (dist < 30) {
+            hitEnemies.add(enemyKey);
+
+            // 피해 적용
+            enemy.hp -= currentDamage;
+            this.showDamageNumber(enemy.x, enemy.y - 30, currentDamage, isCrit);
+            this.applyHitFeedback(enemy, isCrit);
+            this.showPierceImpactEffect(enemy.x, enemy.y); // 관통 피격 이펙트
+
+            if (enemy.hp <= 0) {
+              this.killEnemy(enemy);
+            }
+
+            // 관통 카운트 감소
+            remainingPierces--;
+            currentDamage = Math.floor(currentDamage * (1 - damageDecay));
+
+            if (remainingPierces <= 0) {
+              projectile.destroy();
+              updateEvent.destroy();
+              return false;
+            }
+          }
+          return true;
+        });
+      },
+    });
+
+    // 안전 타임아웃
+    this.time.delayedCall(3000, () => {
+      if (projectile.active) {
+        projectile.destroy();
+        updateEvent.destroy();
+      }
+    });
+  }
+
+  // 폭발 투사체
+  private fireExplosiveProjectile(target: EnemySprite, damage: number, isCrit: boolean, radius: number, splashRatio: number): void {
+    // Explosive projectile - use red arrow with orange tint
+    const projectile = this.add.sprite(this.hero.x, this.hero.y, 'arrow_red');
+    projectile.setDepth(20);
+    projectile.setScale(1.0);
+    projectile.setTint(0xff6600);
+
+    const speed = PROJECTILE_CONFIG.SPEED;
+    let hasHit = false;
+
+    const updateEvent = this.time.addEvent({
+      delay: 16,
+      loop: true,
+      callback: () => {
+        if (hasHit || !projectile.active) {
+          updateEvent.destroy();
+          return;
+        }
+
+        const targetX = target.active ? target.x : projectile.x + 100;
+        const targetY = target.active ? target.y : projectile.y;
+
+        const dx = targetX - projectile.x;
+        const dy = targetY - projectile.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        // Rotate arrow to face target
+        projectile.setRotation(Math.atan2(dy, dx));
+
+        if (dist < 20 || !target.active) {
+          hasHit = true;
+          updateEvent.destroy();
+
+          const explosionX = projectile.x;
+          const explosionY = projectile.y;
+          projectile.destroy();
+
+          // 폭발 효과
+          this.createExplosion(explosionX, explosionY, radius, damage, splashRatio, isCrit);
+          return;
+        }
+
+        const vx = (dx / dist) * speed * (16 / 1000);
+        const vy = (dy / dist) * speed * (16 / 1000);
+        projectile.x += vx;
+        projectile.y += vy;
+      },
+    });
+
+    this.time.delayedCall(3000, () => {
+      if (!hasHit && projectile.active) {
+        hasHit = true;
+        this.createExplosion(projectile.x, projectile.y, radius, damage, splashRatio, isCrit);
+        projectile.destroy();
+        updateEvent.destroy();
+      }
+    });
+  }
+
+  private createExplosion(x: number, y: number, radius: number, damage: number, splashRatio: number, _isCrit?: boolean): void {
+    // 폭발 이펙트
+    this.showExplosionEffect(x, y, radius);
+
+    // 범위 내 적에게 피해
+    this.enemies.children.each((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active) return true;
+
+      const dist = Math.sqrt(Math.pow(x - enemy.x, 2) + Math.pow(y - enemy.y, 2));
+      if (dist <= radius) {
+        // 거리에 따른 피해 감소
+        const distRatio = 1 - (dist / radius) * 0.5;
+        const splashDamage = Math.floor(damage * splashRatio * distRatio);
+
+        enemy.hp -= splashDamage;
+        this.showDamageNumber(enemy.x, enemy.y - 30, splashDamage, false);
+
+        if (enemy.hp <= 0) {
+          this.killEnemy(enemy);
+        }
+      }
+      return true;
+    });
+  }
+
+  private showExplosionEffect(x: number, y: number, radius: number): void {
+    // Use Tiny Swords explosion sprite
+    const explosionKey = Math.random() > 0.5 ? 'explosion_ts_01' : 'explosion_ts_02';
+    if (this.textures.exists(explosionKey)) {
+      const explosion = this.add.sprite(x, y, explosionKey);
+      explosion.setScale(radius / 40); // Scale based on radius
+      explosion.setDepth(100);
+
+      this.tweens.add({
+        targets: explosion,
+        scale: explosion.scale * 1.5,
+        alpha: 0,
+        duration: 400,
+        ease: 'Power2',
+        onComplete: () => explosion.destroy(),
+      });
+    }
+
+    // Fire particles around explosion
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const fireKey = `fire_0${(i % 3) + 1}`;
+      if (this.textures.exists(fireKey)) {
+        const fire = this.add.sprite(x, y, fireKey);
+        fire.setScale(0.3);
+        fire.setDepth(99);
+
+        this.tweens.add({
+          targets: fire,
+          x: x + Math.cos(angle) * radius * 0.8,
+          y: y + Math.sin(angle) * radius * 0.8,
+          alpha: 0,
+          scale: 0.1,
+          duration: 300,
+          onComplete: () => fire.destroy(),
+        });
+      }
+    }
+
+    // 화면 흔들림
+    this.cameras.main.shake(100, 0.01);
+  }
+
+  // 분열 투사체
+  private fireSplitProjectile(target: EnemySprite, damage: number, isCrit: boolean, splitCount: number, splitRatio: number): void {
+    // 먼저 메인 투사체 발사 - use purple arrow
+    const projectile = this.add.sprite(this.hero.x, this.hero.y, 'arrow_purple');
+    projectile.setDepth(20);
+    projectile.setScale(1.0);
+
+    const speed = PROJECTILE_CONFIG.SPEED;
+    let hasHit = false;
+
+    const updateEvent = this.time.addEvent({
+      delay: 16,
+      loop: true,
+      callback: () => {
+        if (hasHit || !projectile.active) {
+          updateEvent.destroy();
+          return;
+        }
+
+        const targetX = target.active ? target.x : projectile.x + 100;
+        const targetY = target.active ? target.y : projectile.y;
+
+        const dx = targetX - projectile.x;
+        const dy = targetY - projectile.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        // Rotate arrow to face target
+        projectile.setRotation(Math.atan2(dy, dx));
+
+        if (dist < 20) {
+          hasHit = true;
+          updateEvent.destroy();
+
+          const hitX = projectile.x;
+          const hitY = projectile.y;
+          projectile.destroy();
+
+          // 메인 피해
+          if (target.active) {
+            target.hp -= damage;
+            this.showDamageNumber(target.x, target.y - 30, damage, isCrit);
+            this.applyHitFeedback(target, isCrit);
+
+            if (target.hp <= 0) {
+              this.killEnemy(target);
+            }
+          }
+
+          // 분열 투사체 생성
+          this.createSplitProjectiles(hitX, hitY, damage, splitCount, splitRatio);
+          return;
+        }
+
+        const vx = (dx / dist) * speed * (16 / 1000);
+        const vy = (dy / dist) * speed * (16 / 1000);
+        projectile.x += vx;
+        projectile.y += vy;
+      },
+    });
+
+    this.time.delayedCall(3000, () => {
+      if (!hasHit && projectile.active) {
+        projectile.destroy();
+        updateEvent.destroy();
+      }
+    });
+  }
+
+  private createSplitProjectiles(x: number, y: number, damage: number, count: number, ratio: number): void {
+    const splitDamage = Math.floor(damage * ratio);
+
+    // Play sparkle effect at split point
+    if (this.textures.exists('sparkle_0')) {
+      const sparkle = this.add.sprite(x, y, 'sparkle_0');
+      sparkle.setScale(1.0);
+      sparkle.setDepth(21);
+      if (this.anims.exists('sparkle_anim')) {
+        sparkle.play('sparkle_anim');
+        sparkle.on('animationcomplete', () => sparkle.destroy());
+      } else {
+        this.tweens.add({
+          targets: sparkle,
+          alpha: 0,
+          scale: 1.5,
+          duration: 300,
+          onComplete: () => sparkle.destroy(),
+        });
+      }
+    }
+
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const direction = { x: Math.cos(angle), y: Math.sin(angle) };
+
+      // Use arrow sprite for split projectiles
+      const proj = this.add.sprite(x, y, 'arrow');
+      proj.setDepth(20);
+      proj.setScale(0.6);
+      proj.setTint(0xff88ff);
+      proj.setRotation(angle); // 화살표 방향 설정
+
+      const speed = PROJECTILE_CONFIG.SPEED * 0.8;
+      const hitEnemies = new Set<string>();
+
+      const updateEvent = this.time.addEvent({
+        delay: 16,
+        loop: true,
+        callback: () => {
+          if (!proj.active) {
+            updateEvent.destroy();
+            return;
+          }
+
+          proj.x += direction.x * speed * (16 / 1000);
+          proj.y += direction.y * speed * (16 / 1000);
+
+          // 화면 밖으로 나가면 제거
+          if (proj.x < 0 || proj.x > GAME_CONFIG.WIDTH || proj.y < 0 || proj.y > GAME_CONFIG.HEIGHT) {
+            proj.destroy();
+            updateEvent.destroy();
+            return;
+          }
+
+          // 적 충돌
+          this.enemies.children.each((child) => {
+            const enemy = child as EnemySprite;
+            if (!enemy.active) return true;
+
+            const key = enemy.name || `enemy_${enemy.x}_${enemy.y}`;
+            if (hitEnemies.has(key)) return true;
+
+            const dist = Math.sqrt(Math.pow(proj.x - enemy.x, 2) + Math.pow(proj.y - enemy.y, 2));
+            if (dist < 25) {
+              hitEnemies.add(key);
+              enemy.hp -= splitDamage;
+              this.showDamageNumber(enemy.x, enemy.y - 30, splitDamage, false);
+              this.showImpactEffect(enemy.x, enemy.y);
+
+              if (enemy.hp <= 0) {
+                this.killEnemy(enemy);
+              }
+
+              proj.destroy();
+              updateEvent.destroy();
+              return false;
+            }
+            return true;
+          });
+        },
+      });
+
+      this.time.delayedCall(1500, () => {
+        if (proj.active) {
+          proj.destroy();
+          updateEvent.destroy();
+        }
+      });
+    }
+  }
+
+  // 마법 효과 적용
+  private applyMagicEffectsOnAttack(enemy: EnemySprite, damage: number, _isCrit?: boolean): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      switch (effect.type) {
+        case 'magic_chain':
+          // 연쇄 번개
+          if (effect.chance === undefined || Math.random() < effect.chance) {
+            this.applyChainLightning(enemy, damage, effect.chainCount, effect.chainRatio);
+          }
+          break;
+
+        case 'magic_burn':
+          // 화상 효과
+          this.applyBurnEffect(enemy, effect.duration, effect.dps, effect.spreadable || false);
+          break;
+
+        case 'magic_periodic':
+          // 번개 낙인 (3타마다)
+          if (effect.effect === 'lightning' && this.attackCounter % effect.interval === 0) {
+            const periodicDamage = Math.floor(gameState.getHero().atk * effect.damage);
+            enemy.hp -= periodicDamage;
+            this.showLightningEffect(enemy.x, enemy.y);
+            this.showDamageNumber(enemy.x, enemy.y - 50, periodicDamage, false);
+
+            if (enemy.hp <= 0) {
+              this.killEnemy(enemy);
+            }
+          }
+          break;
+      }
+    }
+  }
+
+  private applyChainLightning(source: EnemySprite, damage: number, chainCount: number, ratio: number): void {
+    const chained = new Set<string>([source.name || `${source.x}_${source.y}`]);
+    let current = source;
+    let currentDamage = damage;
+
+    for (let i = 0; i < chainCount; i++) {
+      const next = this.findNearestUnchainedEnemy(current, chained, 150);
+      if (!next) break;
+
+      const nextKey = next.name || `${next.x}_${next.y}`;
+      chained.add(nextKey);
+
+      // 번개 이펙트
+      this.showLightningArc(current, next);
+
+      // 피해 적용
+      currentDamage = Math.floor(currentDamage * ratio);
+      next.hp -= currentDamage;
+      this.showDamageNumber(next.x, next.y - 30, currentDamage, false);
+
+      if (next.hp <= 0) {
+        this.killEnemy(next);
+      }
+
+      current = next;
+    }
+  }
+
+  private findNearestUnchainedEnemy(source: EnemySprite, chained: Set<string>, maxDist: number): EnemySprite | null {
+    let nearest: EnemySprite | null = null;
+    let nearestDist = maxDist;
+
+    this.enemies.children.each((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active) return true;
+
+      const key = enemy.name || `${enemy.x}_${enemy.y}`;
+      if (chained.has(key)) return true;
+
+      const dist = Math.sqrt(Math.pow(source.x - enemy.x, 2) + Math.pow(source.y - enemy.y, 2));
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = enemy;
+      }
+      return true;
+    });
+
+    return nearest;
+  }
+
+  private showLightningArc(from: { x: number; y: number }, to: { x: number; y: number }): void {
+    // 지그재그 번개 using sprites
+    const segments = 5;
+    const particles: Phaser.GameObjects.Sprite[] = [];
+
+    for (let i = 0; i <= segments; i++) {
+      const progress = i / segments;
+      const targetX = from.x + (to.x - from.x) * progress;
+      const targetY = from.y + (to.y - from.y) * progress;
+      const offsetX = i > 0 && i < segments ? (Math.random() - 0.5) * 30 : 0;
+      const offsetY = i > 0 && i < segments ? (Math.random() - 0.5) * 30 : 0;
+
+      const sparkKey = this.textures.exists('lightning_burst') ? 'lightning_burst' : 'spark';
+      if (this.textures.exists(sparkKey)) {
+        const spark = this.add.sprite(targetX + offsetX, targetY + offsetY, sparkKey);
+        spark.setDepth(100);
+        spark.setScale(sparkKey === 'lightning_burst' ? 0.3 : 0.5);
+        spark.setTint(0x00ffff);
+        particles.push(spark);
+      }
+    }
+
+    // Lightning burst at endpoints
+    if (this.textures.exists('lightning_burst')) {
+      const startBurst = this.add.sprite(from.x, from.y, 'lightning_burst');
+      startBurst.setScale(0.4);
+      startBurst.setTint(0x88ffff);
+      startBurst.setDepth(100);
+      particles.push(startBurst);
+
+      const endBurst = this.add.sprite(to.x, to.y, 'lightning_burst');
+      endBurst.setScale(0.5);
+      endBurst.setTint(0x88ffff);
+      endBurst.setDepth(100);
+      particles.push(endBurst);
+    }
+
+    // 페이드 아웃
+    this.tweens.add({
+      targets: particles,
+      alpha: 0,
+      duration: 200,
+      onComplete: () => particles.forEach((p) => p.destroy()),
+    });
+  }
+
+  private showLightningEffect(x: number, y: number): void {
+    // Use lightning sprite animation
+    if (this.textures.exists('lightning_burst_0')) {
+      const lightning = this.add.sprite(x, y, 'lightning_burst_0');
+      lightning.setScale(1.5);
+      lightning.setDepth(100);
+      if (this.anims.exists('lightning_burst_anim')) {
+        lightning.play('lightning_burst_anim');
+        lightning.on('animationcomplete', () => lightning.destroy());
+      } else {
+        this.tweens.add({
+          targets: lightning,
+          alpha: 0,
+          scale: 2,
+          duration: 200,
+          onComplete: () => lightning.destroy(),
+        });
+      }
+    } else if (this.textures.exists('lightning_0')) {
+      const lightning = this.add.sprite(x, y, 'lightning_0');
+      lightning.setScale(1.5);
+      lightning.setDepth(100);
+      if (this.anims.exists('lightning_anim')) {
+        lightning.play('lightning_anim');
+        lightning.on('animationcomplete', () => lightning.destroy());
+      } else {
+        this.tweens.add({
+          targets: lightning,
+          alpha: 0,
+          scale: 2,
+          duration: 200,
+          onComplete: () => lightning.destroy(),
+        });
+      }
+    }
+  }
+
+  private applyBurnEffect(enemy: EnemySprite, duration: number, dps: number, spreadable: boolean): void {
+    enemy.burnEffect = {
+      endTime: Date.now() + duration,
+      dps,
+      spreadable,
+    };
+    enemy.setTint(0xff6600);
+  }
+
+  // 화상 효과 업데이트 (update에서 호출)
+  private updateBurnEffects(delta: number): void {
+    const currentTime = Date.now();
+
+    this.enemies.children.each((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active || !enemy.burnEffect) return true;
+
+      if (currentTime > enemy.burnEffect.endTime) {
+        // 화상 종료
+        enemy.burnEffect = undefined;
+        if (enemy.isElite) {
+          enemy.setTint(COLORS.ELITE_TINT);
+        } else {
+          enemy.clearTint();
+        }
+      } else {
+        // 틱 피해
+        const tickDamage = enemy.burnEffect.dps * (delta / 1000);
+        enemy.hp -= tickDamage;
+
+        // 화염 파티클 (간헐적)
+        if (Math.random() < 0.1) {
+          this.showBurnParticle(enemy);
+        }
+
+        // 전염 (spreadable)
+        if (enemy.burnEffect.spreadable && Math.random() < 0.02) {
+          this.spreadBurn(enemy);
+        }
+
+        if (enemy.hp <= 0) {
+          this.killEnemy(enemy);
+        }
+      }
+      return true;
+    });
+  }
+
+  private showBurnParticle(enemy: EnemySprite): void {
+    // Use fire sprite for burn particles
+    const fireKey = `fire_0${Math.floor(Math.random() * 3) + 1}`;
+    const startX = enemy.x + (Math.random() - 0.5) * 20;
+    const startY = enemy.y;
+
+    if (this.textures.exists(fireKey)) {
+      const particle = this.add.sprite(startX, startY, fireKey);
+      particle.setScale(0.4);
+      particle.setDepth(99);
+
+      this.tweens.add({
+        targets: particle,
+        y: startY - 30,
+        alpha: 0,
+        scaleX: 0.2,
+        scaleY: 0.2,
+        duration: 400,
+        onComplete: () => particle.destroy(),
+      });
+    } else if (this.textures.exists('spark')) {
+      const particle = this.add.sprite(startX, startY, 'spark');
+      particle.setScale(0.3);
+      particle.setTint(0xff6600);
+      particle.setDepth(99);
+
+      this.tweens.add({
+        targets: particle,
+        y: startY - 30,
+        alpha: 0,
+        duration: 400,
+        onComplete: () => particle.destroy(),
+      });
+    }
+  }
+
+  private spreadBurn(source: EnemySprite): void {
+    if (!source.burnEffect) return;
+
+    this.enemies.children.each((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active || enemy === source || enemy.burnEffect) return true;
+
+      const dist = Math.sqrt(Math.pow(source.x - enemy.x, 2) + Math.pow(source.y - enemy.y, 2));
+      if (dist < 60) {
+        this.applyBurnEffect(enemy, source.burnEffect!.endTime - Date.now(), source.burnEffect!.dps, false);
+      }
+      return true;
+    });
+  }
+
+  // 문 방어 효과 (enemyAttackWall에서 호출)
+  private applyGateDefenseEffects(enemy: EnemySprite): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'gate_reflect') {
+        // 가시 성벽 - 반사 피해
+        enemy.hp -= effect.damage;
+        this.showDamageNumber(enemy.x, enemy.y - 30, effect.damage, false);
+
+        if (enemy.hp <= 0) {
+          this.killEnemy(enemy);
+        }
+      }
+    }
+  }
+
+  // 문 오라 효과 업데이트
+  private updateGateAuraEffects(time: number): void {
+    const augments = gameState.getAugments();
+    const wallX = this.wallX + 20;
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'gate_aura') {
+        // 범위 내 적에게 효과 적용
+        this.enemies.children.each((child) => {
+          const enemy = child as EnemySprite;
+          if (!enemy.active) return true;
+
+          const dist = enemy.x - wallX;
+          if (dist <= effect.range) {
+            if (effect.effect === 'slow' && !enemy.isSlowed) {
+              // 슬로우
+              enemy.isSlowed = true;
+              enemy.slowEndTime = time + 1000;
+              enemy.speed = enemy.baseSpeed * (1 - effect.value);
+              enemy.setTint(0x8888ff);
+            } else if (effect.effect === 'lightning' && effect.interval) {
+              // 번개 (주기적)
+              if (time - this.gateAuraLastTick >= effect.interval) {
+                enemy.hp -= effect.value;
+                this.showLightningEffect(enemy.x, enemy.y);
+                this.showDamageNumber(enemy.x, enemy.y - 30, effect.value, false);
+
+                if (enemy.hp <= 0) {
+                  this.killEnemy(enemy);
+                }
+              }
+            }
+          }
+          return true;
+        });
+
+        // 번개 오라 틱 업데이트
+        if (effect.effect === 'lightning' && effect.interval) {
+          if (time - this.gateAuraLastTick >= effect.interval) {
+            this.gateAuraLastTick = time;
+          }
+        }
+      }
+    }
+  }
+
+  // 포탑 업데이트
+  private updateGateTurret(time: number): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'gate_turret') {
+        if (!this.gateTurret) {
+          const hero = gameState.getHero();
+          this.gateTurret = {
+            lastFireTime: 0,
+            damage: Math.floor(hero.atk * effect.damage),
+            interval: effect.interval,
+            knockback: effect.knockback,
+          };
+        }
+
+        if (time - this.gateTurret.lastFireTime >= this.gateTurret.interval) {
+          const target = this.findNearestEnemyToGate();
+          if (target) {
+            this.fireGateTurret(target);
+            this.gateTurret.lastFireTime = time;
+          }
+        }
+      }
+    }
+  }
+
+  private findNearestEnemyToGate(): EnemySprite | null {
+    const wallX = this.wallX + 20;
+    let nearest: EnemySprite | null = null;
+    let nearestDist = Infinity;
+
+    this.enemies.children.each((child) => {
+      const enemy = child as EnemySprite;
+      if (!enemy.active) return true;
+
+      const dist = enemy.x - wallX;
+      if (dist > 0 && dist < nearestDist) {
+        nearestDist = dist;
+        nearest = enemy;
+      }
+      return true;
+    });
+
+    return nearest;
+  }
+
+  private fireGateTurret(target: EnemySprite): void {
+    if (!this.gateTurret) return;
+
+    const startX = this.wallX + 50;
+    const startY = target.y;
+
+    // 포탄 이펙트 using fire sprite
+    let projectile: Phaser.GameObjects.Sprite;
+    const fireKey = `fire_0${Math.floor(Math.random() * 3) + 1}`;
+    if (this.textures.exists(fireKey)) {
+      projectile = this.add.sprite(startX, startY, fireKey);
+      projectile.setScale(1.2);
+      projectile.setTint(0xff4400);
+    } else if (this.textures.exists('spark')) {
+      projectile = this.add.sprite(startX, startY, 'spark');
+      projectile.setScale(0.8);
+      projectile.setTint(0xff0000);
+    } else {
+      projectile = this.add.sprite(startX, startY, 'arrow_red');
+      projectile.setScale(0.6);
+    }
+    projectile.setDepth(20);
+
+    this.tweens.add({
+      targets: projectile,
+      x: target.x,
+      y: target.y,
+      rotation: Math.PI * 2,
+      duration: 200,
+      ease: 'Power2',
+      onComplete: () => {
+        projectile.destroy();
+
+        if (target.active && this.gateTurret) {
+          target.hp -= this.gateTurret.damage;
+          this.showDamageNumber(target.x, target.y - 30, this.gateTurret.damage, false);
+          this.showExplosionEffect(target.x, target.y, 50);
+
+          // 넉백
+          if (this.gateTurret.knockback) {
+            this.tweens.add({
+              targets: target,
+              x: target.x + 80,
+              duration: 150,
+              ease: 'Power2',
+            });
+          }
+
+          if (target.hp <= 0) {
+            this.killEnemy(target);
+          }
+        }
+      },
+    });
+  }
+
+  // 성문 근접 무기 설정 및 업데이트
+  private setupGateMelee(): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'secondary_melee' && this.gateMeleeBlades.length < effect.count) {
+        const hero = gameState.getHero();
+        const bladeCount = effect.count - this.gateMeleeBlades.length;
+        const interval = effect.interval || 1000;
+
+        for (let i = 0; i < bladeCount; i++) {
+          // 성문 앞에 수비유닛 배치 (각 레인에)
+          const laneIndex = i % 3;
+          const lane = LANE_ORDER[laneIndex];
+          const y = LANES[lane].y;
+
+          // Use Lancer unit as gate defender
+          const blade = this.add.sprite(this.wallX + 80, y, 'gate_defender');
+          blade.setScale(0.5);
+          blade.setFlipX(true); // Face left toward enemies
+          blade.setDepth(10);
+          if (this.anims.exists('gate_defender_idle')) {
+            blade.play('gate_defender_idle');
+          }
+
+          this.gateMeleeBlades.push({
+            sprite: blade,
+            damage: Math.floor(hero.atk * effect.damage),
+            range: effect.range,
+            lastAttackTime: 0,
+            interval,
+          });
+        }
+      }
+    }
+  }
+
+  private updateGateMelee(time: number): void {
+    if (this.gateMeleeBlades.length === 0) return;
+
+    this.gateMeleeBlades.forEach((melee) => {
+      // 공격 간격 체크
+      if (time - melee.lastAttackTime < melee.interval) return;
+
+      // 범위 내 적 찾기
+      let attacked = false;
+      this.enemies.children.each((child) => {
+        const enemy = child as EnemySprite;
+        if (!enemy.active || attacked) return true;
+
+        // 성문으로부터의 거리 체크
+        const distFromGate = enemy.x - this.wallX;
+        if (distFromGate > 0 && distFromGate <= melee.range) {
+          // 같은 레인인지 체크
+          if (Math.abs(enemy.y - melee.sprite.y) < 80) {
+            melee.lastAttackTime = time;
+            attacked = true;
+
+            // 공격 이펙트
+            this.showMeleeAttackEffect(melee.sprite.x, melee.sprite.y, enemy.x, enemy.y);
+
+            // 피해 적용
+            enemy.hp -= melee.damage;
+            this.showDamageNumber(enemy.x, enemy.y - 30, melee.damage, false);
+
+            if (enemy.hp <= 0) {
+              this.killEnemy(enemy);
+            }
+          }
+        }
+        return true;
+      });
+    });
+  }
+
+  private showMeleeAttackEffect(fromX: number, fromY: number, toX: number, toY: number): void {
+    // 베기 이펙트 using spark sprites
+    const angle = Math.atan2(toY - fromY, toX - fromX);
+    const slashParticles: Phaser.GameObjects.Sprite[] = [];
+
+    for (let i = 0; i < 4; i++) {
+      const t = i / 3;
+      const px = fromX + (toX - fromX) * t;
+      const py = (fromY - 20) + ((toY + 20) - (fromY - 20)) * t;
+
+      const sparkKey = this.textures.exists('spark') ? 'spark' : 'sparkle_0';
+      if (this.textures.exists(sparkKey)) {
+        const spark = this.add.sprite(px, py, sparkKey);
+        spark.setScale(0.4);
+        spark.setTint(0xff8800);
+        spark.setRotation(angle);
+        spark.setDepth(15);
+        slashParticles.push(spark);
+      }
+    }
+
+    // Impact burst at target
+    if (this.textures.exists('lightning_burst')) {
+      const impact = this.add.sprite(toX, toY, 'lightning_burst');
+      impact.setScale(0.4);
+      impact.setTint(0xff8800);
+      impact.setDepth(15);
+      slashParticles.push(impact);
+    }
+
+    this.tweens.add({
+      targets: slashParticles,
+      alpha: 0,
+      scaleX: 0.6,
+      scaleY: 0.6,
+      duration: 150,
+      onComplete: () => slashParticles.forEach((p) => p.destroy()),
+    });
+  }
+
+  // 드론 설정 및 업데이트
+  private setupAttackDrones(): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'secondary_drone' && this.attackDrones.length < effect.count) {
+        const hero = gameState.getHero();
+        const droneCount = effect.count - this.attackDrones.length;
+
+        for (let i = 0; i < droneCount; i++) {
+          const sprite = this.add.sprite(this.hero.x + 50, this.hero.y - 30 - i * 20, 'projectile');
+          sprite.setScale(1.5);
+          sprite.setTint(0x00ff00);
+          sprite.setDepth(10);
+
+          this.attackDrones.push({
+            sprite,
+            lastAttackTime: 0,
+            damage: Math.floor(hero.atk * effect.damage),
+            interval: effect.interval,
+          });
+        }
+      }
+    }
+  }
+
+  private updateAttackDrones(time: number): void {
+    this.attackDrones.forEach((drone, index) => {
+      // 영웅 따라다니기
+      drone.sprite.x = this.hero.x + 50 + index * 20;
+      drone.sprite.y = this.hero.y - 30;
+
+      // 공격 쿨타임 체크
+      if (time - drone.lastAttackTime > drone.interval) {
+        const target = this.findNearestEnemyInLane();
+        if (target) {
+          this.fireDroneProjectile(drone, target);
+          drone.lastAttackTime = time;
+        }
+      }
+    });
+  }
+
+  private fireDroneProjectile(drone: { sprite: Phaser.GameObjects.Sprite; damage: number }, target: EnemySprite): void {
+    // Use spark sprite for drone projectile
+    const proj = this.add.sprite(drone.sprite.x, drone.sprite.y, 'spark_0');
+    proj.setScale(0.35);
+    proj.setTint(0x00ff00);
+    proj.setDepth(20);
+
+    this.tweens.add({
+      targets: proj,
+      x: target.x,
+      y: target.y,
+      duration: 200,
+      ease: 'Power2',
+      onComplete: () => {
+        proj.destroy();
+        this.showImpactEffect(target.x, target.y);
+
+        if (target.active) {
+          target.hp -= drone.damage;
+          this.showDamageNumber(target.x, target.y - 30, drone.damage, false);
+
+          if (target.hp <= 0) {
+            this.killEnemy(target);
+          }
+        }
+      },
+    });
+  }
+
+  // 분신 설정
+  private setupMirrorHero(): void {
+    if (this.mirrorHero) return; // 이미 생성됨
+
+    const augments = gameState.getAugments();
+    for (const augment of augments) {
+      if (augment.effect.type === 'secondary_mirror') {
+        // 영웅 분신 생성
+        this.mirrorHero = this.add.sprite(this.hero.x - 40, this.hero.y, 'hero_idle');
+        this.mirrorHero.setScale(0.35);
+        this.mirrorHero.setAlpha(0.6);
+        this.mirrorHero.setTint(0x8888ff);
+        this.mirrorHero.setDepth(9);
+        if (this.anims.exists('hero_idle')) {
+          this.mirrorHero.play('hero_idle');
+        }
+        break;
+      }
+    }
+  }
+
+  // 분신 업데이트
+  private updateMirrorHero(time: number): void {
+    if (!this.mirrorHero) return;
+
+    const mirrorAugment = this.getAugmentByType('secondary_mirror');
+    if (!mirrorAugment || mirrorAugment.effect.type !== 'secondary_mirror') return;
+
+    const effect = mirrorAugment.effect;
+    const hero = gameState.getHero();
+
+    // 영웅 따라다니기
+    this.mirrorHero.y = this.hero.y;
+
+    // 분신 공격 (영웅 공격 속도의 일정 비율)
+    const mirrorAttackInterval = 1000 / (hero.atkSpeed * effect.atkSpeedRatio);
+    const lastMirrorAttack = (this.mirrorHero.getData('lastAttack') as number) || 0;
+
+    if (time - lastMirrorAttack >= mirrorAttackInterval) {
+      this.mirrorHero.setData('lastAttack', time);
+
+      // 같은 레인의 적 찾기
+      const target = this.findNearestEnemyInLane();
+      if (target) {
+        const damage = Math.floor(hero.atk * effect.damageRatio);
+        const isCrit = false; // 분신은 크리티컬 없음
+
+        // 분신도 영웅과 동일한 투사체 증강 사용
+        const projectileAugment = this.getProjectileAugment();
+        if (projectileAugment) {
+          this.fireMirrorAugmentedProjectile(target, damage, isCrit, projectileAugment);
+        } else {
+          this.showTrackingProjectile(this.mirrorHero.x, this.mirrorHero.y, target, damage, isCrit);
+        }
+      }
+    }
+  }
+
+  // 분신용 증강 투사체 (분신 위치에서 발사)
+  private fireMirrorAugmentedProjectile(target: EnemySprite, damage: number, isCrit: boolean, augment: { effect: AugmentEffect }): void {
+    const effect = augment.effect;
+    const mirrorX = this.mirrorHero?.x ?? this.hero.x;
+    const mirrorY = this.mirrorHero?.y ?? this.hero.y;
+
+    switch (effect.type) {
+      case 'projectile_multi':
+        // 다중 사격 - 분신 위치에서 발사
+        {
+          const adjustedDamage = Math.floor(damage * effect.damageRatio);
+          for (let i = 0; i < effect.count; i++) {
+            const angleOffset = effect.spread ? (i - (effect.count - 1) / 2) * effect.spread : 0;
+            const offsetY = Math.tan(angleOffset * Math.PI / 180) * 100;
+            this.time.delayedCall(i * 50, () => {
+              if (target.active) {
+                this.showTrackingProjectile(mirrorX, mirrorY + offsetY, target, adjustedDamage, false);
+              }
+            });
+          }
+        }
+        break;
+      case 'projectile_pierce':
+        // 관통 투사체 - 분신 위치에서 발사
+        this.fireMirrorPiercing(mirrorX, mirrorY, damage, isCrit, effect.pierceCount, effect.damageDecay);
+        break;
+      case 'projectile_explosive':
+        // 폭발 투사체 - 분신 위치에서 발사
+        this.fireMirrorExplosive(mirrorX, mirrorY, target, damage, isCrit, effect.radius, effect.splashRatio);
+        break;
+      case 'projectile_split':
+        // 분열 투사체 - 분신 위치에서 발사
+        this.fireMirrorSplit(mirrorX, mirrorY, target, damage, isCrit, effect.splitCount, effect.splitRatio);
+        break;
+      default:
+        this.showTrackingProjectile(mirrorX, mirrorY, target, damage, isCrit);
+    }
+  }
+
+  private fireMirrorPiercing(startX: number, startY: number, damage: number, isCrit: boolean, pierceCount: number, damageDecay: number): void {
+    this.projectileIdCounter++;
+    let currentDamage = damage;
+    let remainingPierces = pierceCount;
+    const hitEnemies = new Set<string>();
+
+    const projectile = this.add.sprite(startX, startY, 'arrow');
+    projectile.setDepth(20);
+    projectile.setScale(0.8);
+    projectile.setTint(0x00ffff);
+
+    const speed = PROJECTILE_CONFIG.SPEED;
+    let hasExpired = false;
+
+    const updateEvent = this.time.addEvent({
+      delay: 16,
+      loop: true,
+      callback: () => {
+        if (hasExpired || !projectile.active) {
+          updateEvent.destroy();
+          return;
+        }
+
+        projectile.x += speed * (16 / 1000);
+
+        if (projectile.x > GAME_CONFIG.WIDTH) {
+          projectile.destroy();
+          updateEvent.destroy();
+          return;
+        }
+
+        this.enemies.children.each((child) => {
+          const enemy = child as EnemySprite;
+          if (!enemy.active) return true;
+
+          const key = enemy.name || `enemy_${enemy.x}_${enemy.y}`;
+          if (hitEnemies.has(key)) return true;
+
+          const dist = Math.sqrt(Math.pow(projectile.x - enemy.x, 2) + Math.pow(projectile.y - enemy.y, 2));
+          if (dist < 25) {
+            hitEnemies.add(key);
+            enemy.hp -= currentDamage;
+            this.showDamageNumber(enemy.x, enemy.y - 30, currentDamage, isCrit);
+            this.showImpactEffect(enemy.x, enemy.y);
+
+            if (enemy.hp <= 0) {
+              this.killEnemy(enemy);
+            }
+
+            remainingPierces--;
+            currentDamage = Math.floor(currentDamage * (1 - damageDecay));
+
+            if (remainingPierces <= 0) {
+              projectile.destroy();
+              updateEvent.destroy();
+              hasExpired = true;
+              return false;
+            }
+          }
+          return true;
+        });
+      },
+    });
+
+    this.time.delayedCall(3000, () => {
+      if (!hasExpired && projectile.active) {
+        projectile.destroy();
+        updateEvent.destroy();
+      }
+    });
+  }
+
+  private fireMirrorExplosive(startX: number, startY: number, target: EnemySprite, damage: number, isCrit: boolean, radius: number, splashRatio: number): void {
+    const projectile = this.add.sprite(startX, startY, 'arrow');
+    projectile.setDepth(20);
+    projectile.setScale(0.9);
+    projectile.setTint(0xff6600);
+
+    const speed = PROJECTILE_CONFIG.SPEED;
+    let hasHit = false;
+
+    const updateEvent = this.time.addEvent({
+      delay: 16,
+      loop: true,
+      callback: () => {
+        if (hasHit || !projectile.active) {
+          updateEvent.destroy();
+          return;
+        }
+
+        const targetX = target.active ? target.x : projectile.x + 100;
+        const targetY = target.active ? target.y : projectile.y;
+
+        const dx = targetX - projectile.x;
+        const dy = targetY - projectile.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        projectile.setRotation(Math.atan2(dy, dx));
+
+        if (dist < 20) {
+          hasHit = true;
+          updateEvent.destroy();
+
+          const hitX = projectile.x;
+          const hitY = projectile.y;
+          projectile.destroy();
+
+          this.showExplosionEffect(hitX, hitY, radius);
+
+          this.enemies.children.each((child) => {
+            const enemy = child as EnemySprite;
+            if (!enemy.active) return true;
+
+            const enemyDist = Math.sqrt(Math.pow(hitX - enemy.x, 2) + Math.pow(hitY - enemy.y, 2));
+            if (enemyDist <= radius) {
+              const isCenterHit = enemy === target;
+              const finalDamage = isCenterHit ? damage : Math.floor(damage * splashRatio);
+
+              enemy.hp -= finalDamage;
+              this.showDamageNumber(enemy.x, enemy.y - 30, finalDamage, isCrit && isCenterHit);
+              this.showImpactEffect(enemy.x, enemy.y);
+
+              if (enemy.hp <= 0) {
+                this.killEnemy(enemy);
+              }
+            }
+            return true;
+          });
+
+          return;
+        }
+
+        const vx = (dx / dist) * speed * (16 / 1000);
+        const vy = (dy / dist) * speed * (16 / 1000);
+        projectile.x += vx;
+        projectile.y += vy;
+      },
+    });
+
+    this.time.delayedCall(3000, () => {
+      if (!hasHit && projectile.active) {
+        projectile.destroy();
+        updateEvent.destroy();
+      }
+    });
+  }
+
+  private fireMirrorSplit(startX: number, startY: number, target: EnemySprite, damage: number, isCrit: boolean, splitCount: number, splitRatio: number): void {
+    const projectile = this.add.sprite(startX, startY, 'arrow_purple');
+    projectile.setDepth(20);
+    projectile.setScale(1.0);
+
+    const speed = PROJECTILE_CONFIG.SPEED;
+    let hasHit = false;
+
+    const updateEvent = this.time.addEvent({
+      delay: 16,
+      loop: true,
+      callback: () => {
+        if (hasHit || !projectile.active) {
+          updateEvent.destroy();
+          return;
+        }
+
+        const targetX = target.active ? target.x : projectile.x + 100;
+        const targetY = target.active ? target.y : projectile.y;
+
+        const dx = targetX - projectile.x;
+        const dy = targetY - projectile.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        projectile.setRotation(Math.atan2(dy, dx));
+
+        if (dist < 20) {
+          hasHit = true;
+          updateEvent.destroy();
+
+          const hitX = projectile.x;
+          const hitY = projectile.y;
+          projectile.destroy();
+
+          if (target.active) {
+            target.hp -= damage;
+            this.showDamageNumber(target.x, target.y - 30, damage, isCrit);
+            this.applyHitFeedback(target, isCrit);
+
+            if (target.hp <= 0) {
+              this.killEnemy(target);
+            }
+          }
+
+          this.createSplitProjectiles(hitX, hitY, damage, splitCount, splitRatio);
+          return;
+        }
+
+        const vx = (dx / dist) * speed * (16 / 1000);
+        const vy = (dy / dist) * speed * (16 / 1000);
+        projectile.x += vx;
+        projectile.y += vy;
+      },
+    });
+
+    this.time.delayedCall(3000, () => {
+      if (!hasHit && projectile.active) {
+        projectile.destroy();
+        updateEvent.destroy();
+      }
+    });
+  }
+
+  // 유성우 업데이트
+  private updateMeteorShower(time: number): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'magic_periodic' && effect.effect === 'meteor') {
+        const interval = effect.interval; // 10000ms (10초)
+
+        if (time - this.lastMeteorTime >= interval) {
+          this.lastMeteorTime = time;
+          this.spawnMeteors(effect.damage);
+        }
+      }
+    }
+  }
+
+  // 유성 생성
+  private spawnMeteors(damageMultiplier: number): void {
+    const meteorCount = 5;
+    const hero = gameState.getHero();
+    const damage = Math.floor(hero.atk * damageMultiplier);
+
+    for (let i = 0; i < meteorCount; i++) {
+      this.time.delayedCall(i * 200, () => {
+        // 랜덤 위치에 유성 낙하
+        const targetX = this.wallX + 100 + Math.random() * (GAME_CONFIG.WIDTH - this.wallX - 150);
+        const targetY = LANES[LANE_ORDER[Math.floor(Math.random() * 3)]].y;
+        const startX = targetX - 100;
+        const startY = -50;
+
+        // 유성 스프라이트 (fire 사용)
+        const fireKey = `fire_0${(i % 3) + 1}`;
+        let meteor: Phaser.GameObjects.Sprite;
+        if (this.textures.exists(fireKey)) {
+          meteor = this.add.sprite(startX, startY, fireKey);
+          meteor.setScale(1.5);
+        } else {
+          meteor = this.add.sprite(startX, startY, 'spark_0');
+          meteor.setScale(1.0);
+          meteor.setTint(0xff6600);
+        }
+        meteor.setDepth(100);
+        meteor.setRotation(Math.PI / 4); // 대각선 방향
+
+        // 낙하 애니메이션
+        this.tweens.add({
+          targets: meteor,
+          x: targetX,
+          y: targetY,
+          duration: 400,
+          ease: 'Power2',
+          onComplete: () => {
+            meteor.destroy();
+
+            // 폭발 효과
+            this.showExplosionEffect(targetX, targetY, 60);
+
+            // 범위 내 적에게 피해
+            this.enemies.children.each((child) => {
+              const enemy = child as EnemySprite;
+              if (!enemy.active) return true;
+
+              const dist = Phaser.Math.Distance.Between(targetX, targetY, enemy.x, enemy.y);
+              if (dist <= 80) {
+                enemy.hp -= damage;
+                this.showDamageNumber(enemy.x, enemy.y - 30, damage, false);
+
+                if (enemy.hp <= 0) {
+                  this.killEnemy(enemy);
+                }
+              }
+              return true;
+            });
+          },
+        });
+      });
+    }
+  }
+
+  // 기세 스택 처리
+  private onEnemyKilled(): void {
+    const momentumAugment = this.getAugmentByType('on_kill');
+    if (momentumAugment && momentumAugment.effect.type === 'on_kill') {
+      const effect = momentumAugment.effect;
+      if (effect.effect === 'atk_stack') {
+        const maxStack = effect.maxStack || 20;
+        if (this.momentumStacks < maxStack) {
+          this.momentumStacks++;
+        }
+      }
+    }
+  }
+
   shutdown(): void {
     eventManager.removeAllListeners('gate:destroyed');
     eventManager.removeAllListeners('hero:lane_changed');
     eventManager.removeAllListeners('hero:skill_used');
+
+    // 증강 오브젝트 정리
+    this.gateMeleeBlades.forEach(melee => melee.sprite.destroy());
+    this.gateMeleeBlades = [];
+    this.attackDrones.forEach(drone => drone.sprite.destroy());
+    this.attackDrones = [];
+    if (this.mirrorHero) {
+      this.mirrorHero.destroy();
+      this.mirrorHero = undefined;
+    }
   }
 }

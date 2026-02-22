@@ -26,6 +26,8 @@ export interface GameEvents {
   'augment:offered': { choices: Augment[] };
   'augment:selected': { augment: Augment; slot: number };
   'augment:replaced': { oldAugment: Augment; newAugment: Augment; slot: number };
+  'augment:removed': { augment: Augment; slot: number };
+  'augment:cleared': Record<string, never>;
 
   // Difficulty events
   'difficulty:increased': { hpMultiplier: number; spawnRate: number; eliteChance: number };

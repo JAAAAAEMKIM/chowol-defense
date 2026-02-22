@@ -183,7 +183,16 @@ class GameStateManager {
   }
 
   damageGate(amount: number): void {
-    const actualDamage = Math.max(0, amount);
+    // 피해 감소 효과 적용 (요새 등)
+    let damageReduction = 0;
+    for (const augment of this.state.augments) {
+      if (augment.effect.type === 'gate_boost' && augment.effect.damageReduction) {
+        damageReduction += augment.effect.damageReduction;
+      }
+    }
+
+    const reducedAmount = amount * (1 - Math.min(damageReduction, 0.9)); // 최대 90% 감소
+    const actualDamage = Math.max(0, reducedAmount);
     this.state.gate.hp = Math.max(0, this.state.gate.hp - actualDamage);
 
     eventManager.emit('gate:damaged', {
@@ -236,7 +245,6 @@ class GameStateManager {
 
       case 'xp_boost':
         // XP boost is handled during XP gain calculation
-        // Store the multiplier for later use
         console.log(`[Augment] XP boost +${effect.value * 100}% stored`);
         break;
 
@@ -247,7 +255,10 @@ class GameStateManager {
           this.state.gate.hp += effect.value;
           console.log(`[Augment] Gate HP +${effect.value}`);
         }
-        // Negative value = damage reduction (handled in damageGate)
+        // damageReduction은 damageGate에서 처리
+        if (effect.damageReduction) {
+          console.log(`[Augment] Gate damage reduction ${effect.damageReduction * 100}% stored`);
+        }
         break;
 
       case 'cooldown_reduction':
@@ -261,6 +272,52 @@ class GameStateManager {
       case 'aura':
         // These are handled dynamically during gameplay
         console.log(`[Augment] Dynamic effect stored: ${effect.type}`);
+        break;
+
+      // 투사체 변형 - GameScene에서 처리
+      case 'projectile_multi':
+      case 'projectile_pierce':
+      case 'projectile_explosive':
+      case 'projectile_split':
+      case 'projectile_homing':
+        console.log(`[Augment] Projectile effect stored: ${effect.type}`);
+        break;
+
+      // 마법 효과 - GameScene에서 처리
+      case 'magic_chain':
+      case 'magic_burn':
+      case 'magic_periodic':
+        console.log(`[Augment] Magic effect stored: ${effect.type}`);
+        break;
+
+      // 보조무기 - GameScene에서 처리
+      case 'secondary_orbital':
+      case 'secondary_drone':
+      case 'secondary_mirror':
+      case 'secondary_melee':
+        console.log(`[Augment] Secondary weapon stored: ${effect.type}`);
+        break;
+
+      // 문 방어
+      case 'gate_reflect':
+        console.log(`[Augment] Gate reflect damage: ${effect.damage}`);
+        break;
+
+      case 'gate_aura':
+        console.log(`[Augment] Gate aura: ${effect.effect} in ${effect.range}px range`);
+        break;
+
+      case 'gate_turret':
+        console.log(`[Augment] Gate turret: ${effect.damage}x damage, ${effect.interval}ms interval`);
+        break;
+
+      case 'gate_regen':
+        // 재생은 update 루프에서 처리
+        console.log(`[Augment] Gate regen: ${effect.hpPerSec}/sec, shield: ${effect.shield || 0}`);
+        if (effect.shield) {
+          this.state.gate.maxHp += effect.shield;
+          this.state.gate.hp += effect.shield;
+        }
         break;
     }
   }
@@ -293,6 +350,21 @@ class GameStateManager {
       this.state.augments[slot] = newAugment;
       eventManager.emit('augment:replaced', { oldAugment, newAugment, slot });
     }
+  }
+
+  removeAugment(id: string): boolean {
+    const index = this.state.augments.findIndex((a) => a.id === id);
+    if (index >= 0) {
+      const removed = this.state.augments.splice(index, 1)[0];
+      eventManager.emit('augment:removed', { augment: removed, slot: index });
+      return true;
+    }
+    return false;
+  }
+
+  clearAllAugments(): void {
+    this.state.augments = [];
+    eventManager.emit('augment:cleared', {});
   }
 
   updateDifficulty(updates: Partial<DifficultyState>): void {

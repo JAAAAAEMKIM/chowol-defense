@@ -45,6 +45,11 @@ export default class MenuScene extends Phaser.Scene {
       this.showHowToPlay();
     });
 
+    // Practice Mode Button
+    this.createButton(centerX, centerY + 180, '연습 모드', () => {
+      this.scene.start('PracticeScene');
+    });
+
     // Create How to Play overlay (hidden initially)
     this.createHowToPlayOverlay();
 

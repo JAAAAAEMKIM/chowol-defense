@@ -92,13 +92,15 @@ export default class BootScene extends Phaser.Scene {
     });
 
     // Tank - Red Lancer (armored)
+    // Lancer_Run.png: 1920x320 = 6 frames of 320x320
     this.load.spritesheet('enemy_tank_run', `${basePath}/Units/Red Units/Lancer/Lancer_Run.png`, {
-      frameWidth: 192,
-      frameHeight: 192,
+      frameWidth: 320,
+      frameHeight: 320,
     });
+    // Lancer_Idle.png: 3840x320 = 12 frames of 320x320
     this.load.spritesheet('enemy_tank_idle', `${basePath}/Units/Red Units/Lancer/Lancer_Idle.png`, {
-      frameWidth: 192,
-      frameHeight: 192,
+      frameWidth: 320,
+      frameHeight: 320,
     });
 
     // Split - Purple Pawn (to distinguish)
@@ -199,12 +201,86 @@ export default class BootScene extends Phaser.Scene {
     // Background tilemap
     this.load.image('tilemap', `${basePath}/Terrain/Tileset/Tilemap_color1.png`);
 
+    // Projectile - Arrow sprite
+    this.load.image('arrow', `${basePath}/Units/Blue Units/Archer/Arrow.png`);
+    this.load.image('arrow_red', `${basePath}/Units/Red Units/Archer/Arrow.png`);
+    this.load.image('arrow_purple', `${basePath}/Units/Purple Units/Archer/Arrow.png`);
+
     // Effect sprites - load as multi-atlas
     // Explosion effect for skills
     this.loadEffectFrames('explosion', `${effectsPath}/Explosions/stylized_explosion_001/stylized_explosion_001_large_yellow`, 9);
 
     // Impact effect for projectiles
     this.loadEffectFrames('impact', `${effectsPath}/Impacts/symmetrical_impact_001/symmetrical_impact_001_large_yellow`, 7);
+
+    // Lightning effect for chain lightning augments
+    this.loadEffectFrames('lightning', `${effectsPath}/Lightning/lightning_strike_001/lightning_strike_001_small_violet`, 7);
+    this.loadEffectFrames('lightning_burst', `${effectsPath}/Lightning/lightning_burst_001/lightning_burst_001_small_violet`, 8);
+
+    // Spark effect for split projectiles and drones (12 frames)
+    this.loadEffectFrames('spark', `${effectsPath}/Sci-fi/scifi_spark_burst_001/scifi_spark_burst_001_small_yellow`, 12);
+
+    // Magic burst for special effects (14 frames, blue variant - no yellow exists)
+    this.loadEffectFrames('sparkle', `${effectsPath}/Magic Bursts/round_sparkle_burst_001/round_sparkle_burst_001_small_blue`, 14);
+
+    // Ice/Freeze effect
+    this.loadEffectFrames('ice', `${effectsPath}/Fantasy Spells/spell_defense_up_001/spell_defense_up_001_small_blue`, 18);
+
+    // ============================================
+    // 추가 이펙트 에셋 (Super Pixel Effects Gigapack)
+    // ============================================
+
+    // Epic Explosion (유성우, 폭발 화살용) - 13 frames
+    this.loadEffectFrames('epic_explosion', `${effectsPath}/Explosions/epic_explosion_001/epic_explosion_001_large_orange`, 13);
+
+    // Symmetrical Explosion (보조) - 11 frames
+    this.loadEffectFrames('sym_explosion', `${effectsPath}/Explosions/symmetrical_explosion_002/symmetrical_explosion_002_large_orange`, 11);
+
+    // Directional Impact (관통용 - 블루) - 7 frames
+    this.loadEffectFrames('directional_impact', `${effectsPath}/Impacts/directional_impact_001/directional_impact_001_large_blue`, 7);
+
+    // Directional Impact (슬래시용 - 화이트) - 7 frames
+    this.loadEffectFrames('directional_impact_white', `${effectsPath}/Impacts/directional_impact_002/directional_impact_002_large_white`, 7);
+
+    // Large Impact (큰 피격용) - symmetrical_impact_001 large
+    this.loadEffectFrames('impact_large', `${effectsPath}/Impacts/symmetrical_impact_001/symmetrical_impact_001_large_yellow`, 7);
+
+    // Lightning Burst Large (뇌신용) - 10 frames
+    this.loadEffectFrames('lightning_burst_large', `${effectsPath}/Lightning/lightning_burst_003/lightning_burst_003_large_violet`, 10);
+
+    // Blood Splatter (타격감) - 10 frames
+    this.loadEffectFrames('splatter', `${effectsPath}/Splatters/burst_splatter_001/burst_splatter_001_large_red`, 10);
+
+    // Smoke Burst (먼지/유성 착지) - 10 frames
+    this.loadEffectFrames('smoke', `${effectsPath}/Smoke Bursts/symmetrical_smoke_burst_001/symmetrical_smoke_burst_001_large_brown`, 10);
+
+    // Magic Burst Red (분열탄용) - 17 frames
+    this.loadEffectFrames('magic_burst_red', `${effectsPath}/Magic Bursts/round_sparkle_burst_003/round_sparkle_burst_003_large_red`, 17);
+
+    // Dust effect (Tiny Swords)
+    this.load.image('dust_01', `${basePath}/Particle FX/Dust_01.png`);
+    this.load.image('dust_02', `${basePath}/Particle FX/Dust_02.png`);
+
+    // ============================================
+    // Tiny Swords Particle FX
+    // ============================================
+    const particleFXPath = `${basePath}/Particle FX`;
+
+    // Fire effects (for burn augment)
+    this.load.image('fire_01', `${particleFXPath}/Fire_01.png`);
+    this.load.image('fire_02', `${particleFXPath}/Fire_02.png`);
+    this.load.image('fire_03', `${particleFXPath}/Fire_03.png`);
+
+    // Explosion effects (for meteor/explosion augments)
+    this.load.image('explosion_ts_01', `${particleFXPath}/Explosion_01.png`);
+    this.load.image('explosion_ts_02', `${particleFXPath}/Explosion_02.png`);
+
+    // Gate defender unit (Lancer instead of arrow for gate melee)
+    // Lancer_Idle.png: 3840x320 = 12 frames of 320x320
+    this.load.spritesheet('gate_defender', `${basePath}/Units/Blue Units/Lancer/Lancer_Idle.png`, {
+      frameWidth: 320,
+      frameHeight: 320,
+    });
   }
 
   private loadEffectFrames(key: string, path: string, frameCount: number): void {
@@ -223,12 +299,8 @@ export default class BootScene extends Phaser.Scene {
     heroGraphics.generateTexture('hero', 64, 64);
     heroGraphics.destroy();
 
-    // Projectile
-    const projectileGraphics = this.make.graphics({ x: 0, y: 0 });
-    projectileGraphics.fillStyle(0xffffff, 1);
-    projectileGraphics.fillCircle(8, 8, 6);
-    projectileGraphics.generateTexture('projectile', 16, 16);
-    projectileGraphics.destroy();
+    // Projectile - use arrow sprite, only create fallback if arrow not loaded
+    // (Arrow is now loaded as actual sprite asset)
 
     // Skill button background
     const skillBtnGraphics = this.make.graphics({ x: 0, y: 0 });
@@ -294,11 +366,15 @@ export default class BootScene extends Phaser.Scene {
 
     // Enemy animations
     const enemyTypes = ['basic', 'rush', 'tank', 'split'];
+    // Frame counts based on actual sprite dimensions:
+    // Pawn: Run=1152/192=6 frames, Idle=1536/192=8 frames
+    // Archer: Run=768/192=4 frames, Idle=1152/192=6 frames
+    // Lancer: Run=1920/320=6 frames, Idle=3840/320=12 frames
     const frameConfigs: Record<string, { run: number; idle: number }> = {
-      basic: { run: 5, idle: 5 },
-      rush: { run: 5, idle: 5 },
-      tank: { run: 5, idle: 7 },
-      split: { run: 5, idle: 5 },
+      basic: { run: 5, idle: 7 },   // Pawn: 6 run frames (0-5), 8 idle frames (0-7)
+      rush: { run: 3, idle: 5 },    // Archer: 4 run frames (0-3), 6 idle frames (0-5)
+      tank: { run: 5, idle: 11 },   // Lancer: 6 run frames (0-5), 12 idle frames (0-11)
+      split: { run: 5, idle: 7 },   // Purple Pawn: same as basic
     };
 
     for (const type of enemyTypes) {
@@ -328,6 +404,47 @@ export default class BootScene extends Phaser.Scene {
     // Effect animations (using individual loaded frames)
     this.createEffectAnimation('explosion', 9);
     this.createEffectAnimation('impact', 7);
+    this.createEffectAnimation('lightning', 7);
+    this.createEffectAnimation('lightning_burst', 8);
+    this.createEffectAnimation('spark', 12);
+    this.createEffectAnimation('sparkle', 14);
+    this.createEffectAnimation('ice', 18);
+
+    // 추가 이펙트 애니메이션
+    this.createEffectAnimation('epic_explosion', 13);
+    this.createEffectAnimation('sym_explosion', 11);
+    this.createEffectAnimation('directional_impact', 7);
+    this.createEffectAnimation('directional_impact_white', 7);
+    this.createEffectAnimation('impact_large', 7);
+    this.createEffectAnimation('lightning_burst_large', 10);
+    this.createEffectAnimation('splatter', 10);
+    this.createEffectAnimation('smoke', 10);
+    this.createEffectAnimation('magic_burst_red', 17);
+
+    // Gate defender animation (12 frames at 320x320)
+    if (this.textures.exists('gate_defender')) {
+      this.anims.create({
+        key: 'gate_defender_idle',
+        frames: this.anims.generateFrameNumbers('gate_defender', { start: 0, end: 11 }),
+        frameRate: 10,
+        repeat: -1,
+      });
+    }
+
+    // Fire animation (cycle through fire frames)
+    if (this.textures.exists('fire_01')) {
+      this.anims.create({
+        key: 'fire_anim',
+        frames: [
+          { key: 'fire_01' },
+          { key: 'fire_02' },
+          { key: 'fire_03' },
+          { key: 'fire_02' },
+        ],
+        frameRate: 10,
+        repeat: -1,
+      });
+    }
   }
 
   private createEffectAnimation(key: string, frameCount: number): void {
