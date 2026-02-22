@@ -53,10 +53,17 @@ After:
 | `src/systems/index.ts` | **신규** - 시스템 export |
 | `src/scenes/BaseGameScene.ts` | **신규** - 공통 게임 로직 |
 
-### 다음 단계
-- [ ] GameScene을 BaseGameScene 상속으로 변경
-- [ ] PracticeScene을 BaseGameScene 상속으로 변경
-- [ ] 중복 코드 제거 및 테스트
+### Phase 2-3 완료: Scene 상속 통합 ✅
+- [x] GameScene을 BaseGameScene 상속으로 변경
+- [x] PracticeScene을 BaseGameScene 상속으로 변경
+- [x] 중복 코드 제거 (~1700줄)
+
+### 최종 결과
+| 파일 | Before | After | 감소 |
+|------|--------|-------|------|
+| GameScene.ts | ~3,200줄 | ~2,700줄 | -500줄 |
+| PracticeScene.ts | ~2,000줄 | ~800줄 | -1,200줄 |
+| **총합** | ~5,200줄 | ~3,500줄 | **-1,700줄** |
 
 ---
 
