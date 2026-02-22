@@ -23,7 +23,7 @@ export default class UIScene extends Phaser.Scene {
   private waveText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
-  private xpBar!: Phaser.GameObjects.Graphics;
+  private xpBarFill!: Phaser.GameObjects.Image;
 
   // Skill buttons
   private skillButtons: SkillButton[] = [];
@@ -95,8 +95,21 @@ export default class UIScene extends Phaser.Scene {
       color: '#ffd700',
     });
 
-    // XP Bar
-    this.xpBar = this.add.graphics();
+    // XP Bar using assets
+    const xpBarX = 550;
+    const xpBarY = 32;
+
+    // Bar base (background)
+    const xpBarBase = this.add.image(xpBarX, xpBarY, 'bar_base');
+    xpBarBase.setOrigin(0, 0.5);
+    xpBarBase.setScale(0.8, 0.6);
+
+    // Bar fill (foreground) - will be cropped
+    this.xpBarFill = this.add.image(xpBarX, xpBarY, 'bar_fill');
+    this.xpBarFill.setOrigin(0, 0.5);
+    this.xpBarFill.setScale(0.8, 0.6);
+    this.xpBarFill.setTint(0x00ff88); // Green tint for XP
+
     this.updateXPBar();
   }
 
@@ -129,22 +142,24 @@ export default class UIScene extends Phaser.Scene {
   ): SkillButton {
     const container = this.add.container(x, y);
 
-    // Background
-    const bg = this.add.image(0, 0, 'skill_btn');
+    // Background - use UI asset
+    const bg = this.add.image(0, 0, 'btn_blue_square');
+    bg.setScale(1.6); // Scale up to fit skill button size
     bg.setInteractive({ useHandCursor: true });
 
-    // Skill icons based on skill type
-    const skillIcons = ['⚔️', '💥', '❄️'];
-    const icon = this.add.text(0, -12, skillIcons[skillId - 1] || skillId.toString(), {
-      font: '28px Arial',
-    });
-    icon.setOrigin(0.5, 0.5);
+    // Skill icon - use loaded icon assets
+    const iconKeys = ['icon_01', 'icon_02', 'icon_03'];
+    const iconKey = iconKeys[skillId - 1] || 'icon_01';
+    const icon = this.add.image(0, -5, iconKey);
+    icon.setScale(0.8);
 
     // Skill name (abbreviated)
     const shortNames = ['일격', '폭발', '붕괴'];
-    const nameLabel = this.add.text(0, 22, shortNames[skillId - 1] || name.substring(0, 2), {
-      font: 'bold 14px Arial',
-      color: '#cccccc',
+    const nameLabel = this.add.text(0, 28, shortNames[skillId - 1] || name.substring(0, 2), {
+      font: 'bold 12px Arial',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
     });
     nameLabel.setOrigin(0.5, 0.5);
 
@@ -153,10 +168,10 @@ export default class UIScene extends Phaser.Scene {
 
     // Cooldown text
     const cooldownText = this.add.text(0, 0, '', {
-      font: 'bold 20px Arial',
+      font: 'bold 24px Arial',
       color: '#ffffff',
       stroke: '#000000',
-      strokeThickness: 2,
+      strokeThickness: 3,
     });
     cooldownText.setOrigin(0.5, 0.5);
     cooldownText.setVisible(false);
@@ -176,19 +191,27 @@ export default class UIScene extends Phaser.Scene {
     // Touch handler
     bg.on('pointerdown', () => {
       if (!skillButton.isOnCooldown && !gameState.isPaused() && !gameState.isGameOver()) {
+        bg.setTexture('btn_blue_square_pressed');
         this.useSkill(skillId, skillButton);
+      }
+    });
+
+    bg.on('pointerup', () => {
+      if (!skillButton.isOnCooldown) {
+        bg.setTexture('btn_blue_square');
       }
     });
 
     // Visual feedback
     bg.on('pointerover', () => {
       if (!skillButton.isOnCooldown) {
-        bg.setTint(0xaaaaaa);
+        bg.setTint(0xcccccc);
       }
     });
     bg.on('pointerout', () => {
       if (!skillButton.isOnCooldown) {
         bg.clearTint();
+        bg.setTexture('btn_blue_square');
       }
     });
 
@@ -254,25 +277,33 @@ export default class UIScene extends Phaser.Scene {
 
     this.pauseButton = this.add.container(x, y);
 
-    const bg = this.add.graphics();
-    bg.fillStyle(0x333333, 0.8);
-    bg.fillCircle(0, 0, 25);
+    // Use red square button asset
+    const bg = this.add.image(0, 0, 'btn_red_square');
+    bg.setScale(1.2);
+    bg.setInteractive({ useHandCursor: true });
 
     const icon = this.add.text(0, 0, '⏸', {
-      font: '24px Arial',
+      font: '20px Arial',
       color: '#ffffff',
     });
     icon.setOrigin(0.5, 0.5);
 
     this.pauseButton.add([bg, icon]);
 
-    // Make interactive
-    const hitArea = this.add.circle(x, y, 25);
-    hitArea.setInteractive({ useHandCursor: true });
-    hitArea.on('pointerup', () => {
+    // Touch handlers
+    bg.on('pointerdown', () => {
+      bg.setTexture('btn_red_square_pressed');
+    });
+
+    bg.on('pointerup', () => {
+      bg.setTexture('btn_red_square');
       if (!gameState.isGameOver()) {
         this.pauseGame();
       }
+    });
+
+    bg.on('pointerout', () => {
+      bg.setTexture('btn_red_square');
     });
   }
 
@@ -282,25 +313,33 @@ export default class UIScene extends Phaser.Scene {
 
     this.statsButton = this.add.container(x, y);
 
-    const bg = this.add.graphics();
-    bg.fillStyle(0x333333, 0.8);
-    bg.fillCircle(0, 0, 25);
+    // Use blue square button asset
+    const bg = this.add.image(0, 0, 'btn_blue_square');
+    bg.setScale(1.2);
+    bg.setInteractive({ useHandCursor: true });
 
     const icon = this.add.text(0, 0, '📊', {
-      font: '20px Arial',
+      font: '18px Arial',
       color: '#ffffff',
     });
     icon.setOrigin(0.5, 0.5);
 
     this.statsButton.add([bg, icon]);
 
-    // Make interactive
-    const hitArea = this.add.circle(x, y, 25);
-    hitArea.setInteractive({ useHandCursor: true });
-    hitArea.on('pointerup', () => {
+    // Touch handlers
+    bg.on('pointerdown', () => {
+      bg.setTexture('btn_blue_square_pressed');
+    });
+
+    bg.on('pointerup', () => {
+      bg.setTexture('btn_blue_square');
       if (!gameState.isGameOver() && !gameState.isPaused()) {
         this.showStatsModal();
       }
+    });
+
+    bg.on('pointerout', () => {
+      bg.setTexture('btn_blue_square');
     });
   }
 
@@ -547,22 +586,10 @@ export default class UIScene extends Phaser.Scene {
   private updateXPBar(): void {
     const xp = gameState.getXP();
     const xpToNext = gameState.getXPToNextLevel();
-    const percent = xp / xpToNext;
+    const percent = Math.min(1, xp / xpToNext);
 
-    const barWidth = 150;
-    const barHeight = 8;
-    const x = 540;
-    const y = 28;
-
-    this.xpBar.clear();
-
-    // Background
-    this.xpBar.fillStyle(COLORS.HEALTH_BAR_BG, 1);
-    this.xpBar.fillRect(x, y, barWidth, barHeight);
-
-    // XP fill
-    this.xpBar.fillStyle(0x00ff88, 1);
-    this.xpBar.fillRect(x, y, barWidth * percent, barHeight);
+    // Use crop to show only the filled portion
+    this.xpBarFill.setCrop(0, 0, this.xpBarFill.width * percent, this.xpBarFill.height);
   }
 
   private updateAugmentSlot(slot: number, name: string, tier: string): void {
@@ -629,7 +656,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   private showPauseModal(): void {
-    // Simple pause overlay
+    // Dark overlay
     const overlay = this.add.rectangle(
       GAME_CONFIG.WIDTH / 2,
       GAME_CONFIG.HEIGHT / 2,
@@ -641,41 +668,133 @@ export default class UIScene extends Phaser.Scene {
     overlay.setDepth(500);
     overlay.setName('pauseOverlay');
 
-    const pauseText = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 50, '일시정지', {
-      font: 'bold 48px Arial',
-      color: '#ffffff',
+    // Simple modal background (paper asset doesn't scale well)
+    const modalBg = this.add.graphics();
+    modalBg.fillStyle(0xf5f0e6, 1);
+    modalBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 180, GAME_CONFIG.HEIGHT / 2 - 120, 360, 240, 16);
+    modalBg.lineStyle(4, 0x8b7355, 1);
+    modalBg.strokeRoundedRect(GAME_CONFIG.WIDTH / 2 - 180, GAME_CONFIG.HEIGHT / 2 - 120, 360, 240, 16);
+    modalBg.setDepth(501);
+    modalBg.setName('pauseModalBg');
+
+    // Title text (no ribbon - it's a complex spritesheet)
+    const pauseText = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 60, '일시정지', {
+      font: 'bold 36px Arial',
+      color: '#5d4e37',
+      stroke: '#ffffff',
+      strokeThickness: 2,
     });
     pauseText.setOrigin(0.5, 0.5);
-    pauseText.setDepth(501);
+    pauseText.setDepth(503);
     pauseText.setName('pauseText');
 
-    const resumeText = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 30, '[ 계속하기 ]', {
-      font: 'bold 28px Arial',
-      color: '#4a90d9',
+    // Resume button using 9-slice assembly (minimum height 94px for corners)
+    const btnX = GAME_CONFIG.WIDTH / 2;
+    const btnY = GAME_CONFIG.HEIGHT / 2 + 30;
+    const btnWidth = 200;
+    const btnHeight = 94;
+    const resumeBtn = this.create9SliceButton(btnX, btnY, 'btn_blue_big', btnWidth, btnHeight);
+    resumeBtn.setDepth(502);
+    resumeBtn.setName('resumeBtn');
+
+    const resumeText = this.add.text(btnX, btnY, '계속하기', {
+      font: 'bold 24px Arial',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
     });
     resumeText.setOrigin(0.5, 0.5);
-    resumeText.setDepth(501);
+    resumeText.setDepth(503);
     resumeText.setName('resumeText');
-    resumeText.setInteractive({ useHandCursor: true });
 
-    resumeText.on('pointerup', () => {
+    const resumeHit = this.add.rectangle(btnX, btnY, btnWidth, btnHeight, 0x000000, 0);
+    resumeHit.setDepth(504);
+    resumeHit.setName('resumeHit');
+    resumeHit.setInteractive({ useHandCursor: true });
+
+    resumeHit.on('pointerover', () => {
+      resumeBtn.setTint(0xdddddd);
+    });
+
+    resumeHit.on('pointerout', () => {
+      resumeBtn.clearTint();
+    });
+
+    resumeHit.on('pointerdown', () => {
+      resumeText.setY(btnY + 3);
+      resumeBtn.setY(btnY + 3);
+    });
+
+    resumeHit.on('pointerup', () => {
+      resumeText.setY(btnY);
+      resumeBtn.setY(btnY);
       this.resumeGame();
     });
-    resumeText.on('pointerover', () => resumeText.setColor('#6ab0f9'));
-    resumeText.on('pointerout', () => resumeText.setColor('#4a90d9'));
+
+    resumeHit.on('pointerout', () => {
+      resumeText.setY(btnY);
+      resumeBtn.setY(btnY);
+    });
 
     eventManager.emit('ui:modal_opened', { modalType: 'pause' });
   }
 
-  private resumeGame(): void {
-    // Remove pause overlay
-    const overlay = this.children.getByName('pauseOverlay');
-    const pauseText = this.children.getByName('pauseText');
-    const resumeText = this.children.getByName('resumeText');
+  private create9SliceButton(x: number, y: number, texture: string, width: number, height: number): Phaser.GameObjects.Image {
+    // BigBlueButton structure (320x320 image with 9 pieces):
+    // Columns: [19-63], [128-191], [256-300] -> widths: 45, 64, 45
+    // Rows: [17-63], [128-191], [256-302] -> heights: 47, 64, 47
+    const cols = [{ x: 19, w: 45 }, { x: 128, w: 64 }, { x: 256, w: 45 }];
+    const rows = [{ y: 17, h: 47 }, { y: 128, h: 64 }, { y: 256, h: 47 }];
 
-    if (overlay) overlay.destroy();
-    if (pauseText) pauseText.destroy();
-    if (resumeText) resumeText.destroy();
+    const cornerW = 45;
+    const cornerH = 47;
+    const midW = Math.max(1, width - cornerW * 2);
+    const midH = Math.max(1, height - cornerH * 2);
+
+    // Get source image
+    const sourceImg = this.textures.get(texture).getSourceImage() as HTMLImageElement;
+
+    // Use canvas to compose the button
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+
+    // Draw 9 pieces
+    // Top row
+    ctx.drawImage(sourceImg, cols[0].x, rows[0].y, cols[0].w, rows[0].h, 0, 0, cornerW, cornerH);
+    ctx.drawImage(sourceImg, cols[1].x, rows[0].y, cols[1].w, rows[0].h, cornerW, 0, midW, cornerH);
+    ctx.drawImage(sourceImg, cols[2].x, rows[0].y, cols[2].w, rows[0].h, cornerW + midW, 0, cornerW, cornerH);
+
+    // Middle row
+    ctx.drawImage(sourceImg, cols[0].x, rows[1].y, cols[0].w, rows[1].h, 0, cornerH, cornerW, midH);
+    ctx.drawImage(sourceImg, cols[1].x, rows[1].y, cols[1].w, rows[1].h, cornerW, cornerH, midW, midH);
+    ctx.drawImage(sourceImg, cols[2].x, rows[1].y, cols[2].w, rows[1].h, cornerW + midW, cornerH, cornerW, midH);
+
+    // Bottom row
+    ctx.drawImage(sourceImg, cols[0].x, rows[2].y, cols[0].w, rows[2].h, 0, cornerH + midH, cornerW, cornerH);
+    ctx.drawImage(sourceImg, cols[1].x, rows[2].y, cols[1].w, rows[2].h, cornerW, cornerH + midH, midW, cornerH);
+    ctx.drawImage(sourceImg, cols[2].x, rows[2].y, cols[2].w, rows[2].h, cornerW + midW, cornerH + midH, cornerW, cornerH);
+
+    // Create texture from canvas
+    const textureKey = `btn_9slice_${width}x${height}_${Date.now()}`;
+    this.textures.addCanvas(textureKey, canvas);
+
+    // Return image using the composed texture
+    const img = this.add.image(x, y, textureKey);
+    return img;
+  }
+
+  private resumeGame(): void {
+    // Remove all pause modal elements
+    const elementsToRemove = [
+      'pauseOverlay', 'pauseModalBg', 'pauseText', 'resumeBtn', 'resumeText', 'resumeHit',
+    ];
+
+    elementsToRemove.forEach((name) => {
+      const el = this.children.getByName(name);
+      if (el) el.destroy();
+    });
 
     gameState.setPaused(false);
     this.scene.resume('GameScene');
@@ -1172,51 +1291,36 @@ export default class UIScene extends Phaser.Scene {
   ): Phaser.GameObjects.Container {
     const container = this.add.container(x, y);
 
-    const bg = this.add.graphics();
-    bg.fillStyle(0x333333, 0.8);
-    bg.fillRoundedRect(-30, -30, 60, 60, 10);
-    bg.lineStyle(2, 0x666666, 1);
-    bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+    // Use blue square button asset
+    const bg = this.add.image(0, 0, 'btn_blue_square');
+    bg.setScale(1.4);
+    bg.setInteractive({ useHandCursor: true });
 
     const text = this.add.text(0, 0, symbol, {
-      font: 'bold 32px Arial',
+      font: 'bold 28px Arial',
       color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
     });
     text.setOrigin(0.5, 0.5);
 
     container.add([bg, text]);
 
-    // Hit area
-    const hitArea = this.add.rectangle(x, y, 60, 60);
-    hitArea.setInteractive({ useHandCursor: true });
-
-    hitArea.on('pointerdown', () => {
+    bg.on('pointerdown', () => {
       if (!gameState.isPaused() && !gameState.isGameOver()) {
-        bg.clear();
-        bg.fillStyle(0x555555, 0.9);
-        bg.fillRoundedRect(-30, -30, 60, 60, 10);
-        bg.lineStyle(2, COLORS.HERO, 1);
-        bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+        bg.setTexture('btn_blue_square_pressed');
       }
     });
 
-    hitArea.on('pointerup', () => {
+    bg.on('pointerup', () => {
       if (!gameState.isPaused() && !gameState.isGameOver()) {
+        bg.setTexture('btn_blue_square');
         onClick();
-        bg.clear();
-        bg.fillStyle(0x333333, 0.8);
-        bg.fillRoundedRect(-30, -30, 60, 60, 10);
-        bg.lineStyle(2, 0x666666, 1);
-        bg.strokeRoundedRect(-30, -30, 60, 60, 10);
       }
     });
 
-    hitArea.on('pointerout', () => {
-      bg.clear();
-      bg.fillStyle(0x333333, 0.8);
-      bg.fillRoundedRect(-30, -30, 60, 60, 10);
-      bg.lineStyle(2, 0x666666, 1);
-      bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+    bg.on('pointerout', () => {
+      bg.setTexture('btn_blue_square');
     });
 
     return container;

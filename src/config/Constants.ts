@@ -115,20 +115,36 @@ export const GAME_CONFIG = {
   MIN_TOUCH_TARGET: 44, // pixels
 } as const;
 
-// Lane System
+// Layout: 30% UI area (top), 70% game area (bottom)
+export const LAYOUT = {
+  UI_AREA_HEIGHT: 0.30, // 30% for UI/background at top
+  GAME_AREA_HEIGHT: 0.70, // 70% for game (lanes, hero, enemies)
+  UI_AREA_PX: Math.floor(720 * 0.30), // 216px
+  GAME_AREA_PX: Math.floor(720 * 0.70), // 504px
+  GAME_AREA_START_Y: Math.floor(720 * 0.30), // 216px - where game area starts
+} as const;
+
+// Lane System (within game area - bottom 70%)
 export type Lane = 'top' | 'mid' | 'bottom';
 
+// Game area: 216-720px (504px total), 3 lanes = 168px each
+const LANE_HEIGHT_PX = Math.floor(LAYOUT.GAME_AREA_PX / 3); // 168px per lane
+const GAME_START = LAYOUT.GAME_AREA_START_Y;
+
 export const LANES: Record<Lane, { y: number; index: number }> = {
-  top: { y: 180, index: 0 },    // Upper third
-  mid: { y: 360, index: 1 },    // Center
-  bottom: { y: 540, index: 2 }, // Lower third
+  top: { y: GAME_START + LANE_HEIGHT_PX * 0.5, index: 0 },      // 216 + 84 = 300
+  mid: { y: GAME_START + LANE_HEIGHT_PX * 1.5, index: 1 },      // 216 + 252 = 468
+  bottom: { y: GAME_START + LANE_HEIGHT_PX * 2.5, index: 2 },   // 216 + 420 = 636
 } as const;
 
 export const LANE_ORDER: Lane[] = ['top', 'mid', 'bottom'];
 
 // Lane heights for visual separation
-export const LANE_HEIGHT = 200; // Each lane is ~200px tall
-export const LANE_DIVIDER_Y = [280, 440]; // Y positions of lane dividers
+export const LANE_HEIGHT = LANE_HEIGHT_PX; // 168px per lane
+export const LANE_DIVIDER_Y = [
+  GAME_START + LANE_HEIGHT_PX,     // 216 + 168 = 384
+  GAME_START + LANE_HEIGHT_PX * 2, // 216 + 336 = 552
+]; // Y positions of lane dividers
 
 export const COLORS = {
   HERO: 0x4a90d9,

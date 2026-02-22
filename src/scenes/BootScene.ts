@@ -120,6 +120,82 @@ export default class BootScene extends Phaser.Scene {
       frameHeight: 64,
     });
 
+    // Decorations - Bushes/Trees (128x128 sprites in a row)
+    this.load.spritesheet('bushes', `${basePath}/Terrain/Decorations/Bushes/Bushe1.png`, {
+      frameWidth: 128,
+      frameHeight: 128,
+    });
+
+    // Clouds
+    this.load.image('cloud1', `${basePath}/Terrain/Decorations/Clouds/Clouds_01.png`);
+    this.load.image('cloud2', `${basePath}/Terrain/Decorations/Clouds/Clouds_02.png`);
+    this.load.image('cloud3', `${basePath}/Terrain/Decorations/Clouds/Clouds_03.png`);
+
+    // Rocks
+    this.load.image('rock1', `${basePath}/Terrain/Decorations/Rocks/Rock1.png`);
+    this.load.image('rock2', `${basePath}/Terrain/Decorations/Rocks/Rock2.png`);
+
+    // Houses
+    this.load.image('house1', `${basePath}/Buildings/Blue Buildings/House1.png`);
+    this.load.image('house2', `${basePath}/Buildings/Blue Buildings/House2.png`);
+    this.load.image('house3', `${basePath}/Buildings/Blue Buildings/House3.png`);
+
+    // UI Elements
+    const uiPath = `${basePath}/UI Elements/UI Elements`;
+
+    // Buttons - Big (9-slice spritesheet: 3x3 grid with gaps)
+    // Structure: 3 columns at x=[19-63, 128-191, 256-300], 3 rows at y=[17-63, 128-191, 256-302]
+    this.load.spritesheet('btn_blue_big_sheet', `${uiPath}/Buttons/BigBlueButton_Regular.png`, {
+      frameWidth: 64,
+      frameHeight: 64,
+      startFrame: 0,
+      endFrame: 8,
+      margin: 19,
+      spacing: 65, // gap between frames
+    });
+    this.load.image('btn_blue_big', `${uiPath}/Buttons/BigBlueButton_Regular.png`);
+    this.load.image('btn_blue_big_pressed', `${uiPath}/Buttons/BigBlueButton_Pressed.png`);
+    this.load.image('btn_red_big', `${uiPath}/Buttons/BigRedButton_Regular.png`);
+    this.load.image('btn_red_big_pressed', `${uiPath}/Buttons/BigRedButton_Pressed.png`);
+
+    // Buttons - Small Square
+    this.load.image('btn_blue_square', `${uiPath}/Buttons/SmallBlueSquareButton_Regular.png`);
+    this.load.image('btn_blue_square_pressed', `${uiPath}/Buttons/SmallBlueSquareButton_Pressed.png`);
+    this.load.image('btn_red_square', `${uiPath}/Buttons/SmallRedSquareButton_Regular.png`);
+    this.load.image('btn_red_square_pressed', `${uiPath}/Buttons/SmallRedSquareButton_Pressed.png`);
+
+    // Buttons - Small Round
+    this.load.image('btn_blue_round', `${uiPath}/Buttons/SmallBlueRoundButton_Regular.png`);
+    this.load.image('btn_blue_round_pressed', `${uiPath}/Buttons/SmallBlueRoundButton_Pressed.png`);
+    this.load.image('btn_red_round', `${uiPath}/Buttons/SmallRedRoundButton_Regular.png`);
+    this.load.image('btn_red_round_pressed', `${uiPath}/Buttons/SmallRedRoundButton_Pressed.png`);
+
+    // Papers (for modal backgrounds)
+    this.load.image('paper_regular', `${uiPath}/Papers/RegularPaper.png`);
+    this.load.image('paper_special', `${uiPath}/Papers/SpecialPaper.png`);
+
+    // Ribbons (individual colored ribbons from Banners folder)
+    const ribbonPath = `${basePath}/UI Elements/UI Banners from the store page/Ribbons`;
+    this.load.image('ribbon_blue', `${ribbonPath}/Ribbon_Blue.png`);
+    this.load.image('ribbon_red', `${ribbonPath}/Ribbon_Red.png`);
+    this.load.image('ribbon_purple', `${ribbonPath}/Ribbon_Purple.png`);
+    this.load.image('ribbon_yellow', `${ribbonPath}/Ribbon_Yellow.png`);
+
+    // Bars
+    this.load.image('bar_base', `${uiPath}/Bars/BigBar_Base.png`);
+    this.load.image('bar_fill', `${uiPath}/Bars/BigBar_Fill.png`);
+
+    // Icons (for skills)
+    this.load.image('icon_01', `${uiPath}/Icons/Icon_01.png`);
+    this.load.image('icon_02', `${uiPath}/Icons/Icon_02.png`);
+    this.load.image('icon_03', `${uiPath}/Icons/Icon_03.png`);
+    this.load.image('icon_04', `${uiPath}/Icons/Icon_04.png`);
+    this.load.image('icon_05', `${uiPath}/Icons/Icon_05.png`);
+    this.load.image('icon_06', `${uiPath}/Icons/Icon_06.png`);
+
+    // Banner
+    this.load.image('banner', `${uiPath}/Banners/Banner.png`);
+
     // Background tilemap
     this.load.image('tilemap', `${basePath}/Terrain/Tileset/Tilemap_color1.png`);
 

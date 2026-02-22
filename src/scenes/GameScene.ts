@@ -1,7 +1,7 @@
 // Game Scene - Main gameplay with Lane System
 
 import Phaser from 'phaser';
-import { GAME_CONFIG, COLORS, ENEMY_STATS, LANES, LANE_ORDER, LANE_DIVIDER_Y, SKILL_DATA, DIFFICULTY_SCALING, PROJECTILE_CONFIG, WAVE_CONFIG } from '../config/Constants';
+import { GAME_CONFIG, COLORS, ENEMY_STATS, LANES, LANE_ORDER, LANE_DIVIDER_Y, SKILL_DATA, DIFFICULTY_SCALING, PROJECTILE_CONFIG, WAVE_CONFIG, LAYOUT } from '../config/Constants';
 import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
 import type { EnemyType, Lane } from '../types/GameTypes';
@@ -95,53 +95,166 @@ export default class GameScene extends Phaser.Scene {
   }
 
   private createBackground(): void {
-    // Create a gradient-style background
     const bg = this.add.graphics();
     bg.setDepth(-1);
 
-    // Draw grass-like background with slight gradient
-    const colors = [0x3d6b3d, 0x4a7a4a, 0x3d6b3d]; // Green shades for each lane
-    LANE_ORDER.forEach((_lane, index) => {
-      const y = index === 0 ? 50 : LANE_DIVIDER_Y[index - 1];
-      const height = index === 0 ? LANE_DIVIDER_Y[0] - 50 :
-                     index === 2 ? GAME_CONFIG.HEIGHT - 50 - LANE_DIVIDER_Y[1] :
-                     LANE_DIVIDER_Y[1] - LANE_DIVIDER_Y[0];
+    // UI Area (top 30%) - dark sky/background
+    bg.fillStyle(0x1a1a2e, 1);
+    bg.fillRect(0, 0, GAME_CONFIG.WIDTH, LAYOUT.UI_AREA_PX);
 
+    // Add gradient effect to UI area
+    bg.fillStyle(0x16213e, 0.8);
+    bg.fillRect(0, LAYOUT.UI_AREA_PX - 40, GAME_CONFIG.WIDTH, 40);
+
+    // Game Area (bottom 70%) - grass-like background for each lane
+    const gameStartY = LAYOUT.GAME_AREA_START_Y;
+    const laneHeight = LAYOUT.GAME_AREA_PX / 3;
+    const colors = [0x3d6b3d, 0x4a7a4a, 0x3d6b3d]; // Green shades for each lane
+
+    LANE_ORDER.forEach((_lane, index) => {
+      const y = gameStartY + index * laneHeight;
       bg.fillStyle(colors[index], 1);
-      bg.fillRect(0, y, GAME_CONFIG.WIDTH, height);
+      bg.fillRect(0, y, GAME_CONFIG.WIDTH, laneHeight);
     });
 
-    // Add subtle grass texture pattern
+    // Add subtle grass texture pattern in game area
     bg.lineStyle(1, 0x2d5a2d, 0.3);
     for (let i = 0; i < GAME_CONFIG.WIDTH; i += 40) {
-      for (let j = 60; j < GAME_CONFIG.HEIGHT - 50; j += 30) {
+      for (let j = gameStartY + 20; j < GAME_CONFIG.HEIGHT - 20; j += 30) {
         const offset = (j % 60 === 0) ? 20 : 0;
         bg.lineBetween(i + offset, j, i + offset + 15, j - 8);
         bg.lineBetween(i + offset, j, i + offset + 10, j - 12);
       }
     }
+
+    // Divider line between UI and game area
+    bg.lineStyle(3, 0x444466, 0.8);
+    bg.lineBetween(0, gameStartY, GAME_CONFIG.WIDTH, gameStartY);
+
+    // Add decorative elements
+    this.createDecorations();
+  }
+
+  private createDecorations(): void {
+    // === UI Area (top 30%) - Clouds and distant background ===
+    this.createClouds();
+
+    // === Game Area Background - Houses, Trees, Rocks ===
+    this.createBackgroundBuildings();
+    this.createTrees();
+    this.createRocks();
+  }
+
+  private createClouds(): void {
+    // Place clouds in UI area (top 30%)
+    const cloudData = [
+      { x: 150, y: 80, key: 'cloud1', scale: 0.35 },
+      { x: 450, y: 50, key: 'cloud2', scale: 0.3 },
+      { x: 750, y: 100, key: 'cloud3', scale: 0.4 },
+      { x: 1050, y: 60, key: 'cloud1', scale: 0.32 },
+    ];
+
+    cloudData.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const cloud = this.add.sprite(data.x, data.y, data.key);
+        cloud.setScale(data.scale);
+        cloud.setDepth(5); // Above background
+
+        // Slow floating animation
+        this.tweens.add({
+          targets: cloud,
+          x: cloud.x + 40,
+          duration: 10000 + Math.random() * 5000,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+  }
+
+  private createBackgroundBuildings(): void {
+    // Place houses ONLY in UI area (top 30%) - not in lanes
+    const houseData = [
+      { x: 200, y: LAYOUT.UI_AREA_PX - 10, key: 'house1', scale: 0.4 },
+      { x: 400, y: LAYOUT.UI_AREA_PX - 5, key: 'house2', scale: 0.35 },
+      { x: 650, y: LAYOUT.UI_AREA_PX - 8, key: 'house3', scale: 0.38 },
+      { x: 950, y: LAYOUT.UI_AREA_PX - 12, key: 'house1', scale: 0.36 },
+      { x: 1150, y: LAYOUT.UI_AREA_PX - 6, key: 'house2', scale: 0.32 },
+    ];
+
+    houseData.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const house = this.add.sprite(data.x, data.y, data.key);
+        house.setScale(data.scale);
+        house.setDepth(2); // Above background, below clouds
+        house.setOrigin(0.5, 1); // Bottom center origin
+      }
+    });
+  }
+
+  private createTrees(): void {
+    if (!this.textures.exists('bushes')) return;
+
+    // Trees/bushes placed ONLY in UI area (along bottom edge of UI area)
+    const treePositions = [
+      { x: 80, y: LAYOUT.UI_AREA_PX + 20, frame: 0, scale: 0.5 },
+      { x: 280, y: LAYOUT.UI_AREA_PX + 15, frame: 1, scale: 0.45 },
+      { x: 520, y: LAYOUT.UI_AREA_PX + 25, frame: 2, scale: 0.48 },
+      { x: 780, y: LAYOUT.UI_AREA_PX + 18, frame: 3, scale: 0.42 },
+      { x: 1000, y: LAYOUT.UI_AREA_PX + 22, frame: 0, scale: 0.46 },
+      { x: 1200, y: LAYOUT.UI_AREA_PX + 20, frame: 1, scale: 0.44 },
+    ];
+
+    treePositions.forEach((data) => {
+      const tree = this.add.sprite(data.x, data.y, 'bushes', data.frame);
+      tree.setScale(data.scale);
+      tree.setDepth(1);
+      tree.setOrigin(0.5, 1);
+    });
+  }
+
+  private createRocks(): void {
+    // Scatter rocks in lanes (no transparency)
+    const rockPositions = [
+      { x: 350, y: LANES['top'].y + 50, key: 'rock1', scale: 0.5 },
+      { x: 750, y: LANES['top'].y + 45, key: 'rock2', scale: 0.45 },
+      { x: 500, y: LANES['mid'].y + 55, key: 'rock1', scale: 0.48 },
+      { x: 950, y: LANES['mid'].y + 50, key: 'rock2', scale: 0.42 },
+      { x: 400, y: LANES['bottom'].y + 60, key: 'rock2', scale: 0.46 },
+      { x: 850, y: LANES['bottom'].y + 52, key: 'rock1', scale: 0.44 },
+    ];
+
+    rockPositions.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const rock = this.add.sprite(data.x, data.y, data.key);
+        rock.setScale(data.scale);
+        rock.setDepth(0); // Behind enemies but above background
+        rock.setOrigin(0.5, 1);
+      }
+    });
   }
 
   private createLaneVisuals(): void {
     this.laneGraphics = this.add.graphics();
     this.laneGraphics.setDepth(0);
 
-    // Draw lane divider lines
-    this.laneGraphics.lineStyle(2, 0x444466, 0.5);
+    // Draw lane divider lines (within game area)
+    this.laneGraphics.lineStyle(2, 0x444466, 0.6);
     LANE_DIVIDER_Y.forEach((y) => {
       this.laneGraphics.lineBetween(0, y, GAME_CONFIG.WIDTH, y);
     });
 
-    // Lane labels (subtle)
+    // Lane labels (subtle, on right side)
     const laneNames = ['TOP', 'MID', 'BOT'];
     LANE_ORDER.forEach((lane, index) => {
       const y = LANES[lane].y;
-      const label = this.add.text(GAME_CONFIG.WIDTH - 60, y, laneNames[index], {
-        font: '16px Arial',
-        color: '#555577',
+      const label = this.add.text(GAME_CONFIG.WIDTH - 50, y, laneNames[index], {
+        font: 'bold 14px Arial',
+        color: '#888888',
       });
       label.setOrigin(0.5, 0.5);
-      label.setAlpha(0.5);
+      label.setAlpha(0.6);
     });
   }
 
@@ -154,13 +267,13 @@ export default class GameScene extends Phaser.Scene {
     // Add floor tiles for hero area
     this.createFloorTiles();
 
-    // Add tower sprites for wall (same tower for all positions)
+    // Add tower sprites for wall (same tower for all positions) - 1.5x bigger
     if (this.textures.exists('tower')) {
-      // Tower at each lane
+      // Tower at each lane (within game area)
       LANE_ORDER.forEach((lane) => {
         const y = LANES[lane].y;
         const tower = this.add.sprite(this.wallX + 50, y, 'tower');
-        tower.setScale(0.4);
+        tower.setScale(0.525); // 0.35 * 1.5
         tower.setDepth(3);
         tower.setOrigin(0.5, 0.5);
       });
@@ -175,8 +288,8 @@ export default class GameScene extends Phaser.Scene {
 
     const tileSize = 64;
     const heroAreaWidth = this.wallX + 60;
-    const startY = 50;
-    const endY = GAME_CONFIG.HEIGHT - 50;
+    const startY = LAYOUT.GAME_AREA_START_Y;
+    const endY = GAME_CONFIG.HEIGHT;
 
     // Grass tile index (typically index 0 or center tile)
     const grassTileIndex = 0; // First tile is usually grass
@@ -184,7 +297,7 @@ export default class GameScene extends Phaser.Scene {
     for (let x = 0; x < heroAreaWidth; x += tileSize) {
       for (let y = startY; y < endY; y += tileSize) {
         const tile = this.add.sprite(x + tileSize / 2, y + tileSize / 2, 'floor_tiles', grassTileIndex);
-        tile.setDepth(-1);
+        tile.setDepth(0);
         tile.setScale(1);
       }
     }
@@ -195,19 +308,20 @@ export default class GameScene extends Phaser.Scene {
 
     const gate = gameState.getGate();
     const healthPercent = gate.hp / gate.maxHp;
+    const gameStartY = LAYOUT.GAME_AREA_START_Y;
 
-    // Subtle wall zone indicator (semi-transparent)
+    // Subtle wall zone indicator (semi-transparent) - only in game area
     this.wall.fillStyle(0x2a1a0a, 0.4);
-    this.wall.fillRect(0, 50, this.wallX + 60, GAME_CONFIG.HEIGHT - 100);
+    this.wall.fillRect(0, gameStartY, this.wallX + 60, LAYOUT.GAME_AREA_PX);
 
-    // Health bar at the bottom of the wall area
-    const barWidth = this.wallX + 40;
-    const barHeight = 12;
+    // Health bar at the TOP (UI area)
+    const barWidth = 200;
+    const barHeight = 16;
     const barX = 10;
-    const barY = GAME_CONFIG.HEIGHT - 70;
+    const barY = 10;
 
     // Background
-    this.wall.fillStyle(0x333333, 0.8);
+    this.wall.fillStyle(0x333333, 0.9);
     this.wall.fillRect(barX, barY, barWidth, barHeight);
 
     // Health fill
@@ -216,22 +330,22 @@ export default class GameScene extends Phaser.Scene {
     this.wall.fillRect(barX, barY, barWidth * healthPercent, barHeight);
 
     // Border
-    this.wall.lineStyle(2, 0xffffff, 0.5);
+    this.wall.lineStyle(2, 0xffffff, 0.6);
     this.wall.strokeRect(barX, barY, barWidth, barHeight);
 
-    // HP text
-    const hpText = `${Math.ceil(gate.hp)} / ${gate.maxHp}`;
+    // HP text (next to bar)
+    const hpText = `GATE: ${Math.ceil(gate.hp)} / ${gate.maxHp}`;
     const existingText = this.children.getByName('wallHpText') as Phaser.GameObjects.Text;
     if (existingText) {
       existingText.setText(hpText);
     } else {
-      const text = this.add.text(barX + barWidth / 2, barY - 15, hpText, {
-        font: 'bold 16px Arial',
+      const text = this.add.text(barX + barWidth + 10, barY + barHeight / 2, hpText, {
+        font: 'bold 14px Arial',
         color: '#ffffff',
         stroke: '#000000',
         strokeThickness: 2,
       });
-      text.setOrigin(0.5, 0.5);
+      text.setOrigin(0, 0.5);
       text.setName('wallHpText');
       text.setDepth(10);
     }
@@ -247,9 +361,9 @@ export default class GameScene extends Phaser.Scene {
     this.hero = this.add.sprite(x, y, textureKey);
     this.hero.setDepth(5);
 
-    // Scale down the 192x192 sprites to fit game
+    // Scale down the 192x192 sprites to fit game (0.5 * 1.5 = 0.75)
     if (this.textures.exists('hero_idle')) {
-      this.hero.setScale(0.5);
+      this.hero.setScale(0.75);
       // Hero sprite faces left by default, so NO flip needed (enemies come from right, hero looks right at them)
       // The sprite sheet has hero facing left, so we DON'T flip
       // Play idle animation
@@ -530,9 +644,9 @@ export default class GameScene extends Phaser.Scene {
       enemy.healthBar.setDepth(15);
     }
 
-    // Scale based on sprite type and elite status
+    // Scale based on sprite type and elite status (1.5x bigger: 0.35 * 1.5 = 0.525)
     const useAnimatedSprite = this.textures.exists(runKey);
-    const baseScale = useAnimatedSprite ? 0.35 : 1;
+    const baseScale = useAnimatedSprite ? 0.525 : 1.5;
 
     if (isElite) {
       enemy.setTint(COLORS.ELITE_TINT);
@@ -934,7 +1048,7 @@ export default class GameScene extends Phaser.Scene {
       child.isSlowed = false;
       child.slowEndTime = 0;
       child.clearTint();
-      child.setScale(useAnimatedSprite ? 0.35 : 1);
+      child.setScale(useAnimatedSprite ? 0.525 : 1.5);
 
       // Play run animation
       if (this.anims.exists('enemy_basic_run')) {
