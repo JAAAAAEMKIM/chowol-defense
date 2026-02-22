@@ -132,14 +132,32 @@ class GameStateManager {
 
   // Setters / Mutations
   addXP(amount: number): boolean {
-    this.state.xp += amount;
-    eventManager.emit('xp:gained', { amount, total: this.state.xp });
+    // Apply XP boost from augments
+    const xpBoost = this.getXPBoostMultiplier();
+    const boostedAmount = Math.floor(amount * xpBoost);
+
+    this.state.xp += boostedAmount;
+    eventManager.emit('xp:gained', { amount: boostedAmount, total: this.state.xp });
 
     if (this.state.xp >= this.state.xpToNextLevel) {
       this.levelUp();
       return true;
     }
     return false;
+  }
+
+  /**
+   * Calculate XP boost multiplier from augments
+   */
+  private getXPBoostMultiplier(): number {
+    let multiplier = 1;
+    for (const augment of this.state.augments) {
+      const effect = augment.effect;
+      if (effect.type === 'xp_boost') {
+        multiplier += effect.value;
+      }
+    }
+    return multiplier;
   }
 
   private levelUp(): void {
@@ -194,10 +212,79 @@ class GameStateManager {
     if (this.state.augments.length < 4) {
       this.state.augments.push(augment);
       const slot = this.state.augments.length - 1;
+
+      // Apply augment effect immediately
+      this.applyAugmentEffect(augment);
+
       eventManager.emit('augment:selected', { augment, slot });
       return slot;
     }
     return -1; // Slots full
+  }
+
+  /**
+   * Apply augment effect to game state
+   */
+  private applyAugmentEffect(augment: Augment): void {
+    const effect = augment.effect;
+    console.log(`[Augment] Applying effect: ${augment.name}`, effect);
+
+    switch (effect.type) {
+      case 'stat_boost':
+        this.applyStatBoost(effect);
+        break;
+
+      case 'xp_boost':
+        // XP boost is handled during XP gain calculation
+        // Store the multiplier for later use
+        console.log(`[Augment] XP boost +${effect.value * 100}% stored`);
+        break;
+
+      case 'gate_boost':
+        if (effect.value > 0) {
+          // Positive value = add HP
+          this.state.gate.maxHp += effect.value;
+          this.state.gate.hp += effect.value;
+          console.log(`[Augment] Gate HP +${effect.value}`);
+        }
+        // Negative value = damage reduction (handled in damageGate)
+        break;
+
+      case 'cooldown_reduction':
+        // Cooldown reduction is handled in skill usage
+        console.log(`[Augment] Cooldown reduction ${effect.value * 100}% stored`);
+        break;
+
+      case 'lifesteal':
+      case 'on_kill':
+      case 'conditional':
+      case 'aura':
+        // These are handled dynamically during gameplay
+        console.log(`[Augment] Dynamic effect stored: ${effect.type}`);
+        break;
+    }
+  }
+
+  /**
+   * Apply stat boost from augment
+   */
+  private applyStatBoost(effect: { stat?: string; value: number; isPercent?: boolean }): void {
+    if (!effect.stat) return;
+
+    const stat = effect.stat as keyof HeroStats;
+    const currentValue = this.state.hero[stat];
+
+    if (typeof currentValue !== 'number') return;
+
+    let newValue: number;
+    if (effect.isPercent) {
+      newValue = currentValue * (1 + effect.value);
+    } else {
+      newValue = currentValue + effect.value;
+    }
+
+    this.state.hero[stat] = newValue as HeroStats[typeof stat];
+    console.log(`[Augment] ${stat}: ${currentValue} -> ${newValue}`);
   }
 
   replaceAugment(slot: number, newAugment: Augment): void {
