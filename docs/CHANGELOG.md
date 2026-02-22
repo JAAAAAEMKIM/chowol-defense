@@ -1,5 +1,65 @@
 # 변경 이력 (Changelog)
 
+## 2024-02-23: 시스템 아키텍처 리팩토링
+
+### 리팩토링 목표
+- GameScene과 PracticeScene 간 코드 중복 제거 (~1500줄)
+- 관심사 분리 (Separation of Concerns)
+- 재사용 가능한 시스템 모듈화
+
+### 새로운 시스템 (`src/systems/`)
+
+| 시스템 | 설명 | 주요 기능 |
+|--------|------|-----------|
+| `EffectSystem` | 시각 이펙트 | 피격, 폭발, 번개, 화염, 슬래시, 데미지 숫자 |
+| `CombatSystem` | 전투 계산 | 피해, 크리티컬, 기세 스택, 처형자 효과 |
+| `ProjectileSystem` | 투사체 발사 | 기본/다중/관통/폭발/분열 투사체 |
+| `SecondaryWeaponSystem` | 보조 무기 | 드론, 분신, 포탑, 궤도 검, 근접 검 |
+| `MagicEffectSystem` | 마법 효과 | 연쇄 번개, 화상, 유성우, 문 오라 |
+
+### BaseGameScene 추상 클래스
+- `src/scenes/BaseGameScene.ts` 생성
+- 공통 게임 로직 통합: 영웅, 적, 전투, 입력
+- GameScene과 PracticeScene의 부모 클래스로 사용 예정
+
+### 아키텍처 개선
+```
+Before:
+  GameScene (3200줄) ─── 모든 로직 혼재
+  PracticeScene (2800줄) ─── GameScene 복사본
+
+After:
+  BaseGameScene (600줄) ─── 공통 로직
+    ├── GameScene ─── 웨이브, 스코어, 게임오버
+    └── PracticeScene ─── 허수아비, 증강 UI, DPS 통계
+
+  Systems (독립 모듈):
+    ├── EffectSystem (520줄)
+    ├── CombatSystem (240줄)
+    ├── ProjectileSystem (490줄)
+    ├── SecondaryWeaponSystem (580줄)
+    └── MagicEffectSystem (360줄)
+```
+
+### 파일 변경
+
+| 파일 | 변경 내용 |
+|------|----------|
+| `src/systems/EffectSystem.ts` | **신규** - 모든 시각 이펙트 |
+| `src/systems/CombatSystem.ts` | **신규** - 전투 계산 로직 |
+| `src/systems/ProjectileSystem.ts` | **신규** - 투사체 발사 로직 |
+| `src/systems/SecondaryWeaponSystem.ts` | **신규** - 보조 무기 관리 |
+| `src/systems/MagicEffectSystem.ts` | **신규** - 마법 효과 관리 |
+| `src/systems/index.ts` | **신규** - 시스템 export |
+| `src/scenes/BaseGameScene.ts` | **신규** - 공통 게임 로직 |
+
+### 다음 단계
+- [ ] GameScene을 BaseGameScene 상속으로 변경
+- [ ] PracticeScene을 BaseGameScene 상속으로 변경
+- [ ] 중복 코드 제거 및 테스트
+
+---
+
 ## 2024-02-23: 증강 시스템 V2 + 연습 모드
 
 ### 새로운 기능
