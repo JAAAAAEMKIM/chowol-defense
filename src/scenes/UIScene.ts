@@ -1,0 +1,1332 @@
+// UI Scene - HUD overlay (parallel scene)
+
+import Phaser from 'phaser';
+import { GAME_CONFIG, COLORS, SKILL_DATA, MILESTONE_LEVELS, LANES, LANE_ORDER, AUGMENT_PROBABILITIES } from '../config/Constants';
+import type { Lane, StatUpgrade, AugmentTier } from '../types/GameTypes';
+import { eventManager } from '../managers/EventManager';
+import { gameState } from '../managers/GameStateManager';
+import { getAugmentsByTier } from '../data/AugmentData';
+
+interface SkillButton {
+  container: Phaser.GameObjects.Container;
+  background: Phaser.GameObjects.Image;
+  cooldownOverlay: Phaser.GameObjects.Graphics;
+  cooldownText: Phaser.GameObjects.Text;
+  isOnCooldown: boolean;
+  cooldownRemaining: number;
+  cooldownTotal: number;
+}
+
+export default class UIScene extends Phaser.Scene {
+  // HUD elements
+  private timeText!: Phaser.GameObjects.Text;
+  private waveText!: Phaser.GameObjects.Text;
+  private scoreText!: Phaser.GameObjects.Text;
+  private levelText!: Phaser.GameObjects.Text;
+  private xpBar!: Phaser.GameObjects.Graphics;
+
+  // Skill buttons
+  private skillButtons: SkillButton[] = [];
+
+  // Augment slots
+  private augmentSlots: Phaser.GameObjects.Container[] = [];
+
+  // Pause button
+  private pauseButton!: Phaser.GameObjects.Container;
+
+  // Stats button
+  private statsButton!: Phaser.GameObjects.Container;
+
+  // Lane indicators
+  private laneIndicators: Map<Lane, Phaser.GameObjects.Graphics> = new Map();
+
+  constructor() {
+    super({ key: 'UIScene' });
+  }
+
+  create(): void {
+    // Top HUD bar
+    this.createTopHUD();
+
+    // Skill buttons at bottom
+    this.createSkillButtons();
+
+    // Augment slots
+    this.createAugmentSlots();
+
+    // Pause button
+    this.createPauseButton();
+
+    // Stats button (next to pause)
+    this.createStatsButton();
+
+    // Lane movement buttons
+    this.createLaneControls();
+
+    // Listen for events
+    this.setupEventListeners();
+  }
+
+  private createTopHUD(): void {
+    const padding = 20;
+    const y = 30;
+
+    // Time
+    this.timeText = this.add.text(padding, y, '00:00', {
+      font: 'bold 28px Arial',
+      color: '#ffffff',
+    });
+
+    // Wave
+    this.waveText = this.add.text(130, y, 'Wave 1', {
+      font: 'bold 24px Arial',
+      color: '#ff6b6b',
+    });
+
+    // Score
+    this.scoreText = this.add.text(280, y, 'Score: 0', {
+      font: '24px Arial',
+      color: '#ffffff',
+    });
+
+    // Level
+    this.levelText = this.add.text(480, y, 'Lv. 1', {
+      font: 'bold 24px Arial',
+      color: '#ffd700',
+    });
+
+    // XP Bar
+    this.xpBar = this.add.graphics();
+    this.updateXPBar();
+  }
+
+  private createSkillButtons(): void {
+    const skills = [
+      { ...SKILL_DATA.SKILL_1, id: 1 },
+      { ...SKILL_DATA.SKILL_2, id: 2 },
+      { ...SKILL_DATA.SKILL_3, id: 3 },
+    ];
+
+    const buttonSize = 80;
+    const spacing = 20;
+    const totalWidth = skills.length * buttonSize + (skills.length - 1) * spacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + buttonSize / 2;
+    const y = GAME_CONFIG.HEIGHT - 60;
+
+    skills.forEach((skill, index) => {
+      const x = startX + index * (buttonSize + spacing);
+      const button = this.createSkillButton(x, y, skill.id, skill.NAME, skill.COOLDOWN);
+      this.skillButtons.push(button);
+    });
+  }
+
+  private createSkillButton(
+    x: number,
+    y: number,
+    skillId: number,
+    name: string,
+    cooldown: number
+  ): SkillButton {
+    const container = this.add.container(x, y);
+
+    // Background
+    const bg = this.add.image(0, 0, 'skill_btn');
+    bg.setInteractive({ useHandCursor: true });
+
+    // Skill icons based on skill type
+    const skillIcons = ['⚔️', '💥', '❄️'];
+    const icon = this.add.text(0, -12, skillIcons[skillId - 1] || skillId.toString(), {
+      font: '28px Arial',
+    });
+    icon.setOrigin(0.5, 0.5);
+
+    // Skill name (abbreviated)
+    const shortNames = ['일격', '폭발', '붕괴'];
+    const nameLabel = this.add.text(0, 22, shortNames[skillId - 1] || name.substring(0, 2), {
+      font: 'bold 14px Arial',
+      color: '#cccccc',
+    });
+    nameLabel.setOrigin(0.5, 0.5);
+
+    // Cooldown overlay
+    const cooldownOverlay = this.add.graphics();
+
+    // Cooldown text
+    const cooldownText = this.add.text(0, 0, '', {
+      font: 'bold 20px Arial',
+      color: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 2,
+    });
+    cooldownText.setOrigin(0.5, 0.5);
+    cooldownText.setVisible(false);
+
+    container.add([bg, icon, nameLabel, cooldownOverlay, cooldownText]);
+
+    const skillButton: SkillButton = {
+      container,
+      background: bg,
+      cooldownOverlay,
+      cooldownText,
+      isOnCooldown: false,
+      cooldownRemaining: 0,
+      cooldownTotal: cooldown,
+    };
+
+    // Touch handler
+    bg.on('pointerdown', () => {
+      if (!skillButton.isOnCooldown && !gameState.isPaused() && !gameState.isGameOver()) {
+        this.useSkill(skillId, skillButton);
+      }
+    });
+
+    // Visual feedback
+    bg.on('pointerover', () => {
+      if (!skillButton.isOnCooldown) {
+        bg.setTint(0xaaaaaa);
+      }
+    });
+    bg.on('pointerout', () => {
+      if (!skillButton.isOnCooldown) {
+        bg.clearTint();
+      }
+    });
+
+    return skillButton;
+  }
+
+  private useSkill(skillId: number, button: SkillButton): void {
+    console.log(`[Skill] Using skill ${skillId}`);
+
+    // Start cooldown
+    button.isOnCooldown = true;
+    button.cooldownRemaining = button.cooldownTotal;
+    button.background.setTint(0x666666);
+    button.cooldownText.setVisible(true);
+
+    // Emit event for GameScene to handle actual skill effect
+    eventManager.emit('hero:skill_used', {
+      skillId,
+      damage: 0, // Will be calculated in GameScene
+      targetsHit: 0,
+    });
+  }
+
+  private createAugmentSlots(): void {
+    const slotSize = 50;
+    const spacing = 10;
+    const startX = GAME_CONFIG.WIDTH - 240;
+    const y = 35;
+
+    for (let i = 0; i < 4; i++) {
+      const x = startX + i * (slotSize + spacing);
+      const slot = this.createAugmentSlot(x, y, i);
+      this.augmentSlots.push(slot);
+    }
+  }
+
+  private createAugmentSlot(x: number, y: number, _index: number): Phaser.GameObjects.Container {
+    const container = this.add.container(x, y);
+
+    // Slot background
+    const bg = this.add.graphics();
+    bg.fillStyle(0x333333, 0.8);
+    bg.fillRoundedRect(-25, -25, 50, 50, 8);
+    bg.lineStyle(2, 0x666666, 1);
+    bg.strokeRoundedRect(-25, -25, 50, 50, 8);
+
+    // Empty slot indicator
+    const emptyText = this.add.text(0, 0, '?', {
+      font: '24px Arial',
+      color: '#666666',
+    });
+    emptyText.setOrigin(0.5, 0.5);
+
+    container.add([bg, emptyText]);
+    container.setData('isEmpty', true);
+
+    return container;
+  }
+
+  private createPauseButton(): void {
+    const x = GAME_CONFIG.WIDTH - 50;
+    const y = 35;
+
+    this.pauseButton = this.add.container(x, y);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x333333, 0.8);
+    bg.fillCircle(0, 0, 25);
+
+    const icon = this.add.text(0, 0, '⏸', {
+      font: '24px Arial',
+      color: '#ffffff',
+    });
+    icon.setOrigin(0.5, 0.5);
+
+    this.pauseButton.add([bg, icon]);
+
+    // Make interactive
+    const hitArea = this.add.circle(x, y, 25);
+    hitArea.setInteractive({ useHandCursor: true });
+    hitArea.on('pointerup', () => {
+      if (!gameState.isGameOver()) {
+        this.pauseGame();
+      }
+    });
+  }
+
+  private createStatsButton(): void {
+    const x = GAME_CONFIG.WIDTH - 110; // Left of pause button
+    const y = 35;
+
+    this.statsButton = this.add.container(x, y);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x333333, 0.8);
+    bg.fillCircle(0, 0, 25);
+
+    const icon = this.add.text(0, 0, '📊', {
+      font: '20px Arial',
+      color: '#ffffff',
+    });
+    icon.setOrigin(0.5, 0.5);
+
+    this.statsButton.add([bg, icon]);
+
+    // Make interactive
+    const hitArea = this.add.circle(x, y, 25);
+    hitArea.setInteractive({ useHandCursor: true });
+    hitArea.on('pointerup', () => {
+      if (!gameState.isGameOver() && !gameState.isPaused()) {
+        this.showStatsModal();
+      }
+    });
+  }
+
+  private showStatsModal(): void {
+    // Pause game
+    gameState.setPaused(true);
+    this.scene.pause('GameScene');
+
+    // Dark overlay
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2,
+      GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH,
+      GAME_CONFIG.HEIGHT,
+      0x000000,
+      0.8
+    );
+    overlay.setDepth(500);
+    overlay.setName('statsOverlay');
+
+    // Modal
+    const modalWidth = 700;
+    const modalHeight = 500;
+    const modalX = GAME_CONFIG.WIDTH / 2;
+    const modalY = GAME_CONFIG.HEIGHT / 2;
+
+    const modalBg = this.add.graphics();
+    modalBg.fillStyle(0x2c3e50, 1);
+    modalBg.fillRoundedRect(modalX - modalWidth / 2, modalY - modalHeight / 2, modalWidth, modalHeight, 16);
+    modalBg.lineStyle(4, 0x3498db, 1);
+    modalBg.strokeRoundedRect(modalX - modalWidth / 2, modalY - modalHeight / 2, modalWidth, modalHeight, 16);
+    modalBg.setDepth(501);
+    modalBg.setName('statsModalBg');
+
+    // Title
+    const title = this.add.text(modalX, modalY - 200, '현재 상태', {
+      font: 'bold 36px Arial',
+      color: '#3498db',
+      stroke: '#000000',
+      strokeThickness: 2,
+    });
+    title.setOrigin(0.5, 0.5);
+    title.setDepth(502);
+    title.setName('statsTitle');
+
+    // Get current stats
+    const hero = gameState.getHero();
+    const augments = gameState.getAugments();
+    const level = gameState.getLevel();
+
+    // Hero Stats Section
+    const statsStartY = modalY - 140;
+    const leftX = modalX - 300;
+    const rightX = modalX + 50;
+
+    const statsHeader = this.add.text(leftX, statsStartY, `영웅 스탯 (Lv.${level})`, {
+      font: 'bold 24px Arial',
+      color: '#ffd700',
+    });
+    statsHeader.setDepth(502);
+    statsHeader.setName('statsHeader');
+
+    const statLines = [
+      `공격력: ${Math.floor(hero.atk)}`,
+      `공격속도: ${hero.atkSpeed.toFixed(2)}/초`,
+      `치명타 확률: ${(hero.critChance * 100).toFixed(1)}%`,
+      `치명타 피해: ${(hero.critDamage * 100).toFixed(0)}%`,
+      `방어력: ${hero.def}`,
+      `HP: ${hero.hp}/${hero.maxHp}`,
+    ];
+
+    statLines.forEach((line, i) => {
+      const text = this.add.text(leftX, statsStartY + 40 + i * 30, line, {
+        font: '20px Arial',
+        color: '#ffffff',
+      });
+      text.setDepth(502);
+      text.setName(`statLine${i}`);
+    });
+
+    // Augments Section
+    const augHeader = this.add.text(rightX, statsStartY, '보유 증강', {
+      font: 'bold 24px Arial',
+      color: '#e5e4e2',
+    });
+    augHeader.setDepth(502);
+    augHeader.setName('augHeader');
+
+    if (augments.length === 0) {
+      const noAug = this.add.text(rightX, statsStartY + 40, '증강 없음', {
+        font: '18px Arial',
+        color: '#888888',
+      });
+      noAug.setDepth(502);
+      noAug.setName('noAugment');
+    } else {
+      const tierColors: Record<string, string> = {
+        silver: '#c0c0c0',
+        gold: '#ffd700',
+        platinum: '#e5e4e2',
+      };
+
+      augments.forEach((aug, i) => {
+        const color = tierColors[aug.tier] || '#ffffff';
+        const text = this.add.text(rightX, statsStartY + 40 + i * 50, aug.name, {
+          font: 'bold 18px Arial',
+          color: color,
+        });
+        text.setDepth(502);
+        text.setName(`augName${i}`);
+
+        const desc = this.add.text(rightX, statsStartY + 60 + i * 50, aug.description, {
+          font: '14px Arial',
+          color: '#aaaaaa',
+          wordWrap: { width: 280 },
+        });
+        desc.setDepth(502);
+        desc.setName(`augDesc${i}`);
+      });
+    }
+
+    // Close button
+    const closeBtn = this.add.text(modalX, modalY + 200, '[ 닫기 ]', {
+      font: 'bold 28px Arial',
+      color: '#3498db',
+    });
+    closeBtn.setOrigin(0.5, 0.5);
+    closeBtn.setDepth(502);
+    closeBtn.setName('statsCloseBtn');
+    closeBtn.setInteractive({ useHandCursor: true });
+
+    closeBtn.on('pointerup', () => this.closeStatsModal());
+    closeBtn.on('pointerover', () => closeBtn.setColor('#6ab0f9'));
+    closeBtn.on('pointerout', () => closeBtn.setColor('#3498db'));
+  }
+
+  private closeStatsModal(): void {
+    // Remove all stats modal elements
+    const elementsToRemove = [
+      'statsOverlay', 'statsModalBg', 'statsTitle', 'statsHeader', 'augHeader',
+      'noAugment', 'statsCloseBtn',
+    ];
+
+    elementsToRemove.forEach((name) => {
+      const el = this.children.getByName(name);
+      if (el) el.destroy();
+    });
+
+    // Remove stat lines
+    for (let i = 0; i < 10; i++) {
+      const statLine = this.children.getByName(`statLine${i}`);
+      const augName = this.children.getByName(`augName${i}`);
+      const augDesc = this.children.getByName(`augDesc${i}`);
+      if (statLine) statLine.destroy();
+      if (augName) augName.destroy();
+      if (augDesc) augDesc.destroy();
+    }
+
+    // Resume game
+    gameState.setPaused(false);
+    this.scene.resume('GameScene');
+  }
+
+  private setupEventListeners(): void {
+    // Score updates
+    eventManager.on('score:updated', ({ score }) => {
+      this.scoreText.setText(`Score: ${score.toLocaleString()}`);
+    });
+
+    // Level up - use choices from event (generated in GameStateManager)
+    eventManager.on('hero:level_up', ({ newLevel, choices }) => {
+      this.levelText.setText(`Lv. ${newLevel}`);
+      this.updateXPBar();
+
+      // Show level up modal with stat choices from event
+      this.showLevelUpModal(choices);
+
+      // Check for milestone - show augment modal after stat selection
+      if (MILESTONE_LEVELS.includes(newLevel as typeof MILESTONE_LEVELS[number])) {
+        // Augment modal will be shown after stat selection completes
+        console.log(`[Milestone] Level ${newLevel} reached - augment selection will follow`);
+      }
+    });
+
+    // XP gained
+    eventManager.on('xp:gained', () => {
+      this.updateXPBar();
+    });
+
+    // Augment selected
+    eventManager.on('augment:selected', ({ augment, slot }) => {
+      this.updateAugmentSlot(slot, augment.name, augment.tier);
+    });
+
+    // Difficulty breakthrough
+    eventManager.on('difficulty:breakthrough', () => {
+      this.showBreakthroughMessage();
+    });
+
+    // Wave started
+    eventManager.on('wave:started', ({ wave }) => {
+      this.waveText.setText(`Wave ${wave}`);
+      if (wave > 1) {
+        this.showWaveAnnouncement(wave);
+      }
+    });
+  }
+
+  private showWaveAnnouncement(wave: number): void {
+    const centerX = GAME_CONFIG.WIDTH / 2;
+    const centerY = GAME_CONFIG.HEIGHT / 2 - 100;
+
+    const text = this.add.text(centerX, centerY, `WAVE ${wave}`, {
+      font: 'bold 64px Arial',
+      color: '#ff6b6b',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    text.setOrigin(0.5, 0.5);
+    text.setDepth(200);
+    text.setAlpha(0);
+
+    // Animate in and out
+    this.tweens.add({
+      targets: text,
+      alpha: 1,
+      scale: { from: 0.5, to: 1.2 },
+      duration: 300,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          alpha: 0,
+          y: centerY - 50,
+          duration: 800,
+          delay: 500,
+          ease: 'Power2',
+          onComplete: () => text.destroy(),
+        });
+      },
+    });
+  }
+
+  private updateXPBar(): void {
+    const xp = gameState.getXP();
+    const xpToNext = gameState.getXPToNextLevel();
+    const percent = xp / xpToNext;
+
+    const barWidth = 150;
+    const barHeight = 8;
+    const x = 540;
+    const y = 28;
+
+    this.xpBar.clear();
+
+    // Background
+    this.xpBar.fillStyle(COLORS.HEALTH_BAR_BG, 1);
+    this.xpBar.fillRect(x, y, barWidth, barHeight);
+
+    // XP fill
+    this.xpBar.fillStyle(0x00ff88, 1);
+    this.xpBar.fillRect(x, y, barWidth * percent, barHeight);
+  }
+
+  private updateAugmentSlot(slot: number, name: string, tier: string): void {
+    if (slot >= 0 && slot < this.augmentSlots.length) {
+      const container = this.augmentSlots[slot];
+
+      // Clear existing content
+      container.removeAll(true);
+
+      // New background with tier color
+      const tierColors = {
+        silver: 0xc0c0c0,
+        gold: 0xffd700,
+        platinum: 0xe5e4e2,
+      };
+      const color = tierColors[tier as keyof typeof tierColors] || 0xffffff;
+
+      const bg = this.add.graphics();
+      bg.fillStyle(color, 0.3);
+      bg.fillRoundedRect(-25, -25, 50, 50, 8);
+      bg.lineStyle(2, color, 1);
+      bg.strokeRoundedRect(-25, -25, 50, 50, 8);
+
+      // Augment icon (first letter)
+      const icon = this.add.text(0, 0, name.charAt(0), {
+        font: 'bold 24px Arial',
+        color: '#ffffff',
+      });
+      icon.setOrigin(0.5, 0.5);
+
+      container.add([bg, icon]);
+      container.setData('isEmpty', false);
+    }
+  }
+
+  private showBreakthroughMessage(): void {
+    const centerX = GAME_CONFIG.WIDTH / 2;
+    const centerY = GAME_CONFIG.HEIGHT / 2;
+
+    const text = this.add.text(centerX, centerY, '🌟 초월 달성 - 한계 돌파! 🌟', {
+      font: 'bold 48px Arial',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    text.setOrigin(0.5, 0.5);
+    text.setDepth(1000);
+
+    // Animate
+    this.tweens.add({
+      targets: text,
+      scale: { from: 0.5, to: 1.2 },
+      alpha: { from: 1, to: 0 },
+      duration: 2000,
+      ease: 'Power2',
+      onComplete: () => text.destroy(),
+    });
+  }
+
+  private pauseGame(): void {
+    gameState.setPaused(true);
+    this.scene.pause('GameScene');
+    this.showPauseModal();
+  }
+
+  private showPauseModal(): void {
+    // Simple pause overlay
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2,
+      GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH,
+      GAME_CONFIG.HEIGHT,
+      0x000000,
+      0.7
+    );
+    overlay.setDepth(500);
+    overlay.setName('pauseOverlay');
+
+    const pauseText = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 50, '일시정지', {
+      font: 'bold 48px Arial',
+      color: '#ffffff',
+    });
+    pauseText.setOrigin(0.5, 0.5);
+    pauseText.setDepth(501);
+    pauseText.setName('pauseText');
+
+    const resumeText = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 30, '[ 계속하기 ]', {
+      font: 'bold 28px Arial',
+      color: '#4a90d9',
+    });
+    resumeText.setOrigin(0.5, 0.5);
+    resumeText.setDepth(501);
+    resumeText.setName('resumeText');
+    resumeText.setInteractive({ useHandCursor: true });
+
+    resumeText.on('pointerup', () => {
+      this.resumeGame();
+    });
+    resumeText.on('pointerover', () => resumeText.setColor('#6ab0f9'));
+    resumeText.on('pointerout', () => resumeText.setColor('#4a90d9'));
+
+    eventManager.emit('ui:modal_opened', { modalType: 'pause' });
+  }
+
+  private resumeGame(): void {
+    // Remove pause overlay
+    const overlay = this.children.getByName('pauseOverlay');
+    const pauseText = this.children.getByName('pauseText');
+    const resumeText = this.children.getByName('resumeText');
+
+    if (overlay) overlay.destroy();
+    if (pauseText) pauseText.destroy();
+    if (resumeText) resumeText.destroy();
+
+    gameState.setPaused(false);
+    this.scene.resume('GameScene');
+
+    eventManager.emit('ui:modal_closed', { modalType: 'pause' });
+  }
+
+  private showLevelUpModal(choices: StatUpgrade[]): void {
+    // Pause game
+    gameState.setPaused(true);
+    this.scene.pause('GameScene');
+
+    // Dark overlay
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2,
+      GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH,
+      GAME_CONFIG.HEIGHT,
+      0x000000,
+      0.8
+    );
+    overlay.setDepth(500);
+    overlay.setName('levelUpOverlay');
+
+    // Title
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'LEVEL UP!', {
+      font: 'bold 56px Arial',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    title.setOrigin(0.5, 0.5);
+    title.setDepth(502);
+    title.setName('levelUpTitle');
+
+    // Subtitle
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, '스탯 강화를 선택하세요', {
+      font: '24px Arial',
+      color: '#ffffff',
+    });
+    subtitle.setOrigin(0.5, 0.5);
+    subtitle.setDepth(502);
+    subtitle.setName('levelUpSubtitle');
+
+    // Create horizontal card layout
+    const cardWidth = 350;
+    const cardHeight = 450;
+    const cardSpacing = 40;
+    const totalWidth = choices.length * cardWidth + (choices.length - 1) * cardSpacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
+    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
+
+    choices.forEach((choice, index) => {
+      const x = startX + index * (cardWidth + cardSpacing);
+      this.createStatChoiceCard(x, cardY, cardWidth, cardHeight, choice, index);
+    });
+
+    eventManager.emit('ui:modal_opened', { modalType: 'levelup' });
+  }
+
+  private createStatChoiceCard(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    upgrade: StatUpgrade,
+    index: number
+  ): void {
+    const container = this.add.container(x, y);
+    container.setDepth(502);
+    container.setName(`levelUpChoice${index}`);
+
+    // Card background
+    const bg = this.add.graphics();
+    bg.fillStyle(0x2c3e50, 1);
+    bg.fillRoundedRect(-width / 2, -height / 2, width, height, 16);
+    bg.lineStyle(3, 0x7f8c8d, 1);
+    bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 16);
+
+    // Icon area (top)
+    const iconBg = this.add.graphics();
+    iconBg.fillStyle(0x34495e, 1);
+    iconBg.fillRoundedRect(-width / 2 + 20, -height / 2 + 20, width - 40, 120, 12);
+
+    // Stat icon (emoji based on stat type)
+    const statIcons: Record<string, string> = {
+      atk: '⚔️',
+      atkSpeed: '⚡',
+      critChance: '🎯',
+      critDamage: '💥',
+      maxHp: '❤️',
+      hp: '❤️',
+      def: '🛡️',
+      gateHp: '🏰',
+      xpGain: '✨',
+    };
+    const icon = this.add.text(0, -height / 2 + 80, statIcons[upgrade.stat] || '📈', {
+      font: '48px Arial',
+    });
+    icon.setOrigin(0.5, 0.5);
+
+    // Name
+    const nameText = this.add.text(0, -height / 2 + 180, upgrade.name, {
+      font: 'bold 28px Arial',
+      color: '#ffffff',
+    });
+    nameText.setOrigin(0.5, 0.5);
+
+    // Description
+    const descText = this.add.text(0, -height / 2 + 230, upgrade.description, {
+      font: '22px Arial',
+      color: '#3498db',
+    });
+    descText.setOrigin(0.5, 0.5);
+
+    // Select button
+    const btnBg = this.add.graphics();
+    btnBg.fillStyle(0x27ae60, 1);
+    btnBg.fillRoundedRect(-80, height / 2 - 80, 160, 50, 10);
+
+    const btnText = this.add.text(0, height / 2 - 55, '선택', {
+      font: 'bold 24px Arial',
+      color: '#ffffff',
+    });
+    btnText.setOrigin(0.5, 0.5);
+
+    container.add([bg, iconBg, icon, nameText, descText, btnBg, btnText]);
+
+    // Make interactive
+    const hitArea = this.add.rectangle(x, y, width, height);
+    hitArea.setDepth(502);
+    hitArea.setInteractive({ useHandCursor: true });
+    hitArea.setName(`levelUpChoiceHit${index}`);
+
+    hitArea.on('pointerover', () => {
+      bg.clear();
+      bg.fillStyle(0x34495e, 1);
+      bg.fillRoundedRect(-width / 2, -height / 2, width, height, 16);
+      bg.lineStyle(4, 0xffd700, 1);
+      bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 16);
+      container.setScale(1.02);
+    });
+
+    hitArea.on('pointerout', () => {
+      bg.clear();
+      bg.fillStyle(0x2c3e50, 1);
+      bg.fillRoundedRect(-width / 2, -height / 2, width, height, 16);
+      bg.lineStyle(3, 0x7f8c8d, 1);
+      bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 16);
+      container.setScale(1);
+    });
+
+    hitArea.on('pointerup', () => {
+      this.selectStatUpgrade(upgrade);
+    });
+  }
+
+  private selectStatUpgrade(upgrade: StatUpgrade): void {
+    console.log(`[LevelUp] Selected: ${upgrade.name}`);
+
+    // Apply upgrade to gameState
+    this.applyStatUpgrade(upgrade);
+
+    // Emit event
+    eventManager.emit('hero:stat_upgraded', { upgrade });
+
+    // Close modal
+    this.closeLevelUpModal();
+
+    // Check if we should show augment modal
+    const currentLevel = gameState.getLevel();
+    if (MILESTONE_LEVELS.includes(currentLevel as typeof MILESTONE_LEVELS[number])) {
+      this.showAugmentModal(currentLevel);
+    } else {
+      // Resume game
+      gameState.setPaused(false);
+      this.scene.resume('GameScene');
+    }
+  }
+
+  private applyStatUpgrade(upgrade: StatUpgrade): void {
+    const hero = gameState.getHero();
+
+    if (upgrade.stat === 'gateHp') {
+      const gate = gameState.getGate();
+      gameState.healGate(upgrade.value);
+      console.log(`[StatUpgrade] Gate HP +${upgrade.value} (${gate.hp}/${gate.maxHp})`);
+    } else if (upgrade.stat === 'xpGain') {
+      // XP gain boost would be applied in progression system
+      console.log(`[StatUpgrade] XP gain +${upgrade.value * 100}%`);
+    } else {
+      const stat = upgrade.stat as keyof typeof hero;
+      const currentValue = hero[stat] as number;
+      const newValue = upgrade.isPercent
+        ? currentValue * (1 + upgrade.value)
+        : currentValue + upgrade.value;
+      gameState.updateHeroStat(stat, newValue as never);
+      console.log(`[StatUpgrade] ${upgrade.stat}: ${currentValue} -> ${newValue}`);
+    }
+  }
+
+  private closeLevelUpModal(): void {
+    // Remove all level up modal elements
+    const overlay = this.children.getByName('levelUpOverlay');
+    const modalBg = this.children.getByName('levelUpModalBg');
+    const title = this.children.getByName('levelUpTitle');
+    const subtitle = this.children.getByName('levelUpSubtitle');
+
+    if (overlay) overlay.destroy();
+    if (modalBg) modalBg.destroy();
+    if (title) title.destroy();
+    if (subtitle) subtitle.destroy();
+
+    // Remove choice buttons
+    for (let i = 0; i < 3; i++) {
+      const choice = this.children.getByName(`levelUpChoice${i}`);
+      const hitArea = this.children.getByName(`levelUpChoiceHit${i}`);
+      if (choice) choice.destroy();
+      if (hitArea) hitArea.destroy();
+    }
+
+    eventManager.emit('ui:modal_closed', { modalType: 'levelup' });
+  }
+
+  private showAugmentModal(level: number): void {
+    // Determine augment tier probabilities based on level
+    const probs = AUGMENT_PROBABILITIES[level as keyof typeof AUGMENT_PROBABILITIES];
+    if (!probs) {
+      console.warn(`[AugmentModal] No probabilities for level ${level}`);
+      gameState.setPaused(false);
+      this.scene.resume('GameScene');
+      return;
+    }
+
+    // Select 3 random augments based on tier probabilities
+    const choices = this.selectRandomAugments(probs);
+
+    // Dark overlay
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2,
+      GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH,
+      GAME_CONFIG.HEIGHT,
+      0x000000,
+      0.8
+    );
+    overlay.setDepth(500);
+    overlay.setName('augmentOverlay');
+
+    // Title
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, '증강 선택!', {
+      font: 'bold 56px Arial',
+      color: '#e5e4e2',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    title.setOrigin(0.5, 0.5);
+    title.setDepth(502);
+    title.setName('augmentTitle');
+
+    // Subtitle
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `레벨 ${level} 달성 - 증강을 선택하세요`, {
+      font: '24px Arial',
+      color: '#ffffff',
+    });
+    subtitle.setOrigin(0.5, 0.5);
+    subtitle.setDepth(502);
+    subtitle.setName('augmentSubtitle');
+
+    // Create horizontal card layout
+    const cardWidth = 350;
+    const cardHeight = 450;
+    const cardSpacing = 40;
+    const totalWidth = choices.length * cardWidth + (choices.length - 1) * cardSpacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
+    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
+
+    choices.forEach((augment, index) => {
+      const x = startX + index * (cardWidth + cardSpacing);
+      this.createAugmentChoiceCard(x, cardY, cardWidth, cardHeight, augment, index);
+    });
+
+    eventManager.emit('ui:modal_opened', { modalType: 'augment' });
+  }
+
+  private selectRandomAugments(probs: { silver: number; gold: number; platinum: number }): any[] {
+    const choices: any[] = [];
+    const existingAugmentIds = gameState.getAugments().map(a => a.id);
+
+    // Select 3 augments based on probabilities
+    for (let i = 0; i < 3; i++) {
+      const roll = Math.random();
+      let tier: AugmentTier;
+
+      if (roll < probs.platinum) {
+        tier = 'platinum';
+      } else if (roll < probs.platinum + probs.gold) {
+        tier = 'gold';
+      } else {
+        tier = 'silver';
+      }
+
+      // Get augments of this tier
+      const tierAugments = getAugmentsByTier(tier).filter(a => !existingAugmentIds.includes(a.id));
+
+      if (tierAugments.length > 0) {
+        const randomAugment = tierAugments[Math.floor(Math.random() * tierAugments.length)];
+        choices.push(randomAugment);
+        existingAugmentIds.push(randomAugment.id); // Avoid duplicates in this selection
+      }
+    }
+
+    return choices;
+  }
+
+  private createAugmentChoiceCard(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    augment: any,
+    index: number
+  ): void {
+    const container = this.add.container(x, y);
+    container.setDepth(502);
+    container.setName(`augmentChoice${index}`);
+
+    // Tier colors
+    const tierColors = {
+      silver: 0xc0c0c0,
+      gold: 0xffd700,
+      platinum: 0xe5e4e2,
+    };
+    const tierColor = tierColors[augment.tier as keyof typeof tierColors] || 0xffffff;
+
+    // Card background
+    const bg = this.add.graphics();
+    bg.fillStyle(0x2c3e50, 1);
+    bg.fillRoundedRect(-width / 2, -height / 2, width, height, 16);
+    bg.lineStyle(3, tierColor, 1);
+    bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 16);
+
+    // Tier badge area (top)
+    const tierBadgeBg = this.add.graphics();
+    tierBadgeBg.fillStyle(tierColor, 0.3);
+    tierBadgeBg.fillRoundedRect(-width / 2 + 20, -height / 2 + 20, width - 40, 50, 12);
+
+    // Tier text
+    const tierLabel = augment.tier === 'platinum' ? '플래티넘' : augment.tier === 'gold' ? '골드' : '실버';
+    const tierText = this.add.text(0, -height / 2 + 45, tierLabel.toUpperCase(), {
+      font: 'bold 24px Arial',
+      color: '#ffffff',
+    });
+    tierText.setOrigin(0.5, 0.5);
+
+    // Icon area
+    const iconBg = this.add.graphics();
+    iconBg.fillStyle(0x34495e, 1);
+    iconBg.fillRoundedRect(-width / 2 + 20, -height / 2 + 90, width - 40, 100, 12);
+
+    // Augment icon (first character or emoji)
+    const icon = this.add.text(0, -height / 2 + 140, '⚡', {
+      font: '48px Arial',
+    });
+    icon.setOrigin(0.5, 0.5);
+
+    // Name
+    const nameText = this.add.text(0, -height / 2 + 220, augment.name, {
+      font: 'bold 26px Arial',
+      color: '#ffffff',
+    });
+    nameText.setOrigin(0.5, 0.5);
+
+    // Description
+    const descText = this.add.text(0, -height / 2 + 280, augment.description, {
+      font: '18px Arial',
+      color: '#bdc3c7',
+      wordWrap: { width: width - 40 },
+      align: 'center',
+    });
+    descText.setOrigin(0.5, 0);
+
+    // Select button
+    const btnBg = this.add.graphics();
+    btnBg.fillStyle(tierColor, 0.8);
+    btnBg.fillRoundedRect(-80, height / 2 - 80, 160, 50, 10);
+
+    const btnText = this.add.text(0, height / 2 - 55, '선택', {
+      font: 'bold 24px Arial',
+      color: '#000000',
+    });
+    btnText.setOrigin(0.5, 0.5);
+
+    container.add([bg, tierBadgeBg, tierText, iconBg, icon, nameText, descText, btnBg, btnText]);
+
+    // Make interactive
+    const hitArea = this.add.rectangle(x, y, width, height);
+    hitArea.setDepth(502);
+    hitArea.setInteractive({ useHandCursor: true });
+    hitArea.setName(`augmentChoiceHit${index}`);
+
+    hitArea.on('pointerover', () => {
+      bg.clear();
+      bg.fillStyle(0x34495e, 1);
+      bg.fillRoundedRect(-width / 2, -height / 2, width, height, 16);
+      bg.lineStyle(4, tierColor, 1);
+      bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 16);
+      container.setScale(1.02);
+    });
+
+    hitArea.on('pointerout', () => {
+      bg.clear();
+      bg.fillStyle(0x2c3e50, 1);
+      bg.fillRoundedRect(-width / 2, -height / 2, width, height, 16);
+      bg.lineStyle(3, tierColor, 1);
+      bg.strokeRoundedRect(-width / 2, -height / 2, width, height, 16);
+      container.setScale(1);
+    });
+
+    hitArea.on('pointerup', () => {
+      this.selectAugment(augment);
+    });
+  }
+
+  private selectAugment(augment: any): void {
+    console.log(`[Augment] Selected: ${augment.name} (${augment.tier})`);
+
+    // Add to gameState
+    const slot = gameState.addAugment(augment);
+    console.log(`[Augment] Added to slot ${slot}`);
+
+    // Close modal
+    this.closeAugmentModal();
+
+    // Resume game
+    gameState.setPaused(false);
+    this.scene.resume('GameScene');
+  }
+
+  private closeAugmentModal(): void {
+    // Remove all augment modal elements
+    const overlay = this.children.getByName('augmentOverlay');
+    const title = this.children.getByName('augmentTitle');
+    const subtitle = this.children.getByName('augmentSubtitle');
+
+    if (overlay) overlay.destroy();
+    if (title) title.destroy();
+    if (subtitle) subtitle.destroy();
+
+    // Remove choice cards
+    for (let i = 0; i < 3; i++) {
+      const choice = this.children.getByName(`augmentChoice${i}`);
+      const hitArea = this.children.getByName(`augmentChoiceHit${i}`);
+      if (choice) choice.destroy();
+      if (hitArea) hitArea.destroy();
+    }
+
+    eventManager.emit('ui:modal_closed', { modalType: 'augment' });
+  }
+
+  private createLaneControls(): void {
+    const x = GAME_CONFIG.WIDTH - 80;
+
+    // Up button (move to higher lane index = visually lower on screen)
+    this.createLaneButton(x, GAME_CONFIG.HEIGHT / 2 - 80, '▲', () => {
+      this.moveLane(-1);
+    });
+
+    // Down button
+    this.createLaneButton(x, GAME_CONFIG.HEIGHT / 2 + 80, '▼', () => {
+      this.moveLane(1);
+    });
+
+    // Lane indicators on the left side
+    LANE_ORDER.forEach((lane) => {
+      const indicator = this.add.graphics();
+      this.laneIndicators.set(lane, indicator);
+    });
+
+    // Initial lane indicator update
+    this.updateLaneIndicators();
+
+    // Listen for lane change events
+    eventManager.on('hero:lane_changed', () => {
+      this.updateLaneIndicators();
+    });
+  }
+
+  private createLaneButton(
+    x: number,
+    y: number,
+    symbol: string,
+    onClick: () => void
+  ): Phaser.GameObjects.Container {
+    const container = this.add.container(x, y);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x333333, 0.8);
+    bg.fillRoundedRect(-30, -30, 60, 60, 10);
+    bg.lineStyle(2, 0x666666, 1);
+    bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+
+    const text = this.add.text(0, 0, symbol, {
+      font: 'bold 32px Arial',
+      color: '#ffffff',
+    });
+    text.setOrigin(0.5, 0.5);
+
+    container.add([bg, text]);
+
+    // Hit area
+    const hitArea = this.add.rectangle(x, y, 60, 60);
+    hitArea.setInteractive({ useHandCursor: true });
+
+    hitArea.on('pointerdown', () => {
+      if (!gameState.isPaused() && !gameState.isGameOver()) {
+        bg.clear();
+        bg.fillStyle(0x555555, 0.9);
+        bg.fillRoundedRect(-30, -30, 60, 60, 10);
+        bg.lineStyle(2, COLORS.HERO, 1);
+        bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+      }
+    });
+
+    hitArea.on('pointerup', () => {
+      if (!gameState.isPaused() && !gameState.isGameOver()) {
+        onClick();
+        bg.clear();
+        bg.fillStyle(0x333333, 0.8);
+        bg.fillRoundedRect(-30, -30, 60, 60, 10);
+        bg.lineStyle(2, 0x666666, 1);
+        bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+      }
+    });
+
+    hitArea.on('pointerout', () => {
+      bg.clear();
+      bg.fillStyle(0x333333, 0.8);
+      bg.fillRoundedRect(-30, -30, 60, 60, 10);
+      bg.lineStyle(2, 0x666666, 1);
+      bg.strokeRoundedRect(-30, -30, 60, 60, 10);
+    });
+
+    return container;
+  }
+
+  private moveLane(direction: number): void {
+    const currentLane = gameState.getHeroLane();
+    const currentIndex = LANE_ORDER.indexOf(currentLane);
+    const newIndex = Math.max(0, Math.min(LANE_ORDER.length - 1, currentIndex + direction));
+
+    if (newIndex !== currentIndex) {
+      const newLane = LANE_ORDER[newIndex];
+      gameState.setHeroLane(newLane);
+      eventManager.emit('hero:lane_changed', { lane: newLane });
+    }
+  }
+
+  private updateLaneIndicators(): void {
+    const currentLane = gameState.getHeroLane();
+    const indicatorX = 120;
+    const indicatorWidth = 80;
+    const indicatorHeight = 20;
+
+    LANE_ORDER.forEach((lane) => {
+      const indicator = this.laneIndicators.get(lane);
+      if (indicator) {
+        indicator.clear();
+
+        const y = LANES[lane].y;
+        const isActive = lane === currentLane;
+
+        if (isActive) {
+          // Active lane - bright highlight
+          indicator.fillStyle(COLORS.HERO, 0.8);
+          indicator.fillRoundedRect(
+            indicatorX - indicatorWidth / 2,
+            y - indicatorHeight / 2,
+            indicatorWidth,
+            indicatorHeight,
+            5
+          );
+        } else {
+          // Inactive lane - dim indicator
+          indicator.fillStyle(0x666666, 0.4);
+          indicator.fillRoundedRect(
+            indicatorX - indicatorWidth / 2,
+            y - indicatorHeight / 2,
+            indicatorWidth,
+            indicatorHeight,
+            5
+          );
+        }
+      }
+    });
+  }
+
+  update(_time: number, delta: number): void {
+    if (gameState.isGameOver()) return;
+
+    // Update time display
+    const totalSeconds = Math.floor(gameState.getTime() / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    this.timeText.setText(
+      `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
+    );
+
+    // Update skill cooldowns
+    this.updateSkillCooldowns(delta);
+  }
+
+  private updateSkillCooldowns(delta: number): void {
+    this.skillButtons.forEach((button) => {
+      if (button.isOnCooldown) {
+        button.cooldownRemaining -= delta;
+
+        if (button.cooldownRemaining <= 0) {
+          // Cooldown complete
+          button.isOnCooldown = false;
+          button.cooldownRemaining = 0;
+          button.background.clearTint();
+          button.cooldownOverlay.clear();
+          button.cooldownText.setVisible(false);
+        } else {
+          // Update cooldown display
+          const remaining = Math.ceil(button.cooldownRemaining / 1000);
+          button.cooldownText.setText(remaining.toString());
+
+          // Radial cooldown overlay
+          const percent = button.cooldownRemaining / button.cooldownTotal;
+          this.drawCooldownOverlay(button.cooldownOverlay, percent);
+        }
+      }
+    });
+  }
+
+  private drawCooldownOverlay(graphics: Phaser.GameObjects.Graphics, percent: number): void {
+    graphics.clear();
+    graphics.fillStyle(0x000000, 0.6);
+    graphics.slice(0, 0, 40, Phaser.Math.DegToRad(-90), Phaser.Math.DegToRad(-90 + 360 * percent), true);
+    graphics.fillPath();
+  }
+
+  shutdown(): void {
+    eventManager.removeAllListeners('score:updated');
+    eventManager.removeAllListeners('hero:level_up');
+    eventManager.removeAllListeners('xp:gained');
+    eventManager.removeAllListeners('augment:selected');
+    eventManager.removeAllListeners('difficulty:breakthrough');
+    eventManager.removeAllListeners('hero:lane_changed');
+    eventManager.removeAllListeners('wave:started');
+  }
+}
