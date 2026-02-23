@@ -1,0 +1,62 @@
+{
+  "_comment": "몹 기본 스탯 (실시간은 난이도 스케일링으로 계산)",
+  "basic": {
+    "id": "basic",
+    "name": "기본 몹",
+    "baseStats": {
+      "hp": 60,
+      "speed": 80,
+      "atk": 8,
+      "attackRange": 80
+    },
+    "rewards": {
+      "xp": 10,
+      "score": 10
+    }
+  },
+  "rush": {
+    "id": "rush",
+    "name": "돌격 몹",
+    "baseStats": {
+      "hp": 40,
+      "speed": 160,
+      "atk": 6,
+      "attackRange": 60
+    },
+    "rewards": {
+      "xp": 8,
+      "score": 8
+    }
+  },
+  "tank": {
+    "id": "tank",
+    "name": "탱크 몹",
+    "baseStats": {
+      "hp": 300,
+      "speed": 40,
+      "atk": 20,
+      "attackRange": 100
+    },
+    "rewards": {
+      "xp": 25,
+      "score": 30
+    }
+  },
+  "split": {
+    "id": "split",
+    "name": "분열 몹",
+    "baseStats": {
+      "hp": 100,
+      "speed": 70,
+      "atk": 10,
+      "attackRange": 70
+    },
+    "special": {
+      "childrenCount": 2
+    },
+    "rewards": {
+      "xp": 15,
+      "score": 15
+    }
+  }
+}

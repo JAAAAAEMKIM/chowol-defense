@@ -1,0 +1,41 @@
+{
+  "_comment": "영웅 기본 스탯 (실시간 스탯은 증강/레벨업/버프로 계산됨)",
+  "knight": {
+    "id": "knight",
+    "name": "초월의 기사",
+    "description": "근접 범위 공격",
+    "attackType": "melee_aoe",
+    "baseStats": {
+      "hp": 600,
+      "atk": 40,
+      "atkSpeed": 0.8,
+      "critChance": 0.1,
+      "critDamage": 1.5,
+      "def": 10,
+      "range": 200
+    },
+    "sprites": {
+      "idle": "hero_idle",
+      "attack": "hero_attack"
+    }
+  },
+  "archer": {
+    "id": "archer",
+    "name": "차원의 궁수",
+    "description": "원거리 단일 공격",
+    "attackType": "ranged_single",
+    "baseStats": {
+      "hp": 400,
+      "atk": 30,
+      "atkSpeed": 1.2,
+      "critChance": 0.15,
+      "critDamage": 2.0,
+      "def": 0,
+      "range": 300
+    },
+    "sprites": {
+      "idle": "archer_idle",
+      "attack": "archer_shoot"
+    }
+  }
+}

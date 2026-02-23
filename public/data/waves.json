@@ -1,0 +1,57 @@
+{
+  "_comment": "웨이브 기본 구성 (실제 스폰은 랜덤 요소 포함)",
+  "settings": {
+    "waveDuration": 15000,
+    "spawnInterval": {
+      "min": 800,
+      "max": 1500
+    }
+  },
+  "templates": {
+    "early": {
+      "_comment": "Wave 1-5: 기본 몹 위주",
+      "composition": {
+        "basic": 0.7,
+        "rush": 0.3,
+        "tank": 0,
+        "split": 0
+      },
+      "countRange": {
+        "min": 5,
+        "max": 8
+      }
+    },
+    "mid": {
+      "_comment": "Wave 6-10: 다양한 몹",
+      "composition": {
+        "basic": 0.4,
+        "rush": 0.3,
+        "tank": 0.2,
+        "split": 0.1
+      },
+      "countRange": {
+        "min": 8,
+        "max": 12
+      }
+    },
+    "late": {
+      "_comment": "Wave 11+: 강한 몹 위주",
+      "composition": {
+        "basic": 0.2,
+        "rush": 0.2,
+        "tank": 0.35,
+        "split": 0.25
+      },
+      "countRange": {
+        "min": 10,
+        "max": 15
+      }
+    }
+  },
+  "waveMapping": {
+    "_comment": "웨이브 번호별 템플릿 매핑",
+    "1-5": "early",
+    "6-10": "mid",
+    "11+": "late"
+  }
+}

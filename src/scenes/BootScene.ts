@@ -2,6 +2,7 @@
 
 import Phaser from 'phaser';
 import { audioManager } from '../managers/AudioManager';
+import { dataManager } from '../managers/DataManager';
 import { COLORS } from '../config/Constants';
 
 export default class BootScene extends Phaser.Scene {
@@ -49,6 +50,9 @@ export default class BootScene extends Phaser.Scene {
     // Preload audio (stub for Phase 9)
     audioManager.preload(this);
 
+    // Load BGM
+    this.load.audio('bgm', 'assets/audio/bgm.mp3');
+
     // Load actual sprite assets
     this.loadSpriteAssets();
 
@@ -57,94 +61,108 @@ export default class BootScene extends Phaser.Scene {
   }
 
   private loadSpriteAssets(): void {
-    const basePath = 'assets/Tiny Swords (Free Pack)';
-    const effectsPath = 'assets/Super Pixel Effects Gigapack (Free Version)/PNG';
+    // 정리된 에셋 경로
+    const unitsPath = 'assets/units';
+    const buildingsPath = 'assets/buildings';
+    const tilesPath = 'assets/tiles/Terrain';
+    const effectsPath = 'assets/effects/gigapack';
+    const particleFXPath = 'assets/effects/Particle FX';
+    const uiPath = 'assets/ui';
+    const projectilesPath = 'assets/projectiles';
 
     // Hero - Blue Warrior
-    this.load.spritesheet('hero_idle', `${basePath}/Units/Blue Units/Warrior/Warrior_Idle.png`, {
+    this.load.spritesheet('hero_idle', `${unitsPath}/Blue Units/Warrior/Warrior_Idle.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('hero_attack', `${basePath}/Units/Blue Units/Warrior/Warrior_Attack1.png`, {
+    this.load.spritesheet('hero_attack', `${unitsPath}/Blue Units/Warrior/Warrior_Attack1.png`, {
+      frameWidth: 192,
+      frameHeight: 192,
+    });
+
+    // Hero - Blue Archer
+    this.load.spritesheet('archer_idle', `${unitsPath}/Blue Units/Archer/Archer_Idle.png`, {
+      frameWidth: 192,
+      frameHeight: 192,
+    });
+    this.load.spritesheet('archer_shoot', `${unitsPath}/Blue Units/Archer/Archer_Shoot.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
 
     // Enemies
     // Basic - Red Pawn
-    this.load.spritesheet('enemy_basic_run', `${basePath}/Units/Red Units/Pawn/Pawn_Run.png`, {
+    this.load.spritesheet('enemy_basic_run', `${unitsPath}/Red Units/Pawn/Pawn_Run.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('enemy_basic_idle', `${basePath}/Units/Red Units/Pawn/Pawn_Idle.png`, {
+    this.load.spritesheet('enemy_basic_idle', `${unitsPath}/Red Units/Pawn/Pawn_Idle.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
 
     // Rush - Red Archer (fast)
-    this.load.spritesheet('enemy_rush_run', `${basePath}/Units/Red Units/Archer/Archer_Run.png`, {
+    this.load.spritesheet('enemy_rush_run', `${unitsPath}/Red Units/Archer/Archer_Run.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('enemy_rush_idle', `${basePath}/Units/Red Units/Archer/Archer_Idle.png`, {
+    this.load.spritesheet('enemy_rush_idle', `${unitsPath}/Red Units/Archer/Archer_Idle.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
 
     // Tank - Red Lancer (armored)
     // Lancer_Run.png: 1920x320 = 6 frames of 320x320
-    this.load.spritesheet('enemy_tank_run', `${basePath}/Units/Red Units/Lancer/Lancer_Run.png`, {
+    this.load.spritesheet('enemy_tank_run', `${unitsPath}/Red Units/Lancer/Lancer_Run.png`, {
       frameWidth: 320,
       frameHeight: 320,
     });
     // Lancer_Idle.png: 3840x320 = 12 frames of 320x320
-    this.load.spritesheet('enemy_tank_idle', `${basePath}/Units/Red Units/Lancer/Lancer_Idle.png`, {
+    this.load.spritesheet('enemy_tank_idle', `${unitsPath}/Red Units/Lancer/Lancer_Idle.png`, {
       frameWidth: 320,
       frameHeight: 320,
     });
 
     // Split - Purple Pawn (to distinguish)
-    this.load.spritesheet('enemy_split_run', `${basePath}/Units/Purple Units/Pawn/Pawn_Run.png`, {
+    this.load.spritesheet('enemy_split_run', `${unitsPath}/Purple Units/Pawn/Pawn_Run.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
-    this.load.spritesheet('enemy_split_idle', `${basePath}/Units/Purple Units/Pawn/Pawn_Idle.png`, {
+    this.load.spritesheet('enemy_split_idle', `${unitsPath}/Purple Units/Pawn/Pawn_Idle.png`, {
       frameWidth: 192,
       frameHeight: 192,
     });
 
     // Tower for wall (used for all positions)
-    this.load.image('tower', `${basePath}/Buildings/Blue Buildings/Tower.png`);
+    this.load.image('tower', `${buildingsPath}/Blue Buildings/Tower.png`);
 
     // Floor tilemap (64x64 tiles in a 9x6 grid)
-    this.load.spritesheet('floor_tiles', `${basePath}/Terrain/Tileset/Tilemap_color1.png`, {
+    this.load.spritesheet('floor_tiles', `${tilesPath}/Tileset/Tilemap_color1.png`, {
       frameWidth: 64,
       frameHeight: 64,
     });
 
     // Decorations - Bushes/Trees (128x128 sprites in a row)
-    this.load.spritesheet('bushes', `${basePath}/Terrain/Decorations/Bushes/Bushe1.png`, {
+    this.load.spritesheet('bushes', `${tilesPath}/Decorations/Bushes/Bushe1.png`, {
       frameWidth: 128,
       frameHeight: 128,
     });
 
     // Clouds
-    this.load.image('cloud1', `${basePath}/Terrain/Decorations/Clouds/Clouds_01.png`);
-    this.load.image('cloud2', `${basePath}/Terrain/Decorations/Clouds/Clouds_02.png`);
-    this.load.image('cloud3', `${basePath}/Terrain/Decorations/Clouds/Clouds_03.png`);
+    this.load.image('cloud1', `${tilesPath}/Decorations/Clouds/Clouds_01.png`);
+    this.load.image('cloud2', `${tilesPath}/Decorations/Clouds/Clouds_02.png`);
+    this.load.image('cloud3', `${tilesPath}/Decorations/Clouds/Clouds_03.png`);
 
     // Rocks
-    this.load.image('rock1', `${basePath}/Terrain/Decorations/Rocks/Rock1.png`);
-    this.load.image('rock2', `${basePath}/Terrain/Decorations/Rocks/Rock2.png`);
+    this.load.image('rock1', `${tilesPath}/Decorations/Rocks/Rock1.png`);
+    this.load.image('rock2', `${tilesPath}/Decorations/Rocks/Rock2.png`);
 
     // Houses
-    this.load.image('house1', `${basePath}/Buildings/Blue Buildings/House1.png`);
-    this.load.image('house2', `${basePath}/Buildings/Blue Buildings/House2.png`);
-    this.load.image('house3', `${basePath}/Buildings/Blue Buildings/House3.png`);
+    this.load.image('house1', `${buildingsPath}/Blue Buildings/House1.png`);
+    this.load.image('house2', `${buildingsPath}/Blue Buildings/House2.png`);
+    this.load.image('house3', `${buildingsPath}/Blue Buildings/House3.png`);
 
-    // UI Elements
-    const uiPath = `${basePath}/UI Elements/UI Elements`;
-
+    // UI Elements - Buttons
     // Buttons - Big (9-slice spritesheet: 3x3 grid with gaps)
     // Structure: 3 columns at x=[19-63, 128-191, 256-300], 3 rows at y=[17-63, 128-191, 256-302]
     this.load.spritesheet('btn_blue_big_sheet', `${uiPath}/Buttons/BigBlueButton_Regular.png`, {
@@ -176,12 +194,11 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('paper_regular', `${uiPath}/Papers/RegularPaper.png`);
     this.load.image('paper_special', `${uiPath}/Papers/SpecialPaper.png`);
 
-    // Ribbons (individual colored ribbons from Banners folder)
-    const ribbonPath = `${basePath}/UI Elements/UI Banners from the store page/Ribbons`;
-    this.load.image('ribbon_blue', `${ribbonPath}/Ribbon_Blue.png`);
-    this.load.image('ribbon_red', `${ribbonPath}/Ribbon_Red.png`);
-    this.load.image('ribbon_purple', `${ribbonPath}/Ribbon_Purple.png`);
-    this.load.image('ribbon_yellow', `${ribbonPath}/Ribbon_Yellow.png`);
+    // Ribbons (individual colored ribbons)
+    this.load.image('ribbon_blue', `${uiPath}/Ribbons/Ribbon_Blue.png`);
+    this.load.image('ribbon_red', `${uiPath}/Ribbons/Ribbon_Red.png`);
+    this.load.image('ribbon_purple', `${uiPath}/Ribbons/Ribbon_Purple.png`);
+    this.load.image('ribbon_yellow', `${uiPath}/Ribbons/Ribbon_Yellow.png`);
 
     // Bars
     this.load.image('bar_base', `${uiPath}/Bars/BigBar_Base.png`);
@@ -199,12 +216,12 @@ export default class BootScene extends Phaser.Scene {
     this.load.image('banner', `${uiPath}/Banners/Banner.png`);
 
     // Background tilemap
-    this.load.image('tilemap', `${basePath}/Terrain/Tileset/Tilemap_color1.png`);
+    this.load.image('tilemap', `${tilesPath}/Tileset/Tilemap_color1.png`);
 
     // Projectile - Arrow sprite
-    this.load.image('arrow', `${basePath}/Units/Blue Units/Archer/Arrow.png`);
-    this.load.image('arrow_red', `${basePath}/Units/Red Units/Archer/Arrow.png`);
-    this.load.image('arrow_purple', `${basePath}/Units/Purple Units/Archer/Arrow.png`);
+    this.load.image('arrow', `${projectilesPath}/arrow_blue.png`);
+    this.load.image('arrow_red', `${projectilesPath}/arrow_red.png`);
+    this.load.image('arrow_purple', `${projectilesPath}/arrow_purple.png`);
 
     // Effect sprites - load as multi-atlas
     // Explosion effect for skills
@@ -257,14 +274,9 @@ export default class BootScene extends Phaser.Scene {
     // Magic Burst Red (분열탄용) - 17 frames
     this.loadEffectFrames('magic_burst_red', `${effectsPath}/Magic Bursts/round_sparkle_burst_003/round_sparkle_burst_003_large_red`, 17);
 
-    // Dust effect (Tiny Swords)
-    this.load.image('dust_01', `${basePath}/Particle FX/Dust_01.png`);
-    this.load.image('dust_02', `${basePath}/Particle FX/Dust_02.png`);
-
-    // ============================================
-    // Tiny Swords Particle FX
-    // ============================================
-    const particleFXPath = `${basePath}/Particle FX`;
+    // Dust effect (Particle FX)
+    this.load.image('dust_01', `${particleFXPath}/Dust_01.png`);
+    this.load.image('dust_02', `${particleFXPath}/Dust_02.png`);
 
     // Fire effects (for burn augment)
     this.load.image('fire_01', `${particleFXPath}/Fire_01.png`);
@@ -277,7 +289,7 @@ export default class BootScene extends Phaser.Scene {
 
     // Gate defender unit (Lancer instead of arrow for gate melee)
     // Lancer_Idle.png: 3840x320 = 12 frames of 320x320
-    this.load.spritesheet('gate_defender', `${basePath}/Units/Blue Units/Lancer/Lancer_Idle.png`, {
+    this.load.spritesheet('gate_defender', `${unitsPath}/Blue Units/Lancer/Lancer_Idle.png`, {
       frameWidth: 320,
       frameHeight: 320,
     });
@@ -333,19 +345,22 @@ export default class BootScene extends Phaser.Scene {
     graphics.destroy();
   }
 
-  create(): void {
+  async create(): Promise<void> {
     // Create animations
     this.createAnimations();
 
     // Initialize audio manager
     audioManager.init(this);
 
+    // Load balance data from JSON
+    await dataManager.loadAll();
+
     // Transition to menu
     this.scene.start('MenuScene');
   }
 
   private createAnimations(): void {
-    // Hero animations
+    // Hero animations - Knight
     if (this.textures.exists('hero_idle')) {
       this.anims.create({
         key: 'hero_idle',
@@ -359,6 +374,25 @@ export default class BootScene extends Phaser.Scene {
       this.anims.create({
         key: 'hero_attack',
         frames: this.anims.generateFrameNumbers('hero_attack', { start: 0, end: 3 }),
+        frameRate: 12,
+        repeat: 0,
+      });
+    }
+
+    // Hero animations - Archer
+    if (this.textures.exists('archer_idle')) {
+      this.anims.create({
+        key: 'archer_idle',
+        frames: this.anims.generateFrameNumbers('archer_idle', { start: 0, end: 5 }),
+        frameRate: 8,
+        repeat: -1,
+      });
+    }
+
+    if (this.textures.exists('archer_shoot')) {
+      this.anims.create({
+        key: 'archer_shoot',
+        frames: this.anims.generateFrameNumbers('archer_shoot', { start: 0, end: 3 }),
         frameRate: 12,
         repeat: 0,
       });

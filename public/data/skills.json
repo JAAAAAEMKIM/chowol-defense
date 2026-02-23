@@ -1,0 +1,87 @@
+{
+  "_comment": "스킬 기본 데이터 (쿨다운은 증강으로 감소 가능)",
+  "knight": {
+    "q": {
+      "id": 1,
+      "key": "q",
+      "name": "대지 가르기",
+      "description": "전방 범위 공격",
+      "baseDamageMultiplier": 2.0,
+      "baseCooldown": 5000,
+      "type": "single"
+    },
+    "w": {
+      "id": 2,
+      "key": "w",
+      "name": "폭주",
+      "description": "공격 속도 증가",
+      "baseDamageMultiplier": 1.2,
+      "baseCooldown": 10000,
+      "type": "buff",
+      "duration": 5000
+    },
+    "e": {
+      "id": 3,
+      "key": "e",
+      "name": "검기",
+      "description": "레인 전체 공격",
+      "baseDamageMultiplier": 1.5,
+      "baseCooldown": 15000,
+      "type": "lane_wide"
+    },
+    "r": {
+      "id": 4,
+      "key": "r",
+      "name": "초월 분노",
+      "description": "필드 전체 지속 피해",
+      "baseDamageMultiplier": 0.5,
+      "baseCooldown": 30000,
+      "type": "field_dot",
+      "duration": 3000,
+      "tickInterval": 500
+    }
+  },
+  "archer": {
+    "q": {
+      "id": 5,
+      "key": "q",
+      "name": "멀티샷",
+      "description": "다중 화살 발사",
+      "baseDamageMultiplier": 0.8,
+      "baseCooldown": 5000,
+      "type": "multi_shot",
+      "projectileCount": 5
+    },
+    "w": {
+      "id": 6,
+      "key": "w",
+      "name": "속사",
+      "description": "빠른 연속 공격",
+      "baseDamageMultiplier": 0.5,
+      "baseCooldown": 10000,
+      "type": "rapid_fire",
+      "shotCount": 8,
+      "shotInterval": 100
+    },
+    "e": {
+      "id": 7,
+      "key": "e",
+      "name": "관통 사격",
+      "description": "관통 화살",
+      "baseDamageMultiplier": 2.0,
+      "baseCooldown": 15000,
+      "type": "pierce",
+      "maxTargets": 5
+    },
+    "r": {
+      "id": 8,
+      "key": "r",
+      "name": "레이저",
+      "description": "레인 전체 레이저",
+      "baseDamageMultiplier": 3.0,
+      "baseCooldown": 30000,
+      "type": "laser",
+      "duration": 2000
+    }
+  }
+}

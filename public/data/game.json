@@ -1,0 +1,49 @@
+{
+  "_comment": "게임 기본 설정",
+  "screen": {
+    "width": 1280,
+    "height": 720,
+    "aspectRatio": 1.778
+  },
+  "layout": {
+    "heroXPosition": 0.15,
+    "gateXPosition": 0.03,
+    "enemySpawnX": 1.05,
+    "uiAreaHeight": 0.30,
+    "gameAreaHeight": 0.70,
+    "bottomUiHeight": 80
+  },
+  "gate": {
+    "baseHp": 2000
+  },
+  "difficulty": {
+    "_comment": "난이도 스케일링 계수 (실시간 계산에 사용)",
+    "phase1": {
+      "duration": 600000,
+      "hpScalePerMinute": 0.1,
+      "spawnRateScale": 0.05,
+      "eliteChance": 0.1
+    },
+    "phase2": {
+      "_comment": "10분 이후 돌파 단계",
+      "hpScalePerMinute": 0.25,
+      "spawnRateScale": 0.15,
+      "eliteChanceMin": 0.35,
+      "eliteChanceMax": 0.6
+    }
+  },
+  "scoring": {
+    "eliteMultiplier": 2.5,
+    "timeWeightPhase1": 1,
+    "timeWeightPhase2": 5,
+    "breakthroughBonus": 10000
+  },
+  "leveling": {
+    "baseXpToLevel": 100,
+    "xpScalePerLevel": 1.15
+  },
+  "projectile": {
+    "speed": 400,
+    "trailLength": 5
+  }
+}
