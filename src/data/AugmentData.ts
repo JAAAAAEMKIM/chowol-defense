@@ -297,7 +297,7 @@ export const PLATINUM_AUGMENTS: Augment[] = [
     name: '초월',
     description: '모든 피해 +50%, 쿨타임 -30%',
     tier: 'platinum',
-    effect: { type: 'stat_boost', stat: 'atk', value: 0.50, isPercent: true },
+    effect: { type: 'stat_boost', stat: 'atk', value: 0.50, isPercent: true, cooldownReduction: 0.30 },
   },
 ];
 

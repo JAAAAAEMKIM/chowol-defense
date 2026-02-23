@@ -16,6 +16,14 @@ export interface MagicTarget {
   // 화상 효과용
   burnEffect?: { endTime: number; dps: number; spreadable: boolean };
   isElite?: boolean;
+  // 슬로우 효과용
+  isSlowed?: boolean;
+  slowEndTime?: number;
+  speed?: number;
+  baseSpeed?: number;
+  // 동결 효과용
+  isFrozen?: boolean;
+  freezeEndTime?: number;
 }
 
 export interface MagicEffectCallbacks {
@@ -26,6 +34,9 @@ export interface MagicEffectCallbacks {
   getAllEnemies: () => MagicTarget[];
   applyTint: (target: MagicTarget, color: number) => void;
   clearTint: (target: MagicTarget) => void;
+  applySlow?: (target: MagicTarget, slowRatio: number, duration: number) => void;
+  applyFreeze?: (target: MagicTarget, duration: number) => void;
+  getHeroPosition?: () => { x: number; y: number };
 }
 
 /**
@@ -376,13 +387,68 @@ export class MagicEffectSystem {
 
                 newLastTick = time;
               }
+            } else if (effect.effect === 'slow') {
+              // 슬로우 효과 - 범위 내 적 감속
+              if (!enemy.isSlowed && this.callbacks.applySlow) {
+                const slowRatio = effect.value; // 0.2 = 20% 감속
+                const duration = 500; // 0.5초 지속 (범위 내 지속 체류 시 갱신)
+                this.callbacks.applySlow(enemy, slowRatio, duration);
+              } else if (enemy.isSlowed && enemy.slowEndTime !== undefined) {
+                // 범위 내에 있으면 슬로우 지속시간 갱신
+                enemy.slowEndTime = Date.now() + 500;
+              }
             }
+          } else {
+            // 범위를 벗어나면 슬로우 해제는 자연 만료로 처리됨
           }
         }
       }
     }
 
     return newLastTick;
+  }
+
+  /**
+   * 영웅 오라 효과 업데이트 (frost_aura, absolute_zero)
+   */
+  updateHeroAuraEffects(): void {
+    const augments = gameState.getAugments();
+    const heroPos = this.callbacks.getHeroPosition?.();
+    if (!heroPos) return;
+
+    // 영웅 사거리 (기본 200px, absolute_zero는 2배 = 400px)
+    const heroRange = 200;
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'aura') {
+        // frost_aura: 사거리 내 적 이동속도 감소
+        // absolute_zero: 사거리 2배, 동결 확률
+        const isAbsoluteZero = augment.id === 'absolute_zero';
+        const range = isAbsoluteZero ? heroRange * 2 : heroRange;
+        const enemies = this.callbacks.findEnemiesInRange(heroPos.x, heroPos.y, range);
+
+        for (const enemy of enemies) {
+          if (enemy.active === false) continue;
+
+          if (effect.effect === 'slow' || effect.effect === 'freeze') {
+            // 슬로우 효과 적용
+            if (this.callbacks.applySlow && !enemy.isFrozen) {
+              const slowRatio = effect.value;
+              this.callbacks.applySlow(enemy, slowRatio, 500);
+            }
+
+            // 동결 효과 (absolute_zero: 50% 확률로 1초 동결)
+            if (effect.effect === 'freeze' && this.callbacks.applyFreeze) {
+              if (!enemy.isFrozen && Math.random() < effect.value) {
+                this.callbacks.applyFreeze(enemy, 1000);
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   /**

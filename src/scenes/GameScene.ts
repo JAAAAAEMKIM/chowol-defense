@@ -429,6 +429,9 @@ export default class GameScene extends BaseGameScene {
     this.setupMirrorHero();
     this.updateMirrorHero(time);
 
+    // Gate regen effect
+    this.updateGateRegen(delta);
+
     // Update wall visual
     this.drawWall();
   }
@@ -2330,40 +2333,41 @@ export default class GameScene extends BaseGameScene {
 
   // 성문 근접 무기 설정 및 업데이트
   private setupGateMelee(): void {
-    const augments = gameState.getAugments();
+    // 빠른 체크: 증강이 있는지, 이미 필요한 수만큼 생성되었는지 확인
+    const meleeAugment = gameState.getAugments().find(a => a.effect.type === 'secondary_melee');
+    if (!meleeAugment) return;
 
-    for (const augment of augments) {
-      const effect = augment.effect;
+    const effect = meleeAugment.effect;
+    if (effect.type !== 'secondary_melee') return;
+    if (this.gateMeleeBlades.length >= effect.count) return;
 
-      if (effect.type === 'secondary_melee' && this.gateMeleeBlades.length < effect.count) {
-        const hero = gameState.getHero();
-        const bladeCount = effect.count - this.gateMeleeBlades.length;
-        const interval = effect.interval || 1000;
+    // 필요한 만큼 추가 생성
+    const hero = gameState.getHero();
+    const bladeCount = effect.count - this.gateMeleeBlades.length;
+    const interval = effect.interval || 1000;
 
-        for (let i = 0; i < bladeCount; i++) {
-          // 성문 앞에 수비유닛 배치 (각 레인에)
-          const laneIndex = i % 3;
-          const lane = LANE_ORDER[laneIndex];
-          const y = LANES[lane].y;
+    for (let i = 0; i < bladeCount; i++) {
+      // 성문 앞에 수비유닛 배치 (각 레인에)
+      const laneIndex = (this.gateMeleeBlades.length + i) % 3;
+      const lane = LANE_ORDER[laneIndex];
+      const y = LANES[lane].y;
 
-          // Use Lancer unit as gate defender
-          const blade = this.add.sprite(this.wallX + 80, y, 'gate_defender');
-          blade.setScale(0.5);
-          blade.setFlipX(true); // Face left toward enemies
-          blade.setDepth(10);
-          if (this.anims.exists('gate_defender_idle')) {
-            blade.play('gate_defender_idle');
-          }
-
-          this.gateMeleeBlades.push({
-            sprite: blade,
-            damage: Math.floor(hero.atk * effect.damage),
-            range: effect.range,
-            lastAttackTime: 0,
-            interval,
-          });
-        }
+      // Use Lancer unit as gate defender
+      const blade = this.add.sprite(this.wallX + 80, y, 'gate_defender');
+      blade.setScale(0.5);
+      blade.setFlipX(true); // Face left toward enemies
+      blade.setDepth(10);
+      if (this.anims.exists('gate_defender_idle')) {
+        blade.play('gate_defender_idle');
       }
+
+      this.gateMeleeBlades.push({
+        sprite: blade,
+        damage: Math.floor(hero.atk * effect.damage),
+        range: effect.range,
+        lastAttackTime: 0,
+        interval,
+      });
     }
   }
 
@@ -2447,29 +2451,30 @@ export default class GameScene extends BaseGameScene {
 
   // 드론 설정 및 업데이트
   private setupAttackDrones(): void {
-    const augments = gameState.getAugments();
+    // 빠른 체크: 증강이 있는지, 이미 필요한 수만큼 생성되었는지 확인
+    const droneAugment = gameState.getAugments().find(a => a.effect.type === 'secondary_drone');
+    if (!droneAugment) return;
 
-    for (const augment of augments) {
-      const effect = augment.effect;
+    const effect = droneAugment.effect;
+    if (effect.type !== 'secondary_drone') return;
+    if (this.attackDrones.length >= effect.count) return;
 
-      if (effect.type === 'secondary_drone' && this.attackDrones.length < effect.count) {
-        const hero = gameState.getHero();
-        const droneCount = effect.count - this.attackDrones.length;
+    // 필요한 만큼 추가 생성
+    const hero = gameState.getHero();
+    const droneCount = effect.count - this.attackDrones.length;
 
-        for (let i = 0; i < droneCount; i++) {
-          const sprite = this.add.sprite(this.hero.x + 50, this.hero.y - 30 - i * 20, 'projectile');
-          sprite.setScale(1.5);
-          sprite.setTint(0x00ff00);
-          sprite.setDepth(10);
+    for (let i = 0; i < droneCount; i++) {
+      const sprite = this.add.sprite(this.hero.x + 50, this.hero.y - 30 - (this.attackDrones.length + i) * 20, 'projectile');
+      sprite.setScale(1.5);
+      sprite.setTint(0x00ff00);
+      sprite.setDepth(10);
 
-          this.attackDrones.push({
-            sprite,
-            lastAttackTime: 0,
-            damage: Math.floor(hero.atk * effect.damage),
-            interval: effect.interval,
-          });
-        }
-      }
+      this.attackDrones.push({
+        sprite,
+        lastAttackTime: 0,
+        damage: Math.floor(hero.atk * effect.damage),
+        interval: effect.interval,
+      });
     }
   }
 
@@ -2917,6 +2922,27 @@ export default class GameScene extends BaseGameScene {
         const maxStack = effect.maxStack || 20;
         if (this.momentumStacks < maxStack) {
           this.momentumStacks++;
+        }
+      }
+    }
+  }
+
+  // 문 HP 재생 효과
+  private updateGateRegen(delta: number): void {
+    const augments = gameState.getAugments();
+
+    for (const augment of augments) {
+      const effect = augment.effect;
+
+      if (effect.type === 'gate_regen') {
+        const gate = gameState.getGate();
+
+        // 초당 재생량을 delta(ms)에 맞게 계산
+        const regenAmount = effect.hpPerSec * (delta / 1000);
+
+        // 최대 HP를 넘지 않도록 재생
+        if (gate.hp < gate.maxHp) {
+          gameState.healGate(regenAmount);
         }
       }
     }

@@ -112,6 +112,11 @@ export abstract class BaseGameScene extends Phaser.Scene {
         getAllEnemies: () => this.getAllActiveEnemies(),
         applyTint: (target, color) => (target as EnemySprite).setTint(color),
         clearTint: (target) => (target as EnemySprite).clearTint(),
+        applySlow: (target, slowRatio, duration) =>
+          this.applySlowToEnemy(target as EnemySprite, slowRatio, duration),
+        applyFreeze: (target, duration) =>
+          this.applyFreezeToEnemy(target as EnemySprite, duration),
+        getHeroPosition: () => ({ x: this.hero.x, y: this.hero.y }),
       }
     );
   }
@@ -326,6 +331,16 @@ export abstract class BaseGameScene extends Phaser.Scene {
     // 공격 카운터
     const attackResult = this.combatSystem.onAttack();
 
+    // 영웅 공격 애니메이션
+    if (this.anims.exists('hero_attack')) {
+      this.hero.play('hero_attack');
+      this.hero.once('animationcomplete', () => {
+        if (this.anims.exists('hero_idle')) {
+          this.hero.play('hero_idle');
+        }
+      });
+    }
+
     // 투사체 발사
     const hasProjectileAugment = this.projectileSystem.fireWithAugment(
       this.hero.x,
@@ -379,6 +394,7 @@ export abstract class BaseGameScene extends Phaser.Scene {
     this.magicEffectSystem.updateBurnEffects(delta);
     this.magicEffectSystem.updateMeteorShower(time);
     this.gateAuraLastTick = this.magicEffectSystem.updateGateAuraEffects(time, this.gateAuraLastTick);
+    this.magicEffectSystem.updateHeroAuraEffects();
   }
 
   /**
@@ -455,6 +471,39 @@ export abstract class BaseGameScene extends Phaser.Scene {
       duration: 100,
       ease: 'Power2',
     });
+  }
+
+  /**
+   * 슬로우 효과 적용
+   */
+  protected applySlowToEnemy(enemy: EnemySprite, slowRatio: number, duration: number): void {
+    if (enemy.isFrozen) return; // 프리즈 상태면 슬로우 무시
+
+    const currentTime = Date.now();
+
+    if (!enemy.isSlowed) {
+      // 새로 슬로우 적용
+      enemy.isSlowed = true;
+      enemy.speed = enemy.baseSpeed * (1 - slowRatio);
+      enemy.setTint(0x888888); // 슬로우 틴트
+    }
+
+    // 지속시간 갱신
+    enemy.slowEndTime = currentTime + duration;
+  }
+
+  /**
+   * 동결 효과 적용
+   */
+  protected applyFreezeToEnemy(enemy: EnemySprite, duration: number): void {
+    if (enemy.isFrozen) return; // 이미 동결 상태
+
+    const currentTime = Date.now();
+
+    enemy.isFrozen = true;
+    enemy.freezeEndTime = currentTime + duration;
+    enemy.speed = 0;
+    enemy.setTint(0x00ffff); // 동결 틴트 (시안)
   }
 
   /**

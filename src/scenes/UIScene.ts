@@ -221,9 +221,26 @@ export default class UIScene extends Phaser.Scene {
   private useSkill(skillId: number, button: SkillButton): void {
     console.log(`[Skill] Using skill ${skillId}`);
 
-    // Start cooldown
+    // Calculate cooldown reduction from augments
+    let cooldownReduction = 0;
+    const augments = gameState.getAugments();
+    for (const augment of augments) {
+      const effect = augment.effect;
+      if (effect.type === 'cooldown_reduction') {
+        cooldownReduction += effect.value;
+      }
+      // stat_boost with cooldownReduction (e.g., transcendence)
+      if (effect.type === 'stat_boost' && effect.cooldownReduction) {
+        cooldownReduction += effect.cooldownReduction;
+      }
+    }
+    // Cap at 90% reduction
+    cooldownReduction = Math.min(cooldownReduction, 0.9);
+
+    // Start cooldown with reduction applied
     button.isOnCooldown = true;
-    button.cooldownRemaining = button.cooldownTotal;
+    const actualCooldown = button.cooldownTotal * (1 - cooldownReduction);
+    button.cooldownRemaining = actualCooldown;
     button.background.setTint(0x666666);
     button.cooldownText.setVisible(true);
 

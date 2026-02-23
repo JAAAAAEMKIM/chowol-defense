@@ -647,6 +647,16 @@ export default class PracticeScene extends BaseGameScene {
     const damage = result.damage;
     const isCrit = result.isCrit;
 
+    // 영웅 공격 애니메이션
+    if (this.anims.exists('hero_attack')) {
+      this.hero.play('hero_attack');
+      this.hero.once('animationcomplete', () => {
+        if (this.anims.exists('hero_idle')) {
+          this.hero.play('hero_idle');
+        }
+      });
+    }
+
     // Fire projectile using systems
     const hasProjectileAugment = this.projectileSystem.fireWithAugment(
       this.hero.x,
