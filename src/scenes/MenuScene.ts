@@ -259,7 +259,6 @@ export default class MenuScene extends Phaser.Scene {
 
   private startGame(): void {
     eventManager.emit('game:started', { timestamp: Date.now() });
-    this.scene.start('GameScene');
-    this.scene.launch('UIScene'); // Launch UI as parallel scene
+    this.scene.start('HeroSelectScene');
   }
 }

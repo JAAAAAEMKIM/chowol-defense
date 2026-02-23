@@ -3,6 +3,7 @@
 import { HERO_STATS, GATE_STATS, XP_CONFIG, SCORE_CONFIG } from '../config/Constants';
 import { eventManager } from './EventManager';
 import { getRandomStatUpgrades } from '../data/UpgradeData';
+import { dataManager } from './DataManager';
 import type { GameState, HeroStats, GateStats, Augment, EnemyType, DifficultyState, SessionStats, Lane } from '../types/GameTypes';
 
 class GameStateManager {
@@ -37,6 +38,7 @@ class GameStateManager {
         maxHp: GATE_STATS.HP,
       },
       heroLane: 'mid' as Lane, // Start in middle lane
+      selectedHeroType: 'knight', // Default hero type
       score: 0,
       time: 0,
       level: 1,
@@ -58,6 +60,12 @@ class GameStateManager {
         split: 0,
       },
       wave: 1,
+      skillCooldowns: {
+        Q: 0,
+        W: 0,
+        E: 0,
+        R: 0,
+      },
     };
   }
 
@@ -128,6 +136,38 @@ class GameStateManager {
 
   setWave(wave: number): void {
     this.state.wave = wave;
+  }
+
+  getSkillCooldown(key: 'Q' | 'W' | 'E' | 'R'): number {
+    return this.state.skillCooldowns[key];
+  }
+
+  setSkillCooldown(key: 'Q' | 'W' | 'E' | 'R', cooldown: number): void {
+    this.state.skillCooldowns[key] = Math.max(0, cooldown);
+  }
+
+  getSelectedHeroType(): 'knight' | 'archer' {
+    return this.state.selectedHeroType;
+  }
+
+  setSelectedHeroType(heroType: 'knight' | 'archer'): void {
+    this.state.selectedHeroType = heroType;
+
+    // DataManager에서 영웅 스탯 가져오기 (JSON 값 적용)
+    if (dataManager.isReady()) {
+      const heroStats = dataManager.getHeroStats(heroType);
+      this.state.hero = {
+        hp: heroStats.hp,
+        maxHp: heroStats.hp,
+        atk: heroStats.atk,
+        atkSpeed: heroStats.atkSpeed,
+        critChance: heroStats.critChance,
+        critDamage: heroStats.critDamage,
+        def: heroStats.def,
+        range: heroStats.range,
+      };
+      console.log(`[GameState] Hero stats loaded from JSON: ATK=${heroStats.atk}, RANGE=${heroStats.range}`);
+    }
   }
 
   // Setters / Mutations

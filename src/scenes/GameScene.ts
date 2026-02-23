@@ -698,22 +698,26 @@ export default class GameScene extends BaseGameScene {
     this.attackCounter++;
     const attackResult = this.combatSystem.onAttack();
 
-    // Play hero attack animation if available
-    if (this.anims.exists('hero_attack')) {
-      this.hero.play('hero_attack');
+    // Get selected hero type
+    const heroType = gameState.getSelectedHeroType();
+
+    // Play hero attack animation based on hero type
+    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
+    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+    if (this.anims.exists(attackAnim)) {
+      this.hero.play(attackAnim);
       this.hero.once('animationcomplete', () => {
-        if (this.anims.exists('hero_idle')) {
-          this.hero.play('hero_idle');
+        if (this.anims.exists(idleAnim)) {
+          this.hero.play(idleAnim);
         }
       });
     }
 
-    // Get selected hero type
-    const heroType = gameState.getSelectedHeroType();
-
     if (heroType === 'knight') {
       // Knight: Melee AOE attack (no projectile)
-      const meleeRange = 100;
+      // Use hero range stat from game state
+      const meleeRange = gameState.getHero().range;
       const targets: EnemySprite[] = [];
 
       // Find all enemies in melee range in current lane
@@ -2814,9 +2818,10 @@ export default class GameScene extends BaseGameScene {
     const droneCount = effect.count - this.attackDrones.length;
 
     for (let i = 0; i < droneCount; i++) {
-      const sprite = this.add.sprite(this.hero.x + 50, this.hero.y - 30 - (this.attackDrones.length + i) * 20, 'projectile');
-      sprite.setScale(1.5);
-      sprite.setTint(0x00ff00);
+      // 드론 - icon_05 사용 (이미 로드된 애셋)
+      const sprite = this.add.sprite(this.hero.x + 50, this.hero.y - 30 - (this.attackDrones.length + i) * 20, 'icon_05');
+      sprite.setScale(0.5);
+      sprite.setTint(0x00ffff);
       sprite.setDepth(10);
 
       this.attackDrones.push({
@@ -2881,14 +2886,16 @@ export default class GameScene extends BaseGameScene {
     const augments = gameState.getAugments();
     for (const augment of augments) {
       if (augment.effect.type === 'secondary_mirror') {
-        // 영웅 분신 생성
-        this.mirrorHero = this.add.sprite(this.hero.x - 40, this.hero.y, 'hero_idle');
+        // 영웅 분신 생성 - 영웅 타입에 따라 다른 스프라이트 사용
+        const heroType = gameState.getSelectedHeroType();
+        const idleTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+        this.mirrorHero = this.add.sprite(this.hero.x - 40, this.hero.y, idleTexture);
         this.mirrorHero.setScale(0.35);
         this.mirrorHero.setAlpha(0.6);
         this.mirrorHero.setTint(0x8888ff);
         this.mirrorHero.setDepth(9);
-        if (this.anims.exists('hero_idle')) {
-          this.mirrorHero.play('hero_idle');
+        if (this.anims.exists(idleTexture)) {
+          this.mirrorHero.play(idleTexture);
         }
         break;
       }

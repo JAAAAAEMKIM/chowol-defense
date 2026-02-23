@@ -353,7 +353,7 @@ export default class BootScene extends Phaser.Scene {
     audioManager.init(this);
 
     // Load balance data from JSON
-    await dataManager.loadAll();
+    await dataManager.initialize();
 
     // Transition to menu
     this.scene.start('MenuScene');

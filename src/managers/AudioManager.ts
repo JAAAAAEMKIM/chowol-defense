@@ -34,22 +34,54 @@ export const SOUND_CONFIGS: SoundConfig[] = [
   { key: 'button_click', path: 'assets/audio/click.mp3', volume: 0.3 },
 ];
 
+const STORAGE_KEY_VOLUME = 'chowol_defense_volume';
+const STORAGE_KEY_MUTED = 'chowol_defense_muted';
+
 class AudioManager {
   private scene: Phaser.Scene | null = null;
   private sounds: Map<SoundKey, Phaser.Sound.BaseSound> = new Map();
+  private bgm: Phaser.Sound.BaseSound | null = null;
   private isMuted: boolean = false;
-  private masterVolume: number = 1.0;
+  private masterVolume: number = 0.7;
   private isInitialized: boolean = false;
 
   private static instance: AudioManager;
 
-  private constructor() {}
+  private constructor() {
+    // Load settings from localStorage
+    this.loadSettings();
+  }
 
   static getInstance(): AudioManager {
     if (!AudioManager.instance) {
       AudioManager.instance = new AudioManager();
     }
     return AudioManager.instance;
+  }
+
+  private loadSettings(): void {
+    try {
+      const savedVolume = localStorage.getItem(STORAGE_KEY_VOLUME);
+      const savedMuted = localStorage.getItem(STORAGE_KEY_MUTED);
+
+      if (savedVolume !== null) {
+        this.masterVolume = parseFloat(savedVolume);
+      }
+      if (savedMuted !== null) {
+        this.isMuted = savedMuted === 'true';
+      }
+    } catch (error) {
+      console.warn('[AudioManager] Failed to load settings from localStorage:', error);
+    }
+  }
+
+  private saveSettings(): void {
+    try {
+      localStorage.setItem(STORAGE_KEY_VOLUME, this.masterVolume.toString());
+      localStorage.setItem(STORAGE_KEY_MUTED, this.isMuted.toString());
+    } catch (error) {
+      console.warn('[AudioManager] Failed to save settings to localStorage:', error);
+    }
   }
 
   // Call this from BootScene to preload audio assets
@@ -71,8 +103,52 @@ class AudioManager {
     //   this.sounds.set(config.key, sound);
     // });
 
+    // Initialize BGM if loaded
+    if (scene.cache.audio.exists('bgm')) {
+      this.bgm = scene.sound.add('bgm', {
+        loop: true,
+        volume: this.masterVolume,
+      });
+    }
+
+    // Apply saved settings
+    if (this.scene) {
+      this.scene.sound.volume = this.masterVolume;
+      this.scene.sound.mute = this.isMuted;
+    }
+
     this.isInitialized = true;
-    console.log('[AudioManager] Initialized (stub mode)');
+    console.log('[AudioManager] Initialized - BGM ready');
+  }
+
+  playBGM(): void {
+    if (!this.isInitialized || !this.bgm || this.isMuted) return;
+
+    if (!this.bgm.isPlaying) {
+      this.bgm.play();
+      console.log('[AudioManager] BGM started');
+    }
+  }
+
+  pauseBGM(): void {
+    if (this.bgm && this.bgm.isPlaying) {
+      (this.bgm as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound).pause();
+      console.log('[AudioManager] BGM paused');
+    }
+  }
+
+  resumeBGM(): void {
+    if (this.bgm && !this.isMuted) {
+      (this.bgm as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound).resume();
+      console.log('[AudioManager] BGM resumed');
+    }
+  }
+
+  stopBGM(): void {
+    if (this.bgm && this.bgm.isPlaying) {
+      this.bgm.stop();
+      console.log('[AudioManager] BGM stopped');
+    }
   }
 
   play(key: SoundKey): void {
@@ -100,6 +176,26 @@ class AudioManager {
         sound.stop();
       }
     });
+    this.stopBGM();
+  }
+
+  setVolume(volume: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, volume));
+
+    if (this.scene) {
+      this.scene.sound.volume = this.masterVolume;
+    }
+
+    if (this.bgm) {
+      (this.bgm as Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound).setVolume(this.masterVolume);
+    }
+
+    this.saveSettings();
+    console.log(`[AudioManager] Volume set to ${Math.round(this.masterVolume * 100)}%`);
+  }
+
+  getVolume(): number {
+    return this.masterVolume;
   }
 
   setMuted(muted: boolean): void {
@@ -107,6 +203,15 @@ class AudioManager {
     if (this.scene) {
       this.scene.sound.mute = muted;
     }
+
+    if (muted && this.bgm && this.bgm.isPlaying) {
+      this.pauseBGM();
+    } else if (!muted && this.bgm && !this.bgm.isPlaying) {
+      this.resumeBGM();
+    }
+
+    this.saveSettings();
+    console.log(`[AudioManager] Muted: ${muted}`);
   }
 
   toggleMute(): boolean {
@@ -115,10 +220,7 @@ class AudioManager {
   }
 
   setMasterVolume(volume: number): void {
-    this.masterVolume = Math.max(0, Math.min(1, volume));
-    if (this.scene) {
-      this.scene.sound.volume = this.masterVolume;
-    }
+    this.setVolume(volume);
   }
 
   getMasterVolume(): number {
@@ -133,6 +235,7 @@ class AudioManager {
   destroy(): void {
     this.stopAll();
     this.sounds.clear();
+    this.bgm = null;
     this.scene = null;
     this.isInitialized = false;
   }

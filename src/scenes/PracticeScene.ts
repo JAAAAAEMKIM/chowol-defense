@@ -73,6 +73,9 @@ export default class PracticeScene extends BaseGameScene {
 
     // Setup input (from BaseGameScene with additions)
     this.setupInput();
+
+    // Launch UIScene for skill buttons and HUD
+    this.scene.launch('UIScene');
   }
 
   private resetPracticeState(): void {
@@ -150,11 +153,15 @@ export default class PracticeScene extends BaseGameScene {
     const heroX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.15;
     const heroY = LANES[this.currentLane].y;
 
-    if (this.textures.exists('hero_idle')) {
-      this.hero = this.add.sprite(heroX, heroY, 'hero_idle');
+    // 영웅 타입에 따라 다른 스프라이트 사용
+    const heroType = gameState.getSelectedHeroType();
+    const idleTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+    if (this.textures.exists(idleTexture)) {
+      this.hero = this.add.sprite(heroX, heroY, idleTexture);
       this.hero.setScale(0.75);
-      if (this.anims.exists('hero_idle')) {
-        this.hero.play('hero_idle');
+      if (this.anims.exists(idleTexture)) {
+        this.hero.play(idleTexture);
       }
     } else if (this.textures.exists('hero')) {
       this.hero = this.add.sprite(heroX, heroY, 'hero');
@@ -647,12 +654,16 @@ export default class PracticeScene extends BaseGameScene {
     const damage = result.damage;
     const isCrit = result.isCrit;
 
-    // 영웅 공격 애니메이션
-    if (this.anims.exists('hero_attack')) {
-      this.hero.play('hero_attack');
+    // 영웅 공격 애니메이션 (영웅 타입에 따라 다른 애니메이션)
+    const heroType = gameState.getSelectedHeroType();
+    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
+    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+    if (this.anims.exists(attackAnim)) {
+      this.hero.play(attackAnim);
       this.hero.once('animationcomplete', () => {
-        if (this.anims.exists('hero_idle')) {
-          this.hero.play('hero_idle');
+        if (this.anims.exists(idleAnim)) {
+          this.hero.play(idleAnim);
         }
       });
     }

@@ -1,17 +1,20 @@
-// Hero Entity - Player character with auto-attack
+// Hero Entity - Abstract base class for player characters
 
 import Phaser from 'phaser';
 import { Entity, EntityConfig } from './Entity';
 import { gameState } from '../managers/GameStateManager';
 import { COLORS } from '../config/Constants';
+import type { Enemy } from './enemies/Enemy';
 
 export interface HeroConfig extends Omit<EntityConfig, 'hp' | 'maxHp'> {
   // Hero uses gameState for HP
 }
 
-export class Hero extends Entity {
+export type AttackType = 'melee_aoe' | 'ranged_single';
+
+export abstract class Hero extends Entity {
   private healthBarGraphics: Phaser.GameObjects.Graphics;
-  private attackRange: number;
+  protected attackRange: number;
 
   constructor(config: HeroConfig) {
     const heroStats = gameState.getHero();
@@ -65,6 +68,10 @@ export class Hero extends Entity {
     this.healthBarGraphics.destroy();
     super.destroy();
   }
+
+  // Abstract methods for hero type-specific behavior
+  abstract getAttackType(): AttackType;
+  abstract performBasicAttack(targets: Enemy[]): void;
 }
 
 export default Hero;
