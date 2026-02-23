@@ -4,6 +4,7 @@
 import Phaser from 'phaser';
 import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { gameState } from '../managers/GameStateManager';
+import { eventManager } from '../managers/EventManager';
 import {
   EffectSystem,
   CombatSystem,
@@ -208,11 +209,17 @@ export abstract class BaseGameScene extends Phaser.Scene {
     const heroX = this.wallX + 60;
     const heroY = LANES[this.currentLane].y;
 
-    if (this.textures.exists('hero_idle')) {
-      this.hero = this.add.sprite(heroX, heroY, 'hero_idle');
+    // 선택된 영웅 타입 가져오기
+    const heroType = gameState.getSelectedHeroType();
+
+    // 영웅 타입에 따라 다른 스프라이트 사용
+    const idleTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+    if (this.textures.exists(idleTexture)) {
+      this.hero = this.add.sprite(heroX, heroY, idleTexture);
       this.hero.setScale(0.4);
-      if (this.anims.exists('hero_idle')) {
-        this.hero.play('hero_idle');
+      if (this.anims.exists(idleTexture)) {
+        this.hero.play(idleTexture);
       }
     } else {
       this.hero = this.add.sprite(heroX, heroY, 'hero');
@@ -240,11 +247,15 @@ export abstract class BaseGameScene extends Phaser.Scene {
    * 입력 설정
    */
   protected setupInput(): void {
-    // 키보드
-    this.input.keyboard?.on('keydown-W', () => this.moveHeroUp());
+    // 레인 이동 키보드 (Arrow keys only - WASD conflicts with skills)
     this.input.keyboard?.on('keydown-UP', () => this.moveHeroUp());
-    this.input.keyboard?.on('keydown-S', () => this.moveHeroDown());
     this.input.keyboard?.on('keydown-DOWN', () => this.moveHeroDown());
+
+    // 스킬 키보드 (Q/W/E/R)
+    this.input.keyboard?.on('keydown-Q', () => this.useSkillByKey('Q'));
+    this.input.keyboard?.on('keydown-W', () => this.useSkillByKey('W'));
+    this.input.keyboard?.on('keydown-E', () => this.useSkillByKey('E'));
+    this.input.keyboard?.on('keydown-R', () => this.useSkillByKey('R'));
 
     // 터치/클릭
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -254,6 +265,21 @@ export abstract class BaseGameScene extends Phaser.Scene {
         this.moveHeroDown();
       }
     });
+  }
+
+  /**
+   * 스킬 사용 (키보드 입력)
+   */
+  protected useSkillByKey(key: 'Q' | 'W' | 'E' | 'R'): void {
+    // Check if skill is on cooldown
+    const cooldown = gameState.getSkillCooldown(key);
+    if (cooldown > 0) {
+      console.log(`[Skill] ${key} is on cooldown: ${Math.ceil(cooldown / 1000)}s remaining`);
+      return;
+    }
+
+    // Emit skill event (UIScene will handle cooldown)
+    eventManager.emit('hero:skill_key_pressed', { skillKey: key });
   }
 
   /**
@@ -332,11 +358,15 @@ export abstract class BaseGameScene extends Phaser.Scene {
     const attackResult = this.combatSystem.onAttack();
 
     // 영웅 공격 애니메이션
-    if (this.anims.exists('hero_attack')) {
-      this.hero.play('hero_attack');
+    const heroType = gameState.getSelectedHeroType();
+    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
+    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+    if (this.anims.exists(attackAnim)) {
+      this.hero.play(attackAnim);
       this.hero.once('animationcomplete', () => {
-        if (this.anims.exists('hero_idle')) {
-          this.hero.play('hero_idle');
+        if (this.anims.exists(idleAnim)) {
+          this.hero.play(idleAnim);
         }
       });
     }

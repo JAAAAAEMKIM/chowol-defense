@@ -4,8 +4,10 @@ import Phaser from 'phaser';
 import { GAME_CONFIG, COLORS, ENEMY_STATS, LANES, LANE_ORDER, LANE_DIVIDER_Y, SKILL_DATA, DIFFICULTY_SCALING, PROJECTILE_CONFIG, WAVE_CONFIG, LAYOUT } from '../config/Constants';
 import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
+import { audioManager } from '../managers/AudioManager';
 import type { EnemyType, Lane, AugmentEffect } from '../types/GameTypes';
 import { BaseGameScene, EnemySprite } from './BaseGameScene';
+import { getSkill, getSkillById, type SkillKey } from '../data/SkillData';
 
 export default class GameScene extends BaseGameScene {
   // Lane visuals
@@ -29,8 +31,20 @@ export default class GameScene extends BaseGameScene {
   private lastMeteorTime: number = 0; // 유성우 타이머
   private mirrorHero?: Phaser.GameObjects.Sprite; // 분신
 
+  // Archer skill buffs
+  private rapidFireBuffEndTime: number = 0;
+  private rapidFireBuffMultiplier: number = 1;
+
+  // Selected hero from scene data
+  private selectedHeroFromData: 'knight' | 'archer' = 'knight';
+
   constructor() {
     super('GameScene');
+  }
+
+  init(data: { selectedHero?: 'knight' | 'archer' }): void {
+    // Store selected hero to set after reset
+    this.selectedHeroFromData = data?.selectedHero || 'knight';
   }
 
   // Helper method to use effectSystem from BaseGameScene
@@ -41,6 +55,8 @@ export default class GameScene extends BaseGameScene {
   create(): void {
     // Reset state
     gameState.reset();
+    // Set the selected hero type after reset
+    gameState.setSelectedHeroType(this.selectedHeroFromData);
     this.currentLane = 'mid';
 
     // Initialize systems (from BaseGameScene)
@@ -76,6 +92,25 @@ export default class GameScene extends BaseGameScene {
     // Start game
     eventManager.emit('game:started', { timestamp: Date.now() });
     eventManager.emit('wave:started', { wave: 1 });
+
+    // Start BGM
+    audioManager.playBGM();
+
+    // Show initial augment selection
+    this.showInitialAugmentSelection();
+  }
+
+  private showInitialAugmentSelection(): void {
+    // Use setTimeout to ensure UIScene has registered its listeners
+    // (scene.pause would block delayedCall, so use native setTimeout)
+    setTimeout(() => {
+      // Pause game for initial augment selection
+      gameState.setPaused(true);
+      this.scene.pause('GameScene');
+
+      // Trigger augment modal with level 1 probabilities
+      eventManager.emit('game:initial_augment', { level: 1 });
+    }, 100);
   }
 
   protected createBackground(): void {
@@ -386,8 +421,11 @@ export default class GameScene extends BaseGameScene {
     });
 
     // Listen for skill usage from UI
-    eventManager.on('hero:skill_used', ({ skillId }) => {
-      this.executeSkill(skillId);
+    eventManager.on('hero:skill_used', ({ skillKey }) => {
+      // Get skill ID based on hero type and skill key
+      const heroType = gameState.getSelectedHeroType();
+      const skill = getSkill(heroType, skillKey as SkillKey);
+      this.executeSkill(skill.id);
     });
   }
 
@@ -620,8 +658,21 @@ export default class GameScene extends BaseGameScene {
   }
 
   protected updateCombat(time: number): void {
-    // Use base class combat system
-    super.updateCombat(time);
+    // Apply rapid fire buff to attack interval
+    let attackInterval = this.combatSystem.getAttackInterval();
+
+    // Check if rapid fire buff is active
+    if (this.rapidFireBuffEndTime > Date.now()) {
+      attackInterval = attackInterval / this.rapidFireBuffMultiplier;
+    }
+
+    if (time - this.lastAttackTime >= attackInterval) {
+      const target = this.findNearestEnemyInLane();
+      if (target) {
+        this.lastAttackTime = time;
+        this.attackEnemy(target, time);
+      }
+    }
   }
 
   protected attackEnemy(enemy: EnemySprite, _time: number): void {
@@ -657,32 +708,87 @@ export default class GameScene extends BaseGameScene {
       });
     }
 
-    // 투사체 발사 (증강 확인)
-    const projectileAugment = this.getProjectileAugment();
-    if (projectileAugment) {
-      this.fireAugmentedProjectile(enemy, damage, isCrit, projectileAugment);
-    } else {
-      // Use projectile system from base class
-      const hasProjectileAugment = this.projectileSystem.fireWithAugment(
-        this.hero.x,
-        this.hero.y,
-        enemy,
-        enemy.lane,
-        damage,
-        isCrit
-      );
+    // Get selected hero type
+    const heroType = gameState.getSelectedHeroType();
 
-      if (!hasProjectileAugment) {
-        this.projectileSystem.fireBasic(this.hero.x, this.hero.y, enemy, damage, isCrit);
+    if (heroType === 'knight') {
+      // Knight: Melee AOE attack (no projectile)
+      const meleeRange = 100;
+      const targets: EnemySprite[] = [];
+
+      // Find all enemies in melee range in current lane
+      this.enemies.children.each((child) => {
+        const e = child as EnemySprite;
+        if (!e.active || e.lane !== this.currentLane) return true;
+
+        const dist = Math.abs(e.x - this.hero.x);
+        if (dist <= meleeRange) {
+          targets.push(e);
+        }
+        return true;
+      });
+
+      // Apply damage to all targets in range
+      targets.forEach((target) => {
+        target.hp -= damage;
+        this.showDamageNumber(target.x, target.y - 30, damage, isCrit);
+        this.applyHitFeedback(target, isCrit);
+
+        eventManager.emit('enemy:damaged', {
+          enemyId: target.name || 'enemy',
+          damage,
+          isCrit,
+          remainingHp: target.hp,
+        });
+
+        // 마법 효과 적용
+        this.magicEffectSystem.applyMagicEffectsOnAttack(target, damage, isCrit, attackResult.attackCount);
+
+        if (target.hp <= 0) {
+          this.killEnemy(target);
+        }
+      });
+
+      // Show melee slash effect at hero position
+      if (targets.length > 0) {
+        this.effectSystem.showSlash(
+          { x: this.hero.x, y: this.hero.y },
+          { x: this.hero.x + 80, y: this.hero.y }
+        );
       }
-    }
 
-    // 마법 효과 적용 (use magicEffectSystem from base)
-    this.magicEffectSystem.applyMagicEffectsOnAttack(enemy, damage, isCrit, attackResult.attackCount);
+      // 번개 낙인 트리거 (첫 번째 타겟에만)
+      if (attackResult.triggerLightningBrand && targets.length > 0) {
+        this.effectSystem.showLightning(targets[0].x, targets[0].y);
+      }
+    } else {
+      // Archer: Ranged single-target attack (projectile)
+      const projectileAugment = this.getProjectileAugment();
+      if (projectileAugment) {
+        this.fireAugmentedProjectile(enemy, damage, isCrit, projectileAugment);
+      } else {
+        // Use projectile system from base class
+        const hasProjectileAugment = this.projectileSystem.fireWithAugment(
+          this.hero.x,
+          this.hero.y,
+          enemy,
+          enemy.lane,
+          damage,
+          isCrit
+        );
 
-    // 번개 낙인 트리거
-    if (attackResult.triggerLightningBrand) {
-      this.effectSystem.showLightning(enemy.x, enemy.y);
+        if (!hasProjectileAugment) {
+          this.projectileSystem.fireBasic(this.hero.x, this.hero.y, enemy, damage, isCrit);
+        }
+      }
+
+      // 마법 효과 적용 (use magicEffectSystem from base)
+      this.magicEffectSystem.applyMagicEffectsOnAttack(enemy, damage, isCrit, attackResult.attackCount);
+
+      // 번개 낙인 트리거
+      if (attackResult.triggerLightningBrand) {
+        this.effectSystem.showLightning(enemy.x, enemy.y);
+      }
     }
   }
 
@@ -1097,6 +1203,188 @@ export default class GameScene extends BaseGameScene {
 
       // Show lane-wide effect
       this.showSkill3Effect();
+    } else if (skillId === 4) {
+      // Skill 4: Field DoT - all enemies take damage over time
+      damageMult = SKILL_DATA.SKILL_4.DAMAGE_MULT;
+      const duration = SKILL_DATA.SKILL_4.DURATION;
+      const tickInterval = SKILL_DATA.SKILL_4.TICK_INTERVAL;
+      const tickCount = Math.floor(duration / tickInterval);
+
+      // Show field-wide effect
+      this.showSkill4Effect();
+
+      // Apply DoT to all enemies
+      for (let tick = 0; tick < tickCount; tick++) {
+        this.time.delayedCall(tickInterval * (tick + 1), () => {
+          this.enemies.children.each((child) => {
+            const enemy = child as EnemySprite;
+            if (enemy.active) {
+              const tickDamage = Math.floor(hero.atk * damageMult);
+              enemy.hp -= tickDamage;
+              totalDamage += tickDamage;
+
+              // Show small damage number
+              this.showDamageNumber(enemy.x, enemy.y - 20, tickDamage, false);
+
+              // Check if enemy died
+              if (enemy.hp <= 0) {
+                this.killEnemy(enemy);
+              }
+            }
+            return true;
+          });
+        });
+      }
+
+      // Skill 4 doesn't use the normal targets array
+      console.log(`[Skill] Executed skill 4: Field DoT for ${duration}ms`);
+      return;
+    } else if (skillId === 5) {
+      // Archer Skill 5: Multi-shot - 5 projectiles to nearest enemy
+      const skillData = getSkillById(5);
+      if (!skillData) return;
+      damageMult = skillData.damageMult;
+      const projectileCount = skillData.projectileCount || 5;
+
+      const target = this.findNearestEnemy();
+      if (!target) return;
+
+      // Fire multiple projectiles with slight delay
+      for (let i = 0; i < projectileCount; i++) {
+        this.time.delayedCall(i * 100, () => {
+          if (target.active) {
+            const damage = Math.floor(hero.atk * damageMult);
+            this.projectileSystem.fireWithAugment(
+              this.hero.x, this.hero.y, target, target.lane, damage, false
+            );
+          }
+        });
+      }
+
+      console.log(`[Skill] Executed skill 5: Multi-shot ${projectileCount} projectiles`);
+      return;
+    } else if (skillId === 6) {
+      // Archer Skill 6: Rapid Fire - attack speed buff
+      const skillData = getSkillById(6);
+      if (!skillData) return;
+      const duration = skillData.duration || 3000;
+      const atkSpeedBonus = skillData.atkSpeedBonus || 1.5;
+
+      // Store buff state for combat system
+      this.rapidFireBuffEndTime = Date.now() + duration;
+      this.rapidFireBuffMultiplier = 1 + atkSpeedBonus;
+
+      // Show buff visual effect on hero
+      const buffEffect = this.add.graphics();
+      buffEffect.fillStyle(0xffaa00, 0.3);
+      buffEffect.fillCircle(0, 0, 40);
+      buffEffect.x = this.hero.x;
+      buffEffect.y = this.hero.y;
+
+      this.tweens.add({
+        targets: buffEffect,
+        alpha: 0,
+        scale: 1.5,
+        duration: duration,
+        onComplete: () => {
+          buffEffect.destroy();
+          this.rapidFireBuffEndTime = 0;
+          this.rapidFireBuffMultiplier = 1;
+        }
+      });
+
+      console.log(`[Skill] Executed skill 6: Rapid Fire +${atkSpeedBonus * 100}% attack speed for ${duration}ms`);
+      return;
+    } else if (skillId === 7) {
+      // Archer Skill 7: Piercing Shot - all lanes pierce
+      const skillData = getSkillById(7);
+      if (!skillData) return;
+      damageMult = skillData.damageMult;
+
+      // Fire piercing projectile in all lanes
+      LANE_ORDER.forEach((lane) => {
+        const laneY = LANES[lane].y;
+        const damage = Math.floor(hero.atk * damageMult);
+
+        // Create piercing projectile visual
+        const projectile = this.add.graphics();
+        projectile.fillStyle(0xff6600, 1);
+        projectile.fillRect(-20, -3, 40, 6);
+        projectile.x = this.hero.x;
+        projectile.y = laneY;
+
+        // Animate projectile across screen
+        this.tweens.add({
+          targets: projectile,
+          x: GAME_CONFIG.WIDTH + 50,
+          duration: 800,
+          onUpdate: () => {
+            // Damage enemies in path
+            this.enemies.children.each((child) => {
+              const enemy = child as EnemySprite;
+              if (enemy.active && enemy.lane === lane &&
+                  Math.abs(enemy.x - projectile.x) < 30 &&
+                  !enemy.getData('hitBySkill7')) {
+                enemy.setData('hitBySkill7', true);
+                enemy.hp -= damage;
+                totalDamage += damage;
+                this.showDamageNumber(enemy.x, enemy.y - 20, damage, false);
+                if (enemy.hp <= 0) this.killEnemy(enemy);
+              }
+              return true;
+            });
+          },
+          onComplete: () => {
+            projectile.destroy();
+            // Reset hit flags
+            this.enemies.children.each((child) => {
+              const enemy = child as EnemySprite;
+              enemy.setData('hitBySkill7', false);
+              return true;
+            });
+          }
+        });
+      });
+
+      console.log(`[Skill] Executed skill 7: Piercing Shot all lanes`);
+      return;
+    } else if (skillId === 8) {
+      // Archer Skill 8: Laser Bazooka - instant damage to all enemies in all lanes
+      const skillData = getSkillById(8);
+      if (!skillData) return;
+      damageMult = skillData.damageMult;
+
+      // Show laser effect across all lanes
+      LANE_ORDER.forEach((lane) => {
+        const laneY = LANES[lane].y;
+        const laser = this.add.graphics();
+        laser.fillStyle(0xff0000, 0.8);
+        laser.fillRect(this.hero.x, laneY - 10, GAME_CONFIG.WIDTH - this.hero.x, 20);
+
+        this.tweens.add({
+          targets: laser,
+          alpha: 0,
+          duration: 500,
+          onComplete: () => laser.destroy()
+        });
+      });
+
+      // Damage all enemies
+      this.enemies.children.each((child) => {
+        const enemy = child as EnemySprite;
+        if (enemy.active) {
+          const damage = Math.floor(hero.atk * damageMult);
+          enemy.hp -= damage;
+          totalDamage += damage;
+          targets.push(enemy);
+          this.showDamageNumber(enemy.x, enemy.y - 20, damage, false);
+          if (enemy.hp <= 0) this.killEnemy(enemy);
+        }
+        return true;
+      });
+
+      console.log(`[Skill] Executed skill 8: Laser Bazooka ${totalDamage} damage to ${targets.length} targets`);
+      return;
     } else {
       return;
     }
@@ -1137,11 +1425,8 @@ export default class GameScene extends BaseGameScene {
     });
 
     // Emit skill used event
-    eventManager.emit('hero:skill_used', {
-      skillId,
-      damage: totalDamage,
-      targetsHit: targets.length,
-    });
+    // Skill execution complete
+    console.log(`[Skill] Executed skill ${skillId}: ${totalDamage} damage to ${targets.length} targets`);
   }
 
   // Skill 1: Single target burst effect
@@ -1395,6 +1680,71 @@ export default class GameScene extends BaseGameScene {
     this.cameras.main.shake(150, 0.01);
   }
 
+  // Skill 4: Field-wide DoT effect (초월의 분노)
+  private showSkill4Effect(): void {
+    // Full field rage effect
+    const fieldFlash = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2,
+      GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH,
+      GAME_CONFIG.HEIGHT,
+      0xff4400,
+      0.2
+    );
+    fieldFlash.setDepth(97);
+
+    // Pulsing effect for duration
+    this.tweens.add({
+      targets: fieldFlash,
+      alpha: { from: 0.2, to: 0.4 },
+      duration: 500,
+      yoyo: true,
+      repeat: 5, // 3 second duration / 500ms = 6 cycles
+      ease: 'Sine.easeInOut',
+      onComplete: () => fieldFlash.destroy(),
+    });
+
+    // Fire particles across all lanes
+    LANE_ORDER.forEach((lane) => {
+      const laneY = LANES[lane].y;
+      for (let i = 0; i < 8; i++) {
+        const particleX = this.wallX + 100 + Math.random() * (GAME_CONFIG.WIDTH - this.wallX - 150);
+        const particleY = laneY + (Math.random() - 0.5) * 60;
+
+        this.time.delayedCall(i * 100 + Math.random() * 200, () => {
+          let particle: Phaser.GameObjects.Sprite;
+          if (this.textures.exists('fire_0')) {
+            particle = this.add.sprite(particleX, particleY, 'fire_0');
+            particle.setScale(0.6);
+          } else if (this.textures.exists('spark')) {
+            particle = this.add.sprite(particleX, particleY, 'spark');
+            particle.setTint(0xff4400);
+            particle.setScale(0.8);
+          } else {
+            particle = this.add.sprite(particleX, particleY, 'spark');
+            particle.setTint(0xff6600);
+          }
+          particle.setDepth(100);
+          particle.setAlpha(0.8);
+
+          this.tweens.add({
+            targets: particle,
+            y: particleY - 30,
+            alpha: 0,
+            scaleX: 1.2,
+            scaleY: 1.2,
+            duration: 400,
+            ease: 'Power2',
+            onComplete: () => particle.destroy(),
+          });
+        });
+      }
+    });
+
+    // Screen shake
+    this.cameras.main.shake(200, 0.015);
+  }
+
   private showIceburstEffect(x: number, y: number): void {
     // Use ice sprite animation
     if (this.textures.exists('ice_0')) {
@@ -1405,7 +1755,7 @@ export default class GameScene extends BaseGameScene {
 
       if (this.anims.exists('ice')) {
         ice.play('ice');
-        ice.on('animationcomplete', () => ice.destroy());
+        ice.once('animationcomplete', () => ice.destroy());
       } else {
         // Manual frame animation fallback
         let frame = 0;
@@ -1805,7 +2155,7 @@ export default class GameScene extends BaseGameScene {
       sparkle.setDepth(21);
       if (this.anims.exists('sparkle_anim')) {
         sparkle.play('sparkle_anim');
-        sparkle.on('animationcomplete', () => sparkle.destroy());
+        sparkle.once('animationcomplete', () => sparkle.destroy());
       } else {
         this.tweens.add({
           targets: sparkle,
@@ -2029,7 +2379,7 @@ export default class GameScene extends BaseGameScene {
       lightning.setDepth(100);
       if (this.anims.exists('lightning_burst_anim')) {
         lightning.play('lightning_burst_anim');
-        lightning.on('animationcomplete', () => lightning.destroy());
+        lightning.once('animationcomplete', () => lightning.destroy());
       } else {
         this.tweens.add({
           targets: lightning,
@@ -2045,7 +2395,7 @@ export default class GameScene extends BaseGameScene {
       lightning.setDepth(100);
       if (this.anims.exists('lightning_anim')) {
         lightning.play('lightning_anim');
-        lightning.on('animationcomplete', () => lightning.destroy());
+        lightning.once('animationcomplete', () => lightning.destroy());
       } else {
         this.tweens.add({
           targets: lightning,

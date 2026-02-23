@@ -10,6 +10,26 @@ export const HERO_STATS = {
   RANGE: 200, // pixels
 } as const;
 
+export const KNIGHT_STATS = {
+  HP: 600,
+  ATK: 40, // 근접이므로 공격력 높음 (Archer: 30)
+  ATK_SPEED: 0.8,
+  CRIT_CHANCE: 0.1,
+  CRIT_DAMAGE: 1.5,
+  DEF: 10,
+  RANGE: 200, // 근접 범위 공격 사거리 (기존 100 → 200)
+} as const;
+
+export const ARCHER_STATS = {
+  HP: 400,
+  ATK: 30,
+  ATK_SPEED: 1.2,
+  CRIT_CHANCE: 0.15,
+  CRIT_DAMAGE: 2.0,
+  DEF: 0,
+  RANGE: 300,
+} as const;
+
 // HERO DEATH CONDITION:
 // - Hero is INVINCIBLE in MVP (cannot die)
 // - Enemies that pass hero damage the GATE only
@@ -50,6 +70,14 @@ export const SKILL_DATA = {
     FREEZE_DURATION: 2000,
     TYPE: 'lane_wide', // 현재 레인 전체
   },
+  SKILL_4: {
+    NAME: '초월의 분노',
+    DAMAGE_MULT: 0.5, // 필드 전체 틱당 0.5배 데미지
+    COOLDOWN: 30000,
+    DURATION: 3000, // 3초간 지속
+    TICK_INTERVAL: 500, // 0.5초마다 틱
+    TYPE: 'field_dot', // 필드 전체 지속 피해
+  },
 } as const;
 
 export const PROJECTILE_CONFIG = {
@@ -64,6 +92,7 @@ export const WAVE_CONFIG = {
 export const MILESTONE_LEVELS = [5, 10, 15, 20, 25] as const;
 
 export const AUGMENT_PROBABILITIES = {
+  1: { silver: 0.7, gold: 0.25, platinum: 0.05 }, // Initial augment selection
   5: { silver: 0.5, gold: 0.3, platinum: 0.2 },
   10: { silver: 0.4, gold: 0.4, platinum: 0.2 },
   15: { silver: 0.3, gold: 0.4, platinum: 0.3 },
@@ -115,13 +144,15 @@ export const GAME_CONFIG = {
   MIN_TOUCH_TARGET: 44, // pixels
 } as const;
 
-// Layout: 30% UI area (top), 70% game area (bottom)
+// Layout: 30% UI area (top), 70% game area (bottom), 80px bottom UI bar
 export const LAYOUT = {
   UI_AREA_HEIGHT: 0.30, // 30% for UI/background at top
   GAME_AREA_HEIGHT: 0.70, // 70% for game (lanes, hero, enemies)
   UI_AREA_PX: Math.floor(720 * 0.30), // 216px
-  GAME_AREA_PX: Math.floor(720 * 0.70), // 504px
+  GAME_AREA_PX: Math.floor(720 * 0.70) - 80, // 424px (504 - 80 for bottom bar)
   GAME_AREA_START_Y: Math.floor(720 * 0.30), // 216px - where game area starts
+  BOTTOM_UI_HEIGHT: 80, // Bottom UI bar height
+  BOTTOM_UI_START_Y: 720 - 80, // 640px - where bottom UI starts
 } as const;
 
 // Lane System (within game area - bottom 70%)

@@ -1,17 +1,22 @@
 // UI Scene - HUD overlay (parallel scene)
 
 import Phaser from 'phaser';
-import { GAME_CONFIG, COLORS, SKILL_DATA, MILESTONE_LEVELS, LANES, LANE_ORDER, AUGMENT_PROBABILITIES } from '../config/Constants';
+import { GAME_CONFIG, COLORS, MILESTONE_LEVELS, LANES, LANE_ORDER, AUGMENT_PROBABILITIES, LAYOUT } from '../config/Constants';
 import type { Lane, StatUpgrade, AugmentTier } from '../types/GameTypes';
 import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
+import { audioManager } from '../managers/AudioManager';
 import { getAugmentsByTier } from '../data/AugmentData';
+import { getSkill, type SkillKey } from '../data/SkillData';
+import type { HeroType } from '../types/GameTypes';
 
 interface SkillButton {
+  key: SkillKey;
   container: Phaser.GameObjects.Container;
   background: Phaser.GameObjects.Image;
   cooldownOverlay: Phaser.GameObjects.Graphics;
   cooldownText: Phaser.GameObjects.Text;
+  keyLabel: Phaser.GameObjects.Text;
   isOnCooldown: boolean;
   cooldownRemaining: number;
   cooldownTotal: number;
@@ -24,6 +29,7 @@ export default class UIScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
   private xpBarFill!: Phaser.GameObjects.Image;
+  private hpBarFill!: Phaser.GameObjects.Image;
 
   // Skill buttons
   private skillButtons: SkillButton[] = [];
@@ -40,16 +46,26 @@ export default class UIScene extends Phaser.Scene {
   // Lane indicators
   private laneIndicators: Map<Lane, Phaser.GameObjects.Graphics> = new Map();
 
+  // Bottom UI bar
+  private bottomBar!: Phaser.GameObjects.Graphics;
+
   constructor() {
     super({ key: 'UIScene' });
   }
 
   create(): void {
+    // Clean up any existing event listeners first (prevents duplicates on restart)
+    this.cleanupEventListeners();
+
+    // Reset UI state arrays (prevents stale references on restart)
+    this.skillButtons = [];
+    this.augmentSlots = [];
+
     // Top HUD bar
     this.createTopHUD();
 
-    // Skill buttons at bottom
-    this.createSkillButtons();
+    // Bottom UI bar
+    this.createBottomUIBar();
 
     // Augment slots
     this.createAugmentSlots();
@@ -65,6 +81,24 @@ export default class UIScene extends Phaser.Scene {
 
     // Listen for events
     this.setupEventListeners();
+
+    // Clean up on scene shutdown
+    this.events.once('shutdown', this.cleanupEventListeners, this);
+  }
+
+  private cleanupEventListeners(): void {
+    // Remove all UIScene-related event listeners
+    eventManager.removeAllListeners('score:updated');
+    eventManager.removeAllListeners('hero:level_up');
+    eventManager.removeAllListeners('xp:gained');
+    eventManager.removeAllListeners('hero:damaged');
+    eventManager.removeAllListeners('hero:healed');
+    eventManager.removeAllListeners('augment:selected');
+    eventManager.removeAllListeners('game:initial_augment');
+    eventManager.removeAllListeners('difficulty:breakthrough');
+    eventManager.removeAllListeners('wave:started');
+    eventManager.removeAllListeners('hero:skill_key_pressed');
+    eventManager.removeAllListeners('hero:lane_changed');
   }
 
   private createTopHUD(): void {
@@ -82,81 +116,149 @@ export default class UIScene extends Phaser.Scene {
       font: 'bold 24px Arial',
       color: '#ff6b6b',
     });
+  }
 
-    // Score
-    this.scoreText = this.add.text(280, y, 'Score: 0', {
-      font: '24px Arial',
+  private createBottomUIBar(): void {
+    const barY = LAYOUT.BOTTOM_UI_START_Y;
+    const barHeight = LAYOUT.BOTTOM_UI_HEIGHT;
+
+    // Background bar
+    this.bottomBar = this.add.graphics();
+    this.bottomBar.fillStyle(0x1a1a2e, 0.9);
+    this.bottomBar.fillRect(0, barY, GAME_CONFIG.WIDTH, barHeight);
+    this.bottomBar.setDepth(100);
+
+    // Left section: HP and XP bars
+    const leftPadding = 20;
+    const barStartY = barY + 15;
+
+    // HP Bar
+    const hpBarBase = this.add.image(leftPadding, barStartY, 'bar_base');
+    hpBarBase.setOrigin(0, 0);
+    hpBarBase.setScale(0.6, 0.5);
+    hpBarBase.setDepth(101);
+
+    this.hpBarFill = this.add.image(leftPadding, barStartY, 'bar_fill');
+    this.hpBarFill.setOrigin(0, 0);
+    this.hpBarFill.setScale(0.6, 0.5);
+    this.hpBarFill.setTint(0x2ecc71); // Green for HP
+    this.hpBarFill.setDepth(102);
+
+    const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
+      font: 'bold 12px Arial',
       color: '#ffffff',
     });
+    hpLabel.setDepth(103);
 
-    // Level
-    this.levelText = this.add.text(480, y, 'Lv. 1', {
+    // XP Bar (below HP)
+    const xpBarY = barStartY + 30;
+    const xpBarBase = this.add.image(leftPadding, xpBarY, 'bar_base');
+    xpBarBase.setOrigin(0, 0);
+    xpBarBase.setScale(0.6, 0.5);
+    xpBarBase.setDepth(101);
+
+    this.xpBarFill = this.add.image(leftPadding, xpBarY, 'bar_fill');
+    this.xpBarFill.setOrigin(0, 0);
+    this.xpBarFill.setScale(0.6, 0.5);
+    this.xpBarFill.setTint(0x3498db); // Blue for XP
+    this.xpBarFill.setDepth(102);
+
+    const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
+      font: 'bold 12px Arial',
+      color: '#ffffff',
+    });
+    xpLabel.setDepth(103);
+
+    // Vertical separator after bars
+    const separator1 = this.add.graphics();
+    separator1.lineStyle(2, 0x444444, 1);
+    separator1.lineBetween(250, barY + 10, 250, barY + barHeight - 10);
+    separator1.setDepth(101);
+
+    // Center section: Skill buttons
+    this.createSkillButtons();
+
+    // Vertical separator after skills
+    const separator2 = this.add.graphics();
+    separator2.lineStyle(2, 0x444444, 1);
+    separator2.lineBetween(GAME_CONFIG.WIDTH - 300, barY + 10, GAME_CONFIG.WIDTH - 300, barY + barHeight - 10);
+    separator2.setDepth(101);
+
+    // Right section: Level and Score
+    const rightX = GAME_CONFIG.WIDTH - 250;
+    this.levelText = this.add.text(rightX, barY + 20, 'Lv. 1', {
       font: 'bold 24px Arial',
       color: '#ffd700',
     });
+    this.levelText.setDepth(103);
 
-    // XP Bar using assets
-    const xpBarX = 550;
-    const xpBarY = 32;
+    this.scoreText = this.add.text(rightX, barY + 50, 'Score: 0', {
+      font: '20px Arial',
+      color: '#ffffff',
+    });
+    this.scoreText.setDepth(103);
 
-    // Bar base (background)
-    const xpBarBase = this.add.image(xpBarX, xpBarY, 'bar_base');
-    xpBarBase.setOrigin(0, 0.5);
-    xpBarBase.setScale(0.8, 0.6);
-
-    // Bar fill (foreground) - will be cropped
-    this.xpBarFill = this.add.image(xpBarX, xpBarY, 'bar_fill');
-    this.xpBarFill.setOrigin(0, 0.5);
-    this.xpBarFill.setScale(0.8, 0.6);
-    this.xpBarFill.setTint(0x00ff88); // Green tint for XP
-
+    this.updateHPBar();
     this.updateXPBar();
   }
 
   private createSkillButtons(): void {
-    const skills = [
-      { ...SKILL_DATA.SKILL_1, id: 1 },
-      { ...SKILL_DATA.SKILL_2, id: 2 },
-      { ...SKILL_DATA.SKILL_3, id: 3 },
-    ];
+    const skillKeys: SkillKey[] = ['Q', 'W', 'E', 'R'];
 
-    const buttonSize = 80;
-    const spacing = 20;
-    const totalWidth = skills.length * buttonSize + (skills.length - 1) * spacing;
+    const buttonSize = 60;
+    const spacing = 15;
+    const totalWidth = skillKeys.length * buttonSize + (skillKeys.length - 1) * spacing;
     const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + buttonSize / 2;
-    const y = GAME_CONFIG.HEIGHT - 60;
+    const y = LAYOUT.BOTTOM_UI_START_Y + LAYOUT.BOTTOM_UI_HEIGHT / 2;
 
-    skills.forEach((skill, index) => {
+    skillKeys.forEach((key, index) => {
       const x = startX + index * (buttonSize + spacing);
-      const button = this.createSkillButton(x, y, skill.id, skill.NAME, skill.COOLDOWN);
+      const button = this.createSkillButton(x, y, key);
       this.skillButtons.push(button);
     });
   }
 
-  private createSkillButton(
-    x: number,
-    y: number,
-    skillId: number,
-    name: string,
-    cooldown: number
-  ): SkillButton {
-    const container = this.add.container(x, y);
+  private createSkillButton(x: number, y: number, key: SkillKey): SkillButton {
+    const heroType = gameState.getSelectedHeroType() as HeroType;
+    const skill = getSkill(heroType, key);
 
-    // Background - use UI asset
+    const container = this.add.container(x, y);
+    container.setDepth(103);
+
+    // Background - use UI asset, scaled for 60x60
     const bg = this.add.image(0, 0, 'btn_blue_square');
-    bg.setScale(1.6); // Scale up to fit skill button size
+    bg.setScale(1.2); // Scale to fit 60x60 size
     bg.setInteractive({ useHandCursor: true });
 
     // Skill icon - use loaded icon assets
-    const iconKeys = ['icon_01', 'icon_02', 'icon_03'];
-    const iconKey = iconKeys[skillId - 1] || 'icon_01';
-    const icon = this.add.image(0, -5, iconKey);
-    icon.setScale(0.8);
+    const iconKeys: Record<SkillKey, string> = {
+      Q: 'icon_01',
+      W: 'icon_02',
+      E: 'icon_03',
+      R: 'icon_01', // Reuse for now
+    };
+    const icon = this.add.image(0, -8, iconKeys[key]);
+    icon.setScale(0.6);
+
+    // Check if R skill is locked
+    const isRLocked = key === 'R' && gameState.getLevel() < 6;
+    if (isRLocked) {
+      icon.setTint(0x666666);
+      bg.setTint(0x888888);
+    }
+
+    // Key label (Q/W/E/R)
+    const keyLabel = this.add.text(-22, -22, key, {
+      font: 'bold 14px Arial',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 3,
+    });
+    keyLabel.setOrigin(0.5, 0.5);
 
     // Skill name (abbreviated)
-    const shortNames = ['일격', '폭발', '붕괴'];
-    const nameLabel = this.add.text(0, 28, shortNames[skillId - 1] || name.substring(0, 2), {
-      font: 'bold 12px Arial',
+    const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
+      font: 'bold 10px Arial',
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 2,
@@ -168,7 +270,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Cooldown text
     const cooldownText = this.add.text(0, 0, '', {
-      font: 'bold 24px Arial',
+      font: 'bold 20px Arial',
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 3,
@@ -176,40 +278,46 @@ export default class UIScene extends Phaser.Scene {
     cooldownText.setOrigin(0.5, 0.5);
     cooldownText.setVisible(false);
 
-    container.add([bg, icon, nameLabel, cooldownOverlay, cooldownText]);
+    container.add([bg, icon, keyLabel, nameLabel, cooldownOverlay, cooldownText]);
 
     const skillButton: SkillButton = {
+      key,
       container,
       background: bg,
       cooldownOverlay,
       cooldownText,
+      keyLabel,
       isOnCooldown: false,
       cooldownRemaining: 0,
-      cooldownTotal: cooldown,
+      cooldownTotal: skill.cooldown,
     };
 
     // Touch handler
     bg.on('pointerdown', () => {
-      if (!skillButton.isOnCooldown && !gameState.isPaused() && !gameState.isGameOver()) {
+      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      if (!isRLocked && !skillButton.isOnCooldown && !gameState.isPaused() && !gameState.isGameOver()) {
         bg.setTexture('btn_blue_square_pressed');
-        this.useSkill(skillId, skillButton);
+        this.useSkill(key, skillButton);
       }
     });
 
     bg.on('pointerup', () => {
-      if (!skillButton.isOnCooldown) {
+      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      if (!isRLocked && !skillButton.isOnCooldown) {
         bg.setTexture('btn_blue_square');
       }
     });
 
     // Visual feedback
     bg.on('pointerover', () => {
-      if (!skillButton.isOnCooldown) {
+      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      if (!isRLocked && !skillButton.isOnCooldown) {
         bg.setTint(0xcccccc);
       }
     });
     bg.on('pointerout', () => {
-      if (!skillButton.isOnCooldown) {
+      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      if (!isRLocked && !skillButton.isOnCooldown) {
         bg.clearTint();
         bg.setTexture('btn_blue_square');
       }
@@ -218,8 +326,14 @@ export default class UIScene extends Phaser.Scene {
     return skillButton;
   }
 
-  private useSkill(skillId: number, button: SkillButton): void {
-    console.log(`[Skill] Using skill ${skillId}`);
+  private useSkill(key: SkillKey, button: SkillButton): void {
+    // Check if R skill is locked
+    if (key === 'R' && gameState.getLevel() < 6) {
+      console.log(`[Skill] R skill locked until level 6`);
+      return;
+    }
+
+    console.log(`[Skill] Using skill ${key}`);
 
     // Calculate cooldown reduction from augments
     let cooldownReduction = 0;
@@ -244,9 +358,12 @@ export default class UIScene extends Phaser.Scene {
     button.background.setTint(0x666666);
     button.cooldownText.setVisible(true);
 
+    // Store cooldown in game state
+    gameState.setSkillCooldown(key, actualCooldown);
+
     // Emit event for GameScene to handle actual skill effect
     eventManager.emit('hero:skill_used', {
-      skillId,
+      skillKey: key,
       damage: 0, // Will be calculated in GameScene
       targetsHit: 0,
     });
@@ -255,7 +372,7 @@ export default class UIScene extends Phaser.Scene {
   private createAugmentSlots(): void {
     const slotSize = 50;
     const spacing = 10;
-    const startX = GAME_CONFIG.WIDTH - 240;
+    const startX = GAME_CONFIG.WIDTH - 420; // Move further left to avoid button overlap
     const y = 35;
 
     for (let i = 0; i < 4; i++) {
@@ -289,7 +406,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   private createPauseButton(): void {
-    const x = GAME_CONFIG.WIDTH - 50;
+    const x = GAME_CONFIG.WIDTH - 60;
     const y = 35;
 
     this.pauseButton = this.add.container(x, y);
@@ -325,7 +442,7 @@ export default class UIScene extends Phaser.Scene {
   }
 
   private createStatsButton(): void {
-    const x = GAME_CONFIG.WIDTH - 110; // Left of pause button
+    const x = GAME_CONFIG.WIDTH - 130; // Left of pause button with more spacing
     const y = 35;
 
     this.statsButton = this.add.container(x, y);
@@ -534,6 +651,11 @@ export default class UIScene extends Phaser.Scene {
       // Show level up modal with stat choices from event
       this.showLevelUpModal(choices);
 
+      // Check if R skill should be unlocked
+      if (newLevel === 6) {
+        this.unlockRSkill();
+      }
+
       // Check for milestone - show augment modal after stat selection
       if (MILESTONE_LEVELS.includes(newLevel as typeof MILESTONE_LEVELS[number])) {
         // Augment modal will be shown after stat selection completes
@@ -546,9 +668,25 @@ export default class UIScene extends Phaser.Scene {
       this.updateXPBar();
     });
 
+    // Hero damaged (for HP bar)
+    eventManager.on('hero:damaged', () => {
+      this.updateHPBar();
+    });
+
+    // Hero healed (for HP bar)
+    eventManager.on('hero:healed', () => {
+      this.updateHPBar();
+    });
+
     // Augment selected
     eventManager.on('augment:selected', ({ augment, slot }) => {
       this.updateAugmentSlot(slot, augment.name, augment.tier);
+    });
+
+    // Initial augment selection at game start
+    eventManager.on('game:initial_augment', ({ level }) => {
+      console.log('[UIScene] Initial augment selection triggered');
+      this.showAugmentModal(level);
     });
 
     // Difficulty breakthrough
@@ -561,6 +699,16 @@ export default class UIScene extends Phaser.Scene {
       this.waveText.setText(`Wave ${wave}`);
       if (wave > 1) {
         this.showWaveAnnouncement(wave);
+      }
+    });
+
+    // Skill key pressed (from keyboard)
+    eventManager.on('hero:skill_key_pressed', ({ skillKey }) => {
+      const key = skillKey as SkillKey;
+      const button = this.skillButtons.find(btn => btn.key === key);
+      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      if (button && !isRLocked && !button.isOnCooldown) {
+        this.useSkill(key, button);
       }
     });
   }
@@ -600,13 +748,31 @@ export default class UIScene extends Phaser.Scene {
     });
   }
 
+  private updateHPBar(): void {
+    const hero = gameState.getHero();
+    const percent = Math.min(1, hero.hp / hero.maxHp);
+
+    // Get the original texture dimensions (before scaling)
+    const frame = this.hpBarFill.frame;
+    const originalWidth = frame.width;
+    const originalHeight = frame.height;
+
+    // Use crop with original texture dimensions
+    this.hpBarFill.setCrop(0, 0, originalWidth * percent, originalHeight);
+  }
+
   private updateXPBar(): void {
     const xp = gameState.getXP();
     const xpToNext = gameState.getXPToNextLevel();
     const percent = Math.min(1, xp / xpToNext);
 
-    // Use crop to show only the filled portion
-    this.xpBarFill.setCrop(0, 0, this.xpBarFill.width * percent, this.xpBarFill.height);
+    // Get the original texture dimensions (before scaling)
+    const frame = this.xpBarFill.frame;
+    const originalWidth = frame.width;
+    const originalHeight = frame.height;
+
+    // Use crop with original texture dimensions
+    this.xpBarFill.setCrop(0, 0, originalWidth * percent, originalHeight);
   }
 
   private updateAugmentSlot(slot: number, name: string, tier: string): void {
@@ -625,10 +791,30 @@ export default class UIScene extends Phaser.Scene {
       const color = tierColors[tier as keyof typeof tierColors] || 0xffffff;
 
       const bg = this.add.graphics();
-      bg.fillStyle(color, 0.3);
-      bg.fillRoundedRect(-25, -25, 50, 50, 8);
-      bg.lineStyle(2, color, 1);
-      bg.strokeRoundedRect(-25, -25, 50, 50, 8);
+
+      if (tier === 'platinum') {
+        // Platinum: Gradient metallic silver with prism border
+        bg.fillGradientStyle(0xc0c0c0, 0xc0c0c0, 0xe8e8e8, 0xe8e8e8, 1);
+        bg.fillRoundedRect(-25, -25, 50, 50, 8);
+
+        // Prism rainbow border (multi-color gradient effect)
+        bg.lineStyle(3, 0xff0000, 1);
+        bg.strokeRoundedRect(-25, -25, 50, 50, 8);
+        bg.lineStyle(2, 0xff00ff, 0.8);
+        bg.strokeRoundedRect(-24, -24, 48, 48, 7);
+        bg.lineStyle(2, 0x00ffff, 0.6);
+        bg.strokeRoundedRect(-23, -23, 46, 46, 6);
+
+        // Add glow effect
+        bg.lineStyle(4, 0xffffff, 0.3);
+        bg.strokeRoundedRect(-27, -27, 54, 54, 9);
+      } else {
+        // Standard styling for silver and gold
+        bg.fillStyle(color, 0.3);
+        bg.fillRoundedRect(-25, -25, 50, 50, 8);
+        bg.lineStyle(2, color, 1);
+        bg.strokeRoundedRect(-25, -25, 50, 50, 8);
+      }
 
       // Augment icon (first letter)
       const icon = this.add.text(0, 0, name.charAt(0), {
@@ -685,17 +871,22 @@ export default class UIScene extends Phaser.Scene {
     overlay.setDepth(500);
     overlay.setName('pauseOverlay');
 
-    // Simple modal background (paper asset doesn't scale well)
+    // Larger modal to fit music controls
+    const modalWidth = 400;
+    const modalHeight = 360;
+    const modalX = GAME_CONFIG.WIDTH / 2;
+    const modalY = GAME_CONFIG.HEIGHT / 2;
+
     const modalBg = this.add.graphics();
     modalBg.fillStyle(0xf5f0e6, 1);
-    modalBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 180, GAME_CONFIG.HEIGHT / 2 - 120, 360, 240, 16);
+    modalBg.fillRoundedRect(modalX - modalWidth / 2, modalY - modalHeight / 2, modalWidth, modalHeight, 16);
     modalBg.lineStyle(4, 0x8b7355, 1);
-    modalBg.strokeRoundedRect(GAME_CONFIG.WIDTH / 2 - 180, GAME_CONFIG.HEIGHT / 2 - 120, 360, 240, 16);
+    modalBg.strokeRoundedRect(modalX - modalWidth / 2, modalY - modalHeight / 2, modalWidth, modalHeight, 16);
     modalBg.setDepth(501);
     modalBg.setName('pauseModalBg');
 
-    // Title text (no ribbon - it's a complex spritesheet)
-    const pauseText = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 60, '일시정지', {
+    // Title text
+    const pauseText = this.add.text(modalX, modalY - 140, '일시정지', {
       font: 'bold 36px Arial',
       color: '#5d4e37',
       stroke: '#ffffff',
@@ -705,9 +896,110 @@ export default class UIScene extends Phaser.Scene {
     pauseText.setDepth(503);
     pauseText.setName('pauseText');
 
-    // Resume button using 9-slice assembly (minimum height 94px for corners)
-    const btnX = GAME_CONFIG.WIDTH / 2;
-    const btnY = GAME_CONFIG.HEIGHT / 2 + 30;
+    // Music controls section
+    const controlsY = modalY - 60;
+
+    // Music toggle button
+    const isMuted = audioManager.isSoundMuted();
+    const musicToggleBtn = this.add.text(modalX - 80, controlsY, isMuted ? '🔇' : '🔊', {
+      font: '32px Arial',
+    });
+    musicToggleBtn.setOrigin(0.5, 0.5);
+    musicToggleBtn.setDepth(503);
+    musicToggleBtn.setName('musicToggleBtn');
+    musicToggleBtn.setInteractive({ useHandCursor: true });
+
+    const musicLabel = this.add.text(modalX - 20, controlsY, isMuted ? '음악 OFF' : '음악 ON', {
+      font: '20px Arial',
+      color: '#5d4e37',
+    });
+    musicLabel.setOrigin(0, 0.5);
+    musicLabel.setDepth(503);
+    musicLabel.setName('musicLabel');
+
+    musicToggleBtn.on('pointerup', () => {
+      const nowMuted = audioManager.toggleMute();
+      musicToggleBtn.setText(nowMuted ? '🔇' : '🔊');
+      musicLabel.setText(nowMuted ? '음악 OFF' : '음악 ON');
+    });
+
+    // Volume slider
+    const sliderY = controlsY + 60;
+    const sliderX = modalX;
+    const sliderWidth = 280;
+    const sliderHeight = 12;
+
+    const volumeLabel = this.add.text(sliderX - sliderWidth / 2, sliderY - 30, '볼륨', {
+      font: '20px Arial',
+      color: '#5d4e37',
+    });
+    volumeLabel.setOrigin(0, 0.5);
+    volumeLabel.setDepth(503);
+    volumeLabel.setName('volumeLabel');
+
+    const currentVolume = audioManager.getVolume();
+    const volumePercent = this.add.text(sliderX + sliderWidth / 2, sliderY - 30, `${Math.round(currentVolume * 100)}%`, {
+      font: '20px Arial',
+      color: '#5d4e37',
+    });
+    volumePercent.setOrigin(1, 0.5);
+    volumePercent.setDepth(503);
+    volumePercent.setName('volumePercent');
+
+    // Slider track
+    const sliderTrack = this.add.graphics();
+    sliderTrack.fillStyle(0xcccccc, 1);
+    sliderTrack.fillRoundedRect(sliderX - sliderWidth / 2, sliderY - sliderHeight / 2, sliderWidth, sliderHeight, 6);
+    sliderTrack.setDepth(502);
+    sliderTrack.setName('sliderTrack');
+
+    // Slider fill
+    const sliderFill = this.add.graphics();
+    sliderFill.fillStyle(0x3498db, 1);
+    sliderFill.fillRoundedRect(
+      sliderX - sliderWidth / 2,
+      sliderY - sliderHeight / 2,
+      sliderWidth * currentVolume,
+      sliderHeight,
+      6
+    );
+    sliderFill.setDepth(503);
+    sliderFill.setName('sliderFill');
+
+    // Slider handle
+    const handleRadius = 14;
+    const sliderHandle = this.add.circle(
+      sliderX - sliderWidth / 2 + sliderWidth * currentVolume,
+      sliderY,
+      handleRadius,
+      0x3498db
+    );
+    sliderHandle.setDepth(504);
+    sliderHandle.setName('sliderHandle');
+    sliderHandle.setInteractive({ useHandCursor: true, draggable: true });
+
+    // Drag handler
+    this.input.on('drag', (_pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.GameObject, dragX: number) => {
+      if (gameObject === sliderHandle) {
+        const minX = sliderX - sliderWidth / 2;
+        const maxX = sliderX + sliderWidth / 2;
+        const clampedX = Math.max(minX, Math.min(maxX, dragX));
+        sliderHandle.x = clampedX;
+
+        const volume = (clampedX - minX) / sliderWidth;
+        audioManager.setVolume(volume);
+        volumePercent.setText(`${Math.round(volume * 100)}%`);
+
+        // Update fill
+        sliderFill.clear();
+        sliderFill.fillStyle(0x3498db, 1);
+        sliderFill.fillRoundedRect(minX, sliderY - sliderHeight / 2, sliderWidth * volume, sliderHeight, 6);
+      }
+    });
+
+    // Resume button
+    const btnX = modalX;
+    const btnY = modalY + 120;
     const btnWidth = 200;
     const btnHeight = 94;
     const resumeBtn = this.create9SliceButton(btnX, btnY, 'btn_blue_big', btnWidth, btnHeight);
@@ -806,12 +1098,17 @@ export default class UIScene extends Phaser.Scene {
     // Remove all pause modal elements
     const elementsToRemove = [
       'pauseOverlay', 'pauseModalBg', 'pauseText', 'resumeBtn', 'resumeText', 'resumeHit',
+      'musicToggleBtn', 'musicLabel', 'volumeLabel', 'volumePercent',
+      'sliderTrack', 'sliderFill', 'sliderHandle',
     ];
 
     elementsToRemove.forEach((name) => {
       const el = this.children.getByName(name);
       if (el) el.destroy();
     });
+
+    // Remove drag listener
+    this.input.off('drag');
 
     gameState.setPaused(false);
     this.scene.resume('GameScene');
@@ -1411,25 +1708,45 @@ export default class UIScene extends Phaser.Scene {
 
   private updateSkillCooldowns(delta: number): void {
     this.skillButtons.forEach((button) => {
-      if (button.isOnCooldown) {
-        button.cooldownRemaining -= delta;
+      // Check if R skill is locked
+      const isRLocked = button.key === 'R' && gameState.getLevel() < 6;
 
-        if (button.cooldownRemaining <= 0) {
-          // Cooldown complete
-          button.isOnCooldown = false;
-          button.cooldownRemaining = 0;
-          button.background.clearTint();
-          button.cooldownOverlay.clear();
-          button.cooldownText.setVisible(false);
-        } else {
-          // Update cooldown display
-          const remaining = Math.ceil(button.cooldownRemaining / 1000);
-          button.cooldownText.setText(remaining.toString());
+      if (isRLocked) {
+        // Show lock text instead of cooldown
+        button.cooldownText.setText('Lv.6');
+        button.cooldownText.setVisible(true);
+        button.background.setTint(0x888888);
+        button.cooldownOverlay.clear();
+        return;
+      }
 
-          // Radial cooldown overlay
-          const percent = button.cooldownRemaining / button.cooldownTotal;
-          this.drawCooldownOverlay(button.cooldownOverlay, percent);
-        }
+      // Sync with gameState
+      const stateCooldown = gameState.getSkillCooldown(button.key);
+
+      if (stateCooldown > 0) {
+        button.isOnCooldown = true;
+        button.cooldownRemaining = stateCooldown;
+
+        // Update gameState cooldown
+        gameState.setSkillCooldown(button.key, stateCooldown - delta);
+
+        // Update cooldown display
+        const remaining = Math.ceil(button.cooldownRemaining / 1000);
+        button.cooldownText.setText(remaining.toString());
+        button.cooldownText.setVisible(true);
+        button.background.setTint(0x666666);
+
+        // Radial cooldown overlay
+        const percent = button.cooldownRemaining / button.cooldownTotal;
+        this.drawCooldownOverlay(button.cooldownOverlay, percent);
+      } else if (button.isOnCooldown) {
+        // Cooldown complete
+        button.isOnCooldown = false;
+        button.cooldownRemaining = 0;
+        button.background.clearTint();
+        button.cooldownOverlay.clear();
+        button.cooldownText.setVisible(false);
+        gameState.setSkillCooldown(button.key, 0);
       }
     });
   }
@@ -1439,6 +1756,23 @@ export default class UIScene extends Phaser.Scene {
     graphics.fillStyle(0x000000, 0.6);
     graphics.slice(0, 0, 40, Phaser.Math.DegToRad(-90), Phaser.Math.DegToRad(-90 + 360 * percent), true);
     graphics.fillPath();
+  }
+
+  private unlockRSkill(): void {
+    const rButton = this.skillButtons.find(btn => btn.key === 'R');
+    if (rButton) {
+      // Remove lock tint and text
+      rButton.background.clearTint();
+      rButton.cooldownText.setVisible(false);
+
+      // Get icon from container and clear tint
+      const icon = rButton.container.getAt(1) as Phaser.GameObjects.Image;
+      if (icon) {
+        icon.clearTint();
+      }
+
+      console.log('[Skill] R skill unlocked at level 6');
+    }
   }
 
   shutdown(): void {

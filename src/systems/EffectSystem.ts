@@ -516,7 +516,7 @@ export class EffectSystem {
   // ==========================================
 
   /**
-   * 근접 슬래시 이펙트
+   * 근접 슬래시 이펙트 (Knight 전용 - 크고 시각적으로 강조)
    */
   showSlash(from: Point, to: Point): void {
     const midX = (from.x + to.x) / 2;
@@ -524,12 +524,13 @@ export class EffectSystem {
     const angle = Math.atan2(to.y - from.y, to.x - from.x);
     const distance = Phaser.Math.Distance.Between(from.x, from.y, to.x, to.y);
 
-    // 방향성 임팩트 사용
+    // 방향성 임팩트 사용 (크기 2배 증가)
     if (this.scene.textures.exists('directional_impact_white_0')) {
       const slash = this.scene.add.sprite(midX, midY, 'directional_impact_white_0');
       slash.setDepth(15);
-      slash.setScale(distance / 50);
+      slash.setScale(Math.max(3.0, distance / 25)); // 기존 distance/50 → distance/25, 최소 3.0
       slash.setRotation(angle);
+      slash.setTint(0xffaa00); // 주황색 틴트로 시각적 강조
 
       if (this.scene.anims.exists('directional_impact_white_anim')) {
         slash.play('directional_impact_white_anim');
@@ -539,17 +540,17 @@ export class EffectSystem {
       }
     }
 
-    // 스파크 트레일
-    const steps = 4;
+    // 스파크 트레일 (더 많고 크게)
+    const steps = 6;
     for (let i = 0; i < steps; i++) {
       const t = i / (steps - 1);
       const px = from.x + (to.x - from.x) * t;
       const py = from.y + (to.y - from.y) * t;
-      this.showSparks(px, py, 2, { scale: 0.4, tint: 0xff8800 });
+      this.showSparks(px, py, 3, { scale: 0.8, tint: 0xff8800 });
     }
 
-    // 타격점 이펙트
-    this.showImpact(to.x, to.y, { scale: 0.8, tint: 0xff8800 });
+    // 타격점 이펙트 (더 크게)
+    this.showImpact(to.x, to.y, { scale: 1.5, tint: 0xff8800 });
   }
 
   // ==========================================

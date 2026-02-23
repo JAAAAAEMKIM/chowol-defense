@@ -12,10 +12,14 @@ export interface GameEvents {
 
   // Hero events
   'hero:attack': { targetId: string; damage: number; isCrit: boolean };
-  'hero:skill_used': { skillId: number; damage: number; targetsHit: number };
+  'hero:skill_used': { skillKey: string; damage: number; targetsHit: number };
   'hero:level_up': { newLevel: number; choices: StatUpgrade[] };
   'hero:stat_upgraded': { upgrade: StatUpgrade };
   'hero:lane_changed': { lane: 'top' | 'mid' | 'bottom' };
+  'hero:selected': { heroId: 'knight' | 'archer' };
+  'hero:damaged': { damage: number; remainingHp: number };
+  'hero:healed': { amount: number; currentHp: number };
+  'hero:skill_key_pressed': { skillKey: string };
 
   // Gate events
   'gate:damaged': { damage: number; remainingHp: number };
@@ -42,6 +46,7 @@ export interface GameEvents {
   'game:paused': { timestamp: number };
   'game:resumed': { timestamp: number };
   'game:over': { finalScore: number; timeSurvived: number; cause: 'gate_destroyed' };
+  'game:initial_augment': { level: number };
 
   // Score events
   'score:updated': { score: number; delta: number };

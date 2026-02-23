@@ -2,6 +2,9 @@
 
 export type EnemyType = 'basic' | 'rush' | 'tank' | 'split';
 
+// Hero types
+export type HeroType = 'knight' | 'archer';
+
 // Lane system
 export type Lane = 'top' | 'mid' | 'bottom';
 
@@ -29,18 +32,77 @@ export interface GateStats {
   maxHp: number;
 }
 
-export type SkillType = 'single' | 'gate_area' | 'lane_wide';
+export type SkillType =
+  | 'single'
+  | 'gate_area'
+  | 'lane_wide'
+  | 'all_lanes_melee'  // Knight Q
+  | 'self_buff'        // Knight W, Archer W
+  | 'lane_pierce'      // Knight E
+  | 'field_dot'        // Knight R
+  | 'multi_shot'       // Archer Q
+  | 'all_lanes_pierce' // Archer E
+  | 'all_lanes_instant'; // Archer R
 
 export interface SkillConfig {
   id: number;
   name: string;
+  description?: string;
   damageMult: number;
   cooldown: number;
   skillType: SkillType;
+
+  // Legacy properties
   slow?: number;
   slowDuration?: number;
   freezeDuration?: number;
   gateRange?: number; // For gate_area type
+
+  // New skill properties
+  range?: number;              // Knight Q melee range
+  duration?: number;           // Buff/DoT duration
+  atkSpeedBonus?: number;      // Attack speed buff
+  atkBonus?: number;           // Attack damage buff
+  healPercent?: number;        // Heal percentage
+  tickInterval?: number;       // DoT tick interval
+  projectileCount?: number;    // Multi-shot count
+}
+
+export interface HeroSkillConfig {
+  Q: {
+    name: string;
+    description: string;
+    damageMult: number;
+    cooldown: number;
+    type: string;
+    count?: number;
+    duration?: number;
+    tickRate?: number;
+  };
+  W: {
+    name: string;
+    description: string;
+    cooldown: number;
+    type: string;
+    duration: number;
+    atkSpeedMult?: number;
+  };
+  E: {
+    name: string;
+    description: string;
+    damageMult: number;
+    cooldown: number;
+    type: string;
+  };
+  R: {
+    name: string;
+    description: string;
+    damageMult: number;
+    cooldown: number;
+    type: string;
+    duration?: number;
+    tickRate?: number;
+  };
 }
 
 export type AugmentTier = 'silver' | 'gold' | 'platinum';
@@ -100,6 +162,7 @@ export interface StatUpgrade {
 export interface GameState {
   hero: HeroStats;
   heroLane: Lane; // Current lane of hero
+  selectedHeroType: HeroType; // Selected hero type
   gate: GateStats;
   score: number;
   time: number; // milliseconds
@@ -112,6 +175,7 @@ export interface GameState {
   isGameOver: boolean;
   killCount: Record<EnemyType, number>;
   wave: number; // Current wave number
+  skillCooldowns: Record<'Q' | 'W' | 'E' | 'R', number>; // Cooldown remaining in ms
 }
 
 export interface DifficultyState {
