@@ -18,8 +18,8 @@ interface HeroData {
 }
 
 export default class HeroSelectScene extends Phaser.Scene {
-  // Currently unused, will be used when hero selection is implemented
-  // private _selectedHero: 'knight' | 'archer' | null = null;
+  // Target scene after hero selection (GameScene or PracticeScene)
+  private targetScene: string = 'GameScene';
 
   private readonly heroes: HeroData[] = [
     {
@@ -50,6 +50,11 @@ export default class HeroSelectScene extends Phaser.Scene {
 
   constructor() {
     super({ key: 'HeroSelectScene' });
+  }
+
+  init(data?: { targetScene?: string }): void {
+    // Set target scene from data passed by MenuScene
+    this.targetScene = data?.targetScene || 'GameScene';
   }
 
   create(): void {
@@ -184,12 +189,12 @@ export default class HeroSelectScene extends Phaser.Scene {
   }
 
   private selectHero(heroId: 'knight' | 'archer'): void {
-    console.log(`[HeroSelect] Selected hero: ${heroId}`);
+    console.log(`[HeroSelect] Selected hero: ${heroId}, target: ${this.targetScene}`);
 
     eventManager.emit('hero:selected', { heroId });
 
-    // Start the game with selected hero
-    this.scene.start('GameScene', { selectedHero: heroId });
+    // Start the target scene with selected hero
+    this.scene.start(this.targetScene, { selectedHero: heroId });
     this.scene.launch('UIScene');
   }
 

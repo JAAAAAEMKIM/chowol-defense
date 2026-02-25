@@ -57,6 +57,10 @@ export default class UIScene extends Phaser.Scene {
     // Clean up any existing event listeners first (prevents duplicates on restart)
     this.cleanupEventListeners();
 
+    // Set UIScene input to be above GameScene for mobile touch
+    this.input.setTopOnly(true);
+    this.scene.bringToTop();
+
     // Reset UI state arrays (prevents stale references on restart)
     this.skillButtons = [];
     this.augmentSlots = [];

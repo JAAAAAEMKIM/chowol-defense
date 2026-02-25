@@ -160,10 +160,8 @@ export interface StatUpgrade {
 }
 
 export interface GameState {
-  hero: HeroStats;
-  heroLane: Lane; // Current lane of hero
+  // Global game state only - entity state moved to Hero/Gate entities
   selectedHeroType: HeroType; // Selected hero type
-  gate: GateStats;
   score: number;
   time: number; // milliseconds
   level: number;
@@ -175,7 +173,6 @@ export interface GameState {
   isGameOver: boolean;
   killCount: Record<EnemyType, number>;
   wave: number; // Current wave number
-  skillCooldowns: Record<'Q' | 'W' | 'E' | 'R', number>; // Cooldown remaining in ms
 }
 
 export interface DifficultyState {

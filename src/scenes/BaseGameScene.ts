@@ -1,5 +1,6 @@
 // BaseGameScene - GameScene과 PracticeScene의 공통 로직
 // 시스템 통합, 영웅/적 관리, 전투 로직
+// Hero 인스턴스를 통해 영웅 타입별 공격/스킬 로직 실행
 
 import Phaser from 'phaser';
 import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
@@ -13,6 +14,11 @@ import {
   MagicEffectSystem,
 } from '../systems';
 import type { Lane } from '../types/GameTypes';
+import { Hero, HeroServices, AttackContext } from '../entities/Hero';
+import { KnightHero } from '../entities/heroes/KnightHero';
+import { ArcherHero } from '../entities/heroes/ArcherHero';
+import type { ITarget } from '../services/interfaces';
+import { GameModule, CombatController } from '../modules';
 
 // 적 스프라이트 확장 인터페이스
 export interface EnemySprite extends Phaser.GameObjects.Sprite {
@@ -41,7 +47,7 @@ export interface EnemySprite extends Phaser.GameObjects.Sprite {
  */
 export abstract class BaseGameScene extends Phaser.Scene {
   // Core game objects
-  protected hero!: Phaser.GameObjects.Sprite;
+  protected heroEntity!: Hero;
   protected wallX!: number;
   protected enemies!: Phaser.Physics.Arcade.Group;
 
@@ -59,8 +65,17 @@ export abstract class BaseGameScene extends Phaser.Scene {
   protected secondaryWeaponSystem!: SecondaryWeaponSystem;
   protected magicEffectSystem!: MagicEffectSystem;
 
+  // 모듈
+  protected gameModule!: GameModule;
+  protected combatController!: CombatController;
+
   // 증강 상태
   protected gateAuraLastTick: number = 0;
+
+  // Legacy: hero sprite 접근자 (하위 호환)
+  protected get hero(): Phaser.GameObjects.Sprite {
+    return this.heroEntity?.getSprite();
+  }
 
   constructor(key: string) {
     super({ key });
@@ -75,6 +90,9 @@ export abstract class BaseGameScene extends Phaser.Scene {
 
     // CombatSystem
     this.combatSystem = new CombatSystem();
+
+    // CombatController
+    this.combatController = new CombatController();
 
     // ProjectileSystem
     this.projectileSystem = new ProjectileSystem(
@@ -212,24 +230,123 @@ export abstract class BaseGameScene extends Phaser.Scene {
     // 선택된 영웅 타입 가져오기
     const heroType = gameState.getSelectedHeroType();
 
-    // 영웅 타입에 따라 다른 스프라이트 사용
-    const idleTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    // Hero 인스턴스 생성
+    const heroConfig = {
+      scene: this,
+      x: heroX,
+      y: heroY,
+      texture: heroType === 'archer' ? 'archer_idle' : 'hero_idle',
+      heroType,
+    };
 
-    if (this.textures.exists(idleTexture)) {
-      this.hero = this.add.sprite(heroX, heroY, idleTexture);
-      this.hero.setScale(0.4);
-      if (this.anims.exists(idleTexture)) {
-        this.hero.play(idleTexture);
-      }
+    if (heroType === 'archer') {
+      this.heroEntity = new ArcherHero(heroConfig);
     } else {
-      this.hero = this.add.sprite(heroX, heroY, 'hero');
-      this.hero.setScale(1.5);
+      this.heroEntity = new KnightHero(heroConfig);
     }
 
-    this.hero.setDepth(10);
+    // Scene 서비스 연결
+    this.heroEntity.setServices(this.createHeroServices());
+    this.heroEntity.setLane(this.currentLane);
+
+    // Register hero entity with GameStateManager for backward compatibility
+    gameState.registerHero(this.heroEntity);
+
+    // Idle 애니메이션 재생
+    this.heroEntity.playIdle();
 
     // 보조 무기 시스템에 영웅 참조 전달
     this.secondaryWeaponSystem.setHeroRef(this.hero);
+
+    // GameModule 생성
+    this.gameModule = new GameModule({
+      state: gameState.getState(),
+      hero: this.heroEntity,
+      enemies: this.enemies,
+      combat: this.combatController,
+      effects: this.createHeroServices().effect,
+      timer: {
+        delayedCall: (delay, cb) => this.time.delayedCall(delay, cb),
+        addEvent: (config) => this.time.addEvent(config),
+        now: this.time.now,
+      },
+    });
+  }
+
+  /**
+   * Hero에게 제공할 서비스 생성 (개별 주입)
+   */
+  protected createHeroServices(): HeroServices {
+    return {
+      // 이펙트 서비스
+      effect: {
+        showSlash: (from: { x: number; y: number }, to: { x: number; y: number }) =>
+          this.effectSystem.showSlash(from, to),
+        showLightning: (x: number, y: number) =>
+          this.effectSystem.showLightning(x, y),
+        showDamageNumber: (x: number, y: number, damage: number, isCrit: boolean) =>
+          this.effectSystem.showDamageNumber(x, y, damage, isCrit),
+        showImpact: (x: number, y: number, config?: { scale?: number; tint?: number }) =>
+          this.effectSystem.showImpact(x, y, config),
+        showExplosion: (x: number, y: number, radius?: number) =>
+          this.effectSystem.showExplosion(x, y, radius),
+        darkenBackground: (duration: number) =>
+          this.effectSystem.darkenBackground(duration),
+        showKnightQEffect: (x: number, y: number, lane: string) =>
+          this.effectSystem.showKnightQEffect(x, y, lane),
+        showKnightWEffect: (x: number, y: number) =>
+          this.effectSystem.showKnightWEffect(x, y),
+        showKnightEEffect: (laneY: number) =>
+          this.effectSystem.showKnightEEffect(laneY),
+        showKnightREffect: () =>
+          this.effectSystem.showKnightREffect(),
+        showArcherQEffect: (x: number, y: number, targetX?: number, targetY?: number) =>
+          this.effectSystem.showArcherQEffect(x, y, targetX, targetY),
+        showArcherWEffect: (x: number, y: number) =>
+          this.effectSystem.showArcherWEffect(x, y),
+        showArcherEEffect: () =>
+          this.effectSystem.showArcherEEffect(),
+        showArcherREffect: () =>
+          this.effectSystem.showArcherREffect(),
+      },
+
+      // 피해 서비스
+      damage: {
+        applyDamage: (target: ITarget, damage: number, isCrit: boolean) =>
+          this.applyDirectDamage(target as EnemySprite, damage, isCrit),
+        applyMagicEffects: (target: ITarget, damage: number, isCrit: boolean, attackCount: number) =>
+          this.magicEffectSystem.applyMagicEffectsOnAttack(target as EnemySprite, damage, isCrit, attackCount),
+      },
+
+      // 투사체 서비스
+      projectile: {
+        fireBasic: (fromX: number, fromY: number, target: ITarget, damage: number, isCrit: boolean) =>
+          this.projectileSystem.fireBasic(fromX, fromY, target as EnemySprite, damage, isCrit),
+        fireWithAugment: (fromX: number, fromY: number, target: ITarget, lane: Lane, damage: number, isCrit: boolean) =>
+          this.projectileSystem.fireWithAugment(fromX, fromY, target as EnemySprite, lane, damage, isCrit),
+        createPiercingProjectile: (lane: Lane, damage: number, onHit: (target: ITarget) => void) =>
+          this.createPiercingProjectile(lane, damage, onHit),
+      },
+
+      // 타겟 서비스
+      target: {
+        findNearestEnemy: () => this.findNearestEnemy() as ITarget | null,
+        findEnemiesInMeleeRange: (range: number) => this.findEnemiesInMeleeRange(range) as ITarget[],
+        findEnemiesInLane: (lane: Lane) => this.findEnemiesInLane(lane) as ITarget[],
+        getAllEnemies: () => this.getAllActiveEnemies() as ITarget[],
+      },
+
+      // 타이머 서비스
+      timer: {
+        delayedCall: (delay: number, callback: () => void) => this.time.delayedCall(delay, callback),
+        addEvent: (config: { delay: number; callback: () => void; loop?: boolean; repeat?: number }) =>
+          this.time.addEvent(config),
+        now: this.time.now,
+      },
+
+      // 성벽 X 좌표 getter
+      getWallX: () => this.wallX,
+    };
   }
 
   /**
@@ -342,7 +459,7 @@ export abstract class BaseGameScene extends Phaser.Scene {
   }
 
   /**
-   * 적 공격
+   * 적 공격 - Hero 인스턴스를 통해 영웅 타입별 공격 실행
    */
   protected attackEnemy(enemy: EnemySprite, _time: number): void {
     const result = this.combatSystem.calculateDamage(enemy.hp / enemy.maxHp);
@@ -357,41 +474,118 @@ export abstract class BaseGameScene extends Phaser.Scene {
     // 공격 카운터
     const attackResult = this.combatSystem.onAttack();
 
-    // 영웅 공격 애니메이션
-    const heroType = gameState.getSelectedHeroType();
-    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
-    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-
-    if (this.anims.exists(attackAnim)) {
-      this.hero.play(attackAnim);
-      this.hero.once('animationcomplete', () => {
-        if (this.anims.exists(idleAnim)) {
-          this.hero.play(idleAnim);
-        }
-      });
-    }
-
-    // 투사체 발사
-    const hasProjectileAugment = this.projectileSystem.fireWithAugment(
-      this.hero.x,
-      this.hero.y,
-      enemy,
-      enemy.lane,
+    // Hero 인스턴스를 통해 공격 실행
+    const context: AttackContext = {
       damage,
-      isCrit
-    );
+      isCrit,
+      attackCount: attackResult.attackCount,
+      triggerLightningBrand: attackResult.triggerLightningBrand,
+    };
 
-    if (!hasProjectileAugment) {
-      // 기본 투사체
-      this.projectileSystem.fireBasic(this.hero.x, this.hero.y, enemy, damage, isCrit);
+    this.heroEntity.attack(enemy, context);
+  }
+
+  /**
+   * 스킬 실행 - Hero 인스턴스를 통해 영웅 타입별 스킬 실행
+   */
+  protected executeHeroSkill(skillKey: 'Q' | 'W' | 'E' | 'R'): void {
+    const heroStats = gameState.getHero();
+    this.heroEntity.useSkill(skillKey, heroStats.atk);
+  }
+
+  /**
+   * 스킬 이펙트 표시 (서브클래스에서 오버라이드 가능)
+   */
+  protected showSkillEffect(skillKey: string, x: number, y: number, lane?: Lane): void {
+    switch (skillKey) {
+      case 'knight_q':
+        this.effectSystem.showKnightQEffect(x, y, lane || this.currentLane);
+        break;
+      case 'knight_w':
+        this.effectSystem.showKnightWEffect(x, y);
+        break;
+      case 'knight_e':
+        this.effectSystem.showKnightEEffect(y);
+        break;
+      case 'knight_r':
+        this.effectSystem.showKnightREffect();
+        break;
+      case 'archer_q':
+        this.effectSystem.showArcherQEffect(x, y);
+        break;
+      case 'archer_w':
+        this.effectSystem.showArcherWEffect(x, y);
+        break;
+      case 'archer_e':
+        this.effectSystem.showArcherEEffect();
+        break;
+      case 'archer_r':
+        this.effectSystem.showArcherREffect();
+        break;
     }
+  }
 
-    // 마법 효과
-    this.magicEffectSystem.applyMagicEffectsOnAttack(enemy, damage, isCrit, attackResult.attackCount);
+  /**
+   * 관통 투사체 생성 (Archer E 스킬용)
+   */
+  protected createPiercingProjectile(lane: Lane, _damage: number, onHit: (target: ITarget) => void): void {
+    const laneY = LANES[lane].y;
 
-    // 번개 낙인 트리거
-    if (attackResult.triggerLightningBrand) {
-      this.effectSystem.showLightning(enemy.x, enemy.y);
+    // Create piercing projectile visual
+    const projectile = this.add.graphics();
+    projectile.fillStyle(0xff6600, 1);
+    projectile.fillRect(-20, -3, 40, 6);
+    projectile.x = this.hero.x;
+    projectile.y = laneY;
+
+    const hitEnemies = new Set<EnemySprite>();
+
+    // Animate projectile across screen
+    this.tweens.add({
+      targets: projectile,
+      x: GAME_CONFIG.WIDTH + 50,
+      duration: 800,
+      onUpdate: () => {
+        // Damage enemies in path
+        this.enemies.children.each((child) => {
+          const enemy = child as EnemySprite;
+          if (enemy.active && enemy.lane === lane &&
+              Math.abs(enemy.x - projectile.x) < 30 &&
+              !hitEnemies.has(enemy)) {
+            hitEnemies.add(enemy);
+            onHit(enemy);
+          }
+          return true;
+        });
+      },
+      onComplete: () => {
+        projectile.destroy();
+      },
+    });
+  }
+
+  /**
+   * 근접 범위 내 적 찾기 (현재 레인 기준)
+   */
+  protected findEnemiesInMeleeRange(range: number): EnemySprite[] {
+    const allEnemies = this.getAllActiveEnemies();
+    return allEnemies.filter((enemy) => {
+      if (enemy.lane !== this.currentLane) return false;
+      const dist = Math.abs(enemy.x - this.hero.x);
+      return dist <= range;
+    });
+  }
+
+  /**
+   * 직접 피해 적용 (투사체 없이)
+   */
+  protected applyDirectDamage(target: EnemySprite, damage: number, isCrit: boolean): void {
+    target.hp -= damage;
+    this.effectSystem.showDamageNumber(target.x, target.y - 30, damage, isCrit);
+    this.applyHitFeedback(target, isCrit);
+
+    if (target.hp <= 0) {
+      this.killEnemy(target);
     }
   }
 

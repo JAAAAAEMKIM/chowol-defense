@@ -1,24 +1,27 @@
 // Gate Entity - Defense target (Gate of Transcendence)
+// Gate HP/maxHp is owned by the Gate entity (separated from GameStateManager)
 
 import Phaser from 'phaser';
 import { Entity, EntityConfig } from './Entity';
-import { gameState } from '../managers/GameStateManager';
+import { dataManager } from '../managers/DataManager';
 import { eventManager } from '../managers/EventManager';
+import { gameState } from '../managers/GameStateManager';
 import { COLORS } from '../config/Constants';
+import type { GateStats } from '../types/GameTypes';
 
 export interface GateConfig extends Omit<EntityConfig, 'hp' | 'maxHp'> {
-  // Gate uses gameState for HP
+  // Gate initializes HP from DataManager
 }
 
 export class Gate extends Entity {
   private healthBarGraphics: Phaser.GameObjects.Graphics;
 
   constructor(config: GateConfig) {
-    const gateStats = gameState.getGate();
+    const gateStats = dataManager.getGateStats();
     super({
       ...config,
       hp: gateStats.hp,
-      maxHp: gateStats.maxHp,
+      maxHp: gateStats.hp,
     });
 
     this.sprite.setDepth(1);
@@ -30,17 +33,57 @@ export class Gate extends Entity {
   }
 
   update(_delta: number): void {
-    // Sync with game state
-    const gateStats = gameState.getGate();
-    this._hp = gateStats.hp;
-    this._maxHp = gateStats.maxHp;
     this.updateHealthBar();
   }
 
+  /**
+   * Get gate stats
+   */
+  getStats(): GateStats {
+    return {
+      hp: this._hp,
+      maxHp: this._maxHp,
+    };
+  }
+
+  /**
+   * Add HP to gate (from augments)
+   */
+  addMaxHp(amount: number): void {
+    this._maxHp += amount;
+    this._hp += amount;
+  }
+
   takeDamage(amount: number): number {
-    // Delegate to gameState
-    gameState.damageGate(amount);
-    return amount;
+    // Apply damage reduction from augments
+    const augments = gameState.getAugments();
+    let damageReduction = 0;
+    for (const augment of augments) {
+      if (augment.effect.type === 'gate_boost' && augment.effect.damageReduction) {
+        damageReduction += augment.effect.damageReduction;
+      }
+    }
+
+    const reducedAmount = amount * (1 - Math.min(damageReduction, 0.9)); // Max 90% reduction
+    const actualDamage = Math.max(0, reducedAmount);
+    this._hp = Math.max(0, this._hp - actualDamage);
+
+    eventManager.emit('gate:damaged', {
+      damage: actualDamage,
+      remainingHp: this._hp,
+    });
+
+    if (this._hp <= 0) {
+      this.onDeath();
+    }
+
+    return actualDamage;
+  }
+
+  heal(amount: number): number {
+    const actualHeal = Math.min(this._maxHp - this._hp, amount);
+    this._hp += actualHeal;
+    return actualHeal;
   }
 
   private updateHealthBar(): void {
@@ -68,7 +111,13 @@ export class Gate extends Entity {
   }
 
   protected onDeath(): void {
-    eventManager.emit('gate:destroyed', { timeSurvived: gameState.getTime() });
+    const timeSurvived = gameState.getTime();
+    eventManager.emit('gate:destroyed', { timeSurvived });
+    eventManager.emit('game:over', {
+      finalScore: gameState.getScore(),
+      timeSurvived,
+      cause: 'gate_destroyed',
+    });
   }
 
   destroy(): void {

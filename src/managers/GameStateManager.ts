@@ -1,14 +1,49 @@
 // Game State Manager - Central state management
+// Entity state (Hero stats, Gate HP, skillCooldowns) has been moved to respective entities
+// This manager handles global game state only
 
-import { HERO_STATS, GATE_STATS, XP_CONFIG, SCORE_CONFIG } from '../config/Constants';
+import { XP_CONFIG, SCORE_CONFIG } from '../config/Constants';
 import { eventManager } from './EventManager';
 import { getRandomStatUpgrades } from '../data/UpgradeData';
 import { dataManager } from './DataManager';
-import type { GameState, HeroStats, GateStats, Augment, EnemyType, DifficultyState, SessionStats, Lane } from '../types/GameTypes';
+import type { GameState, HeroStats, GateStats, Augment, EnemyType, DifficultyState, SessionStats, Lane, HeroType } from '../types/GameTypes';
+import type { Hero } from '../entities/Hero';
+import type { Gate } from '../entities/Gate';
 
 class GameStateManager {
   private state: GameState;
   private static instance: GameStateManager;
+
+  // Registered entity instances for backward compatibility
+  private _heroEntity: Hero | null = null;
+  private _gateEntity: Gate | null = null;
+
+  // Cached hero lane for backward compatibility (delegates to scene's currentLane)
+  private _heroLane: Lane = 'mid';
+
+  // Internal gate state (used when no Gate entity is registered)
+  private _gateHp: number = 2000;
+  private _gateMaxHp: number = 2000;
+
+  // Internal hero stats (used when no Hero entity is registered, e.g., in tests)
+  private _heroStats: HeroStats = {
+    hp: 500,
+    maxHp: 500,
+    atk: 40,
+    atkSpeed: 0.8,
+    critChance: 0.1,
+    critDamage: 1.5,
+    def: 10,
+    range: 200,
+  };
+
+  // Internal skill cooldowns (used when no Hero entity is registered, e.g., in tests)
+  private _skillCooldowns: Record<'Q' | 'W' | 'E' | 'R', number> = {
+    Q: 0,
+    W: 0,
+    E: 0,
+    R: 0,
+  };
 
   private constructor() {
     this.state = this.createInitialState();
@@ -23,21 +58,6 @@ class GameStateManager {
 
   private createInitialState(): GameState {
     return {
-      hero: {
-        hp: HERO_STATS.HP,
-        maxHp: HERO_STATS.HP,
-        atk: HERO_STATS.ATK,
-        atkSpeed: HERO_STATS.ATK_SPEED,
-        critChance: HERO_STATS.CRIT_CHANCE,
-        critDamage: HERO_STATS.CRIT_DAMAGE,
-        def: HERO_STATS.DEF,
-        range: HERO_STATS.RANGE,
-      },
-      gate: {
-        hp: GATE_STATS.HP,
-        maxHp: GATE_STATS.HP,
-      },
-      heroLane: 'mid' as Lane, // Start in middle lane
       selectedHeroType: 'knight', // Default hero type
       score: 0,
       time: 0,
@@ -60,30 +80,87 @@ class GameStateManager {
         split: 0,
       },
       wave: 1,
-      skillCooldowns: {
-        Q: 0,
-        W: 0,
-        E: 0,
-        R: 0,
-      },
     };
   }
 
   reset(): void {
     this.state = this.createInitialState();
+    this._heroEntity = null;
+    this._gateEntity = null;
+    this._heroLane = 'mid';
+    // Reset internal gate state from DataManager
+    const gateStats = dataManager.getGateStats();
+    this._gateHp = gateStats.hp;
+    this._gateMaxHp = gateStats.hp;
+    // Reset internal hero stats from DataManager
+    const heroStats = dataManager.getHeroStats(this.state.selectedHeroType);
+    this._heroStats = {
+      ...heroStats,
+      maxHp: heroStats.hp,
+    };
+    // Reset internal skill cooldowns
+    this._skillCooldowns = { Q: 0, W: 0, E: 0, R: 0 };
   }
 
-  // Getters
+  // ========== Entity Registration ==========
+
+  /**
+   * Register hero entity for backward compatibility with getHero() calls
+   */
+  registerHero(hero: Hero): void {
+    this._heroEntity = hero;
+  }
+
+  /**
+   * Register gate entity for backward compatibility with getGate() calls
+   */
+  registerGate(gate: Gate): void {
+    this._gateEntity = gate;
+  }
+
+  /**
+   * Get registered hero entity
+   */
+  getHeroEntity(): Hero | null {
+    return this._heroEntity;
+  }
+
+  /**
+   * Get registered gate entity
+   */
+  getGateEntity(): Gate | null {
+    return this._gateEntity;
+  }
+
+  // ========== Getters ==========
+
   getState(): Readonly<GameState> {
     return this.state;
   }
 
+  /**
+   * Get hero stats - delegates to registered Hero entity or returns internal state
+   */
   getHero(): Readonly<HeroStats> {
-    return this.state.hero;
+    if (this._heroEntity) {
+      return this._heroEntity.getStats();
+    }
+    // Fallback: return internal hero stats (for tests and when no hero entity is registered)
+    return this._heroStats;
   }
 
+  /**
+   * Get gate stats - delegates to registered Gate entity or returns internal state
+   */
   getGate(): Readonly<GateStats> {
-    return this.state.gate;
+    if (this._gateEntity) {
+      return this._gateEntity.getStats();
+    }
+    // Fallback: return internal gate state
+    return {
+      hp: this._gateHp,
+      maxHp: this._gateMaxHp,
+    };
   }
 
   getScore(): number {
@@ -122,12 +199,26 @@ class GameStateManager {
     return this.state.isGameOver;
   }
 
+  /**
+   * Get hero lane - for backward compatibility
+   * Prefer using scene's currentLane directly
+   */
   getHeroLane(): Lane {
-    return this.state.heroLane;
+    if (this._heroEntity) {
+      return this._heroEntity.getLane();
+    }
+    return this._heroLane;
   }
 
+  /**
+   * Set hero lane - for backward compatibility
+   * Prefer setting on Hero entity directly
+   */
   setHeroLane(lane: Lane): void {
-    this.state.heroLane = lane;
+    this._heroLane = lane;
+    if (this._heroEntity) {
+      this._heroEntity.setLane(lane);
+    }
   }
 
   getWave(): number {
@@ -138,39 +229,40 @@ class GameStateManager {
     this.state.wave = wave;
   }
 
+  /**
+   * Get skill cooldown - delegates to Hero entity or returns internal state
+   */
   getSkillCooldown(key: 'Q' | 'W' | 'E' | 'R'): number {
-    return this.state.skillCooldowns[key];
+    if (this._heroEntity) {
+      return this._heroEntity.getSkillCooldown(key);
+    }
+    // Fallback: return internal skill cooldowns (for tests and when no hero entity is registered)
+    return this._skillCooldowns[key];
   }
 
+  /**
+   * Set skill cooldown - delegates to Hero entity or updates internal state
+   */
   setSkillCooldown(key: 'Q' | 'W' | 'E' | 'R', cooldown: number): void {
-    this.state.skillCooldowns[key] = Math.max(0, cooldown);
-  }
-
-  getSelectedHeroType(): 'knight' | 'archer' {
-    return this.state.selectedHeroType;
-  }
-
-  setSelectedHeroType(heroType: 'knight' | 'archer'): void {
-    this.state.selectedHeroType = heroType;
-
-    // DataManager에서 영웅 스탯 가져오기 (JSON 값 적용)
-    if (dataManager.isReady()) {
-      const heroStats = dataManager.getHeroStats(heroType);
-      this.state.hero = {
-        hp: heroStats.hp,
-        maxHp: heroStats.hp,
-        atk: heroStats.atk,
-        atkSpeed: heroStats.atkSpeed,
-        critChance: heroStats.critChance,
-        critDamage: heroStats.critDamage,
-        def: heroStats.def,
-        range: heroStats.range,
-      };
-      console.log(`[GameState] Hero stats loaded from JSON: ATK=${heroStats.atk}, RANGE=${heroStats.range}`);
+    if (this._heroEntity) {
+      this._heroEntity.setSkillCooldown(key, cooldown);
+    } else {
+      // Fallback: update internal skill cooldowns (for tests and when no hero entity is registered)
+      this._skillCooldowns[key] = Math.max(0, cooldown);
     }
   }
 
-  // Setters / Mutations
+  getSelectedHeroType(): HeroType {
+    return this.state.selectedHeroType;
+  }
+
+  setSelectedHeroType(heroType: HeroType): void {
+    this.state.selectedHeroType = heroType;
+    console.log(`[GameState] Selected hero type: ${heroType}`);
+  }
+
+  // ========== Setters / Mutations ==========
+
   addXP(amount: number): boolean {
     // Apply XP boost from augments
     const xpBoost = this.getXPBoostMultiplier();
@@ -222,8 +314,17 @@ class GameStateManager {
     this.state.time += delta;
   }
 
+  /**
+   * Damage gate - delegates to Gate entity or uses internal state
+   */
   damageGate(amount: number): void {
-    // 피해 감소 효과 적용 (요새 등)
+    if (this._gateEntity) {
+      this._gateEntity.takeDamage(amount);
+      return;
+    }
+
+    // Use internal gate state
+    // Apply damage reduction from augments
     let damageReduction = 0;
     for (const augment of this.state.augments) {
       if (augment.effect.type === 'gate_boost' && augment.effect.damageReduction) {
@@ -231,30 +332,52 @@ class GameStateManager {
       }
     }
 
-    const reducedAmount = amount * (1 - Math.min(damageReduction, 0.9)); // 최대 90% 감소
+    const reducedAmount = amount * (1 - Math.min(damageReduction, 0.9)); // Max 90% reduction
     const actualDamage = Math.max(0, reducedAmount);
-    this.state.gate.hp = Math.max(0, this.state.gate.hp - actualDamage);
+    this._gateHp = Math.max(0, this._gateHp - actualDamage);
 
     eventManager.emit('gate:damaged', {
       damage: actualDamage,
-      remainingHp: this.state.gate.hp,
+      remainingHp: this._gateHp,
     });
 
-    if (this.state.gate.hp <= 0) {
-      this.setGameOver();
+    if (this._gateHp <= 0) {
+      this.state.isGameOver = true;
+      eventManager.emit('gate:destroyed', { timeSurvived: this.state.time });
+      eventManager.emit('game:over', {
+        finalScore: this.state.score,
+        timeSurvived: this.state.time,
+        cause: 'gate_destroyed',
+      });
     }
   }
 
+  /**
+   * Heal gate - delegates to Gate entity or uses internal state
+   */
   healGate(amount: number): void {
-    this.state.gate.hp = Math.min(this.state.gate.maxHp, this.state.gate.hp + amount);
+    if (this._gateEntity) {
+      this._gateEntity.heal(amount);
+      return;
+    }
+    // Use internal gate state
+    this._gateHp = Math.min(this._gateMaxHp, this._gateHp + amount);
   }
 
   recordKill(type: EnemyType): void {
     this.state.killCount[type] += 1;
   }
 
+  /**
+   * Update hero stat - delegates to Hero entity or updates internal state
+   */
   updateHeroStat<K extends keyof HeroStats>(stat: K, value: HeroStats[K]): void {
-    this.state.hero[stat] = value;
+    if (this._heroEntity) {
+      this._heroEntity.updateStat(stat, value);
+    } else {
+      // Update internal hero stats (for tests and when no hero entity is registered)
+      this._heroStats[stat] = value;
+    }
   }
 
   addAugment(augment: Augment): number {
@@ -272,7 +395,7 @@ class GameStateManager {
   }
 
   /**
-   * Apply augment effect to game state
+   * Apply augment effect to game state / entities
    */
   private applyAugmentEffect(augment: Augment): void {
     const effect = augment.effect;
@@ -291,11 +414,15 @@ class GameStateManager {
       case 'gate_boost':
         if (effect.value > 0) {
           // Positive value = add HP
-          this.state.gate.maxHp += effect.value;
-          this.state.gate.hp += effect.value;
+          if (this._gateEntity) {
+            this._gateEntity.addMaxHp(effect.value);
+          } else {
+            this._gateMaxHp += effect.value;
+            this._gateHp += effect.value;
+          }
           console.log(`[Augment] Gate HP +${effect.value}`);
         }
-        // damageReduction은 damageGate에서 처리
+        // damageReduction is handled in damageGate()
         if (effect.damageReduction) {
           console.log(`[Augment] Gate damage reduction ${effect.damageReduction * 100}% stored`);
         }
@@ -314,7 +441,7 @@ class GameStateManager {
         console.log(`[Augment] Dynamic effect stored: ${effect.type}`);
         break;
 
-      // 투사체 변형 - GameScene에서 처리
+      // Projectile modifications - handled in GameScene
       case 'projectile_multi':
       case 'projectile_pierce':
       case 'projectile_explosive':
@@ -323,14 +450,14 @@ class GameStateManager {
         console.log(`[Augment] Projectile effect stored: ${effect.type}`);
         break;
 
-      // 마법 효과 - GameScene에서 처리
+      // Magic effects - handled in GameScene
       case 'magic_chain':
       case 'magic_burn':
       case 'magic_periodic':
         console.log(`[Augment] Magic effect stored: ${effect.type}`);
         break;
 
-      // 보조무기 - GameScene에서 처리
+      // Secondary weapons - handled in GameScene
       case 'secondary_orbital':
       case 'secondary_drone':
       case 'secondary_mirror':
@@ -338,7 +465,7 @@ class GameStateManager {
         console.log(`[Augment] Secondary weapon stored: ${effect.type}`);
         break;
 
-      // 문 방어
+      // Gate defense
       case 'gate_reflect':
         console.log(`[Augment] Gate reflect damage: ${effect.damage}`);
         break;
@@ -352,24 +479,29 @@ class GameStateManager {
         break;
 
       case 'gate_regen':
-        // 재생은 update 루프에서 처리
+        // Regen is handled in update loop
         console.log(`[Augment] Gate regen: ${effect.hpPerSec}/sec, shield: ${effect.shield || 0}`);
         if (effect.shield) {
-          this.state.gate.maxHp += effect.shield;
-          this.state.gate.hp += effect.shield;
+          if (this._gateEntity) {
+            this._gateEntity.addMaxHp(effect.shield);
+          } else {
+            this._gateMaxHp += effect.shield;
+            this._gateHp += effect.shield;
+          }
         }
         break;
     }
   }
 
   /**
-   * Apply stat boost from augment
+   * Apply stat boost from augment to Hero entity or internal stats
    */
   private applyStatBoost(effect: { stat?: string; value: number; isPercent?: boolean }): void {
     if (!effect.stat) return;
 
     const stat = effect.stat as keyof HeroStats;
-    const currentValue = this.state.hero[stat];
+    const heroStats = this.getHero();
+    const currentValue = heroStats[stat];
 
     if (typeof currentValue !== 'number') return;
 
@@ -380,7 +512,7 @@ class GameStateManager {
       newValue = currentValue + effect.value;
     }
 
-    this.state.hero[stat] = newValue as HeroStats[typeof stat];
+    this.updateHeroStat(stat, newValue as HeroStats[typeof stat]);
     console.log(`[Augment] ${stat}: ${currentValue} -> ${newValue}`);
   }
 
@@ -426,14 +558,8 @@ class GameStateManager {
     }
   }
 
-  private setGameOver(): void {
+  setGameOver(): void {
     this.state.isGameOver = true;
-    eventManager.emit('gate:destroyed', { timeSurvived: this.state.time });
-    eventManager.emit('game:over', {
-      finalScore: this.state.score,
-      timeSurvived: this.state.time,
-      cause: 'gate_destroyed',
-    });
   }
 
   // Generate session stats for analytics

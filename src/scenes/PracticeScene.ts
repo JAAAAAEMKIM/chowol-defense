@@ -1,11 +1,14 @@
 // Practice Scene - Sandbox for testing augments
 
 import Phaser from 'phaser';
-import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
+import { GAME_CONFIG, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { gameState } from '../managers/GameStateManager';
+import { eventManager } from '../managers/EventManager';
 import { ALL_AUGMENTS, SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../data/AugmentData';
-import type { Lane, Augment } from '../types/GameTypes';
+import type { Lane, Augment, HeroStats } from '../types/GameTypes';
 import { BaseGameScene, EnemySprite } from './BaseGameScene';
+import { KnightHero } from '../entities/heroes/KnightHero';
+import { ArcherHero } from '../entities/heroes/ArcherHero';
 
 interface DummyEnemy extends EnemySprite {
   totalDamageTaken: number;
@@ -34,14 +37,24 @@ export default class PracticeScene extends BaseGameScene {
   private scrollY: number = 0;
   private maxScrollY: number = 0;
   private augmentListContainer!: Phaser.GameObjects.Container;
+  private augmentListStartY: number = 0; // Store original Y for scroll
 
   constructor() {
     super('PracticeScene');
   }
 
+  init(data?: { selectedHero?: 'knight' | 'archer' }): void {
+    // Set hero type from HeroSelectScene
+    if (data?.selectedHero) {
+      gameState.setSelectedHeroType(data.selectedHero);
+    }
+  }
+
   create(): void {
-    // Reset game state for practice
+    // Reset game state for practice (but keep hero type)
+    const heroType = gameState.getSelectedHeroType();
     gameState.reset();
+    gameState.setSelectedHeroType(heroType);
     this.resetPracticeState();
 
     // Initialize systems (from BaseGameScene)
@@ -73,6 +86,11 @@ export default class PracticeScene extends BaseGameScene {
 
     // Setup input (from BaseGameScene with additions)
     this.setupInput();
+
+    // Listen for skill usage from UI - BaseGameScene의 executeHeroSkill 사용
+    eventManager.on('hero:skill_used', ({ skillKey }) => {
+      this.executeHeroSkill(skillKey as 'Q' | 'W' | 'E' | 'R');
+    });
 
     // Launch UIScene for skill buttons and HUD
     this.scene.launch('UIScene');
@@ -153,28 +171,33 @@ export default class PracticeScene extends BaseGameScene {
     const heroX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.15;
     const heroY = LANES[this.currentLane].y;
 
-    // 영웅 타입에 따라 다른 스프라이트 사용
+    // 선택된 영웅 타입 가져오기
     const heroType = gameState.getSelectedHeroType();
-    const idleTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
 
-    if (this.textures.exists(idleTexture)) {
-      this.hero = this.add.sprite(heroX, heroY, idleTexture);
-      this.hero.setScale(0.75);
-      if (this.anims.exists(idleTexture)) {
-        this.hero.play(idleTexture);
-      }
-    } else if (this.textures.exists('hero')) {
-      this.hero = this.add.sprite(heroX, heroY, 'hero');
-      this.hero.setScale(0.5);
+    // Hero 인스턴스 생성
+    const heroConfig = {
+      scene: this,
+      x: heroX,
+      y: heroY,
+      texture: heroType === 'archer' ? 'archer_idle' : 'hero_idle',
+      heroType,
+    };
+
+    if (heroType === 'archer') {
+      this.heroEntity = new ArcherHero(heroConfig);
     } else {
-      // Fallback
-      this.hero = this.add.sprite(heroX, heroY, '__DEFAULT');
-      const graphics = this.add.graphics();
-      graphics.fillStyle(COLORS.HERO, 1);
-      graphics.fillCircle(heroX, heroY, 30);
+      this.heroEntity = new KnightHero(heroConfig);
     }
 
-    this.hero.setDepth(10);
+    // Scene 서비스 연결
+    this.heroEntity.setServices(this.createHeroServices());
+    this.heroEntity.setLane(this.currentLane);
+
+    // Register hero entity with GameStateManager for backward compatibility
+    gameState.registerHero(this.heroEntity);
+
+    // Idle 애니메이션 재생
+    this.heroEntity.playIdle();
 
     // Set hero reference for systems
     this.secondaryWeaponSystem.setHeroRef(this.hero);
@@ -274,31 +297,51 @@ export default class PracticeScene extends BaseGameScene {
     this.augmentPanel = this.add.container(0, 0);
     this.augmentPanel.setDepth(100);
 
-    // Title
-    const title = this.add.text(140, 15, '증강 선택', {
-      font: 'bold 20px Arial',
+    let currentY = 15;
+
+    // Title with hero type
+    const heroType = gameState.getSelectedHeroType();
+    const heroName = heroType === 'knight' ? '검사' : '궁수';
+    const title = this.add.text(140, currentY, `연습 모드 (${heroName})`, {
+      font: 'bold 18px Arial',
       color: '#ffffff',
     });
     title.setOrigin(0.5, 0);
     this.augmentPanel.add(title);
+    currentY += 30;
+
+    // Stat adjustment UI (no more hero selection - done at entry)
+    currentY = this.createStatAdjustmentUI(currentY);
+    currentY += 10;
+
+    // Augment section title
+    const augmentTitle = this.add.text(140, currentY, '증강 선택', {
+      font: 'bold 16px Arial',
+      color: '#ffffff',
+    });
+    augmentTitle.setOrigin(0.5, 0);
+    this.augmentPanel.add(augmentTitle);
+    currentY += 22;
 
     // Active count
-    const activeCount = this.add.text(140, 42, '적용 중: 0개', {
-      font: '14px Arial',
+    const activeCount = this.add.text(140, currentY, '적용 중: 0개', {
+      font: '12px Arial',
       color: '#aaaaaa',
     });
     activeCount.setOrigin(0.5, 0);
     activeCount.setName('activeCount');
     this.augmentPanel.add(activeCount);
+    currentY += 22;
 
-    // Create scrollable container for augment list
-    this.augmentListContainer = this.add.container(0, 70);
+    // Store the starting Y for scroll calculations
+    this.augmentListStartY = currentY;
+    this.augmentListContainer = this.add.container(0, this.augmentListStartY);
     this.augmentPanel.add(this.augmentListContainer);
 
     // Create mask for scroll area
     const maskShape = this.add.graphics();
     maskShape.fillStyle(0xffffff);
-    maskShape.fillRect(0, 70, 280, GAME_CONFIG.HEIGHT - 130);
+    maskShape.fillRect(0, this.augmentListStartY, 280, GAME_CONFIG.HEIGHT - this.augmentListStartY - 60);
     const mask = maskShape.createGeometryMask();
     this.augmentListContainer.setMask(mask);
 
@@ -312,7 +355,7 @@ export default class PracticeScene extends BaseGameScene {
     // Platinum section
     y = this.createTierSection('PLATINUM', PLATINUM_AUGMENTS, y, 0xe5e4e2);
 
-    this.maxScrollY = Math.max(0, y - (GAME_CONFIG.HEIGHT - 150));
+    this.maxScrollY = Math.max(0, y - (GAME_CONFIG.HEIGHT - this.augmentListStartY - 80));
 
     // Scroll indicators
     this.createScrollIndicators();
@@ -439,7 +482,7 @@ export default class PracticeScene extends BaseGameScene {
 
   private createScrollIndicators(): void {
     // Up arrow
-    const upArrow = this.add.text(265, 75, '▲', {
+    const upArrow = this.add.text(265, this.augmentListStartY + 5, '▲', {
       font: '16px Arial',
       color: '#666666',
     });
@@ -461,7 +504,181 @@ export default class PracticeScene extends BaseGameScene {
 
   private scroll(delta: number): void {
     this.scrollY = Phaser.Math.Clamp(this.scrollY + delta, 0, this.maxScrollY);
-    this.augmentListContainer.setY(70 - this.scrollY);
+    // Set Y position relative to original starting position
+    this.augmentListContainer.setY(this.augmentListStartY - this.scrollY);
+  }
+
+  private createStatAdjustmentUI(startY: number): number {
+    let y = startY;
+
+    // Section title
+    const sectionTitle = this.add.text(140, y, '능력치 조절', {
+      font: 'bold 14px Arial',
+      color: '#ffcc66',
+    });
+    sectionTitle.setOrigin(0.5, 0);
+    this.augmentPanel.add(sectionTitle);
+    y += 25;
+
+    // Level control
+    y = this.createStatControl(y, '레벨', 'level', 1, 50, 1);
+
+    // ATK control
+    y = this.createStatControl(y, 'ATK', 'atk', 10, 1000, 10);
+
+    // ATK Speed control
+    y = this.createStatControl(y, 'ATK Speed', 'atkSpeed', 0.5, 5.0, 0.1);
+
+    // Crit % control
+    y = this.createStatControl(y, 'Crit %', 'critChance', 0, 1, 0.05);
+
+    // Def control
+    y = this.createStatControl(y, 'Def', 'def', 0, 100, 5);
+
+    // Range control
+    y = this.createStatControl(y, 'Range', 'range', 100, 1000, 50);
+
+    return y;
+  }
+
+  private createStatControl(startY: number, label: string, stat: string, min: number, max: number, step: number): number {
+    const y = startY;
+    const container = this.add.container(0, y);
+    this.augmentPanel.add(container);
+
+    // Label
+    const statLabel = this.add.text(20, 0, label, {
+      font: '11px Arial',
+      color: '#cccccc',
+    });
+    statLabel.setOrigin(0, 0.5);
+    container.add(statLabel);
+
+    // Value display
+    const currentValue = this.getStatValue(stat);
+    const displayValue = this.formatStatValue(stat, currentValue);
+    const valueText = this.add.text(140, 0, displayValue, {
+      font: 'bold 11px Arial',
+      color: '#ffffff',
+    });
+    valueText.setOrigin(0.5, 0.5);
+    valueText.setName(`${stat}Value`);
+    container.add(valueText);
+
+    // Minus button
+    const minusBtn = this.createSmallButton(200, 0, '-', () => {
+      this.adjustStat(stat, -step, min, max);
+    });
+    container.add(minusBtn);
+
+    // Plus button
+    const plusBtn = this.createSmallButton(240, 0, '+', () => {
+      this.adjustStat(stat, step, min, max);
+    });
+    container.add(plusBtn);
+
+    return y + 22;
+  }
+
+  private createSmallButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {
+    const container = this.add.container(x, y);
+
+    const bg = this.add.rectangle(0, 0, 30, 18, 0x4a4a6a, 1);
+    bg.setStrokeStyle(1, 0x6a6a8a);
+    container.add(bg);
+
+    const label = this.add.text(0, 0, text, {
+      font: 'bold 12px Arial',
+      color: '#ffffff',
+    });
+    label.setOrigin(0.5, 0.5);
+    container.add(label);
+
+    bg.setInteractive({ useHandCursor: true });
+
+    bg.on('pointerover', () => {
+      bg.setFillStyle(0x5a5a7a);
+    });
+
+    bg.on('pointerout', () => {
+      bg.setFillStyle(0x4a4a6a);
+    });
+
+    bg.on('pointerup', () => {
+      callback();
+    });
+
+    return container;
+  }
+
+  private getStatValue(stat: string): number {
+    if (stat === 'level') {
+      return gameState.getLevel();
+    }
+
+    const hero = gameState.getHero();
+    switch (stat) {
+      case 'atk':
+        return hero.atk;
+      case 'atkSpeed':
+        return hero.atkSpeed;
+      case 'critChance':
+        return hero.critChance;
+      case 'def':
+        return hero.def;
+      case 'range':
+        return hero.range;
+      default:
+        return 0;
+    }
+  }
+
+  private formatStatValue(stat: string, value: number): string {
+    if (stat === 'critChance') {
+      return `${(value * 100).toFixed(0)}%`;
+    } else if (stat === 'atkSpeed') {
+      return value.toFixed(1);
+    } else {
+      return Math.floor(value).toString();
+    }
+  }
+
+  private adjustStat(stat: string, delta: number, min: number, max: number): void {
+    const currentValue = this.getStatValue(stat);
+    let newValue = currentValue + delta;
+    newValue = Phaser.Math.Clamp(newValue, min, max);
+
+    // Round to avoid floating point issues
+    if (stat === 'atkSpeed') {
+      newValue = Math.round(newValue * 10) / 10;
+    } else if (stat === 'critChance') {
+      newValue = Math.round(newValue * 100) / 100;
+    } else {
+      newValue = Math.round(newValue);
+    }
+
+    // Update game state directly
+    if (stat === 'level') {
+      // Level adjustment: directly manipulate state (practice mode only)
+      // For practice mode, we simply show the level but actual damage is based on ATK
+      // Level in practice mode is informational only
+      console.log(`[Practice] Level display: ${newValue} (ATK determines actual damage)`);
+    } else {
+      // Direct stat update
+      gameState.updateHeroStat(stat as keyof HeroStats, newValue);
+      console.log(`[Practice] Updated ${stat}: ${currentValue} -> ${newValue}`);
+    }
+
+    // Update display
+    this.updateStatDisplay(stat, newValue);
+  }
+
+  private updateStatDisplay(stat: string, value: number): void {
+    const valueText = this.augmentPanel.getByName(`${stat}Value`) as Phaser.GameObjects.Text;
+    if (valueText) {
+      const displayValue = this.formatStatValue(stat, value);
+      valueText.setText(displayValue);
+    }
   }
 
   private createStatsDisplay(): void {
@@ -587,11 +804,19 @@ export default class PracticeScene extends BaseGameScene {
     // Reset systems
     this.combatSystem.reset();
 
-    // Reset dummy damage
+    // Reset dummy damage AND positions
+    const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
     this.dummies.forEach((dummy) => {
       dummy.totalDamageTaken = 0;
       dummy.damageText.setText('피해: 0');
       dummy.hitByProjectiles?.clear();
+
+      // Reset position
+      const laneY = LANES[dummy.lane].y;
+      dummy.setPosition(dummyX, laneY);
+      dummy.healthBar?.setPosition(0, 0);
+      this.drawDummyHealthBar(dummy.healthBar!, dummyX, laneY - 50);
+      dummy.damageText.setPosition(dummyX, laneY + 50);
     });
 
     this.updateStatsDisplay();
@@ -654,37 +879,18 @@ export default class PracticeScene extends BaseGameScene {
     const damage = result.damage;
     const isCrit = result.isCrit;
 
-    // 영웅 공격 애니메이션 (영웅 타입에 따라 다른 애니메이션)
-    const heroType = gameState.getSelectedHeroType();
-    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
-    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-
-    if (this.anims.exists(attackAnim)) {
-      this.hero.play(attackAnim);
-      this.hero.once('animationcomplete', () => {
-        if (this.anims.exists(idleAnim)) {
-          this.hero.play(idleAnim);
-        }
-      });
-    }
-
-    // Fire projectile using systems
-    const hasProjectileAugment = this.projectileSystem.fireWithAugment(
-      this.hero.x,
-      this.hero.y,
-      dummy,
-      dummy.lane,
-      damage,
-      isCrit
-    );
-
-    if (!hasProjectileAugment) {
-      this.projectileSystem.fireBasic(this.hero.x, this.hero.y, dummy, damage, isCrit);
-    }
-
-    // Apply magic effects
+    // 공격 카운터 (마법 효과용)
     const attackResult = this.combatSystem.onAttack();
-    this.magicEffectSystem.applyMagicEffectsOnAttack(dummy, damage, isCrit, attackResult.attackCount);
+
+    // Hero 인스턴스를 통해 영웅 타입별 공격 실행 (추상화 활용)
+    const context = {
+      damage,
+      isCrit,
+      attackCount: attackResult.attackCount,
+      triggerLightningBrand: attackResult.triggerLightningBrand,
+    };
+
+    this.heroEntity.attack(dummy, context);
   }
 
   // ============================================
@@ -728,6 +934,35 @@ export default class PracticeScene extends BaseGameScene {
     this.effectSystem.showDamageNumber(dummy.x, dummy.y - 30, damage, isCrit);
 
     // Apply hit feedback (visual only)
+    this.applyHitFeedback(dummy, isCrit);
+  }
+
+  // ============================================
+  // Override applyDirectDamage for dummy-specific behavior
+  // ============================================
+
+  /**
+   * 더미 전용 피해 적용 - 더미는 죽지 않고 통계만 기록
+   */
+  protected applyDirectDamage(target: EnemySprite, damage: number, isCrit: boolean): void {
+    const dummy = target as DummyEnemy;
+
+    // 더미는 죽지 않음 - 데미지만 기록
+    dummy.totalDamageTaken += damage;
+    this.totalDamage += damage;
+    this.hitCount++;
+
+    this.damageHistory.push({ time: this.time.now, damage });
+    if (this.damageHistory.length > 1000) {
+      this.damageHistory = this.damageHistory.slice(-500);
+    }
+
+    // UI 업데이트
+    if (dummy.damageText) {
+      dummy.damageText.setText(`피해: ${this.formatNumber(dummy.totalDamageTaken)}`);
+    }
+
+    this.effectSystem.showDamageNumber(dummy.x, dummy.y - 30, damage, isCrit);
     this.applyHitFeedback(dummy, isCrit);
   }
 
@@ -836,5 +1071,10 @@ export default class PracticeScene extends BaseGameScene {
     });
     label.setOrigin(0.5, 0.5);
     label.setDepth(7);
+  }
+
+  // Cleanup event listeners on shutdown
+  shutdown(): void {
+    eventManager.removeAllListeners('hero:skill_used');
   }
 }
