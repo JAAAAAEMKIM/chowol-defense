@@ -193,8 +193,11 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     eventManager.emit('hero:selected', { heroId });
 
+    // Resolve target: GameScene -> GamePhaserScene (new domain-backed scene)
+    const resolvedTarget = this.targetScene === 'GameScene' ? 'GamePhaserScene' : this.targetScene;
+
     // Start the target scene with selected hero
-    this.scene.start(this.targetScene, { selectedHero: heroId });
+    this.scene.start(resolvedTarget, { heroType: heroId, selectedHero: heroId });
     this.scene.launch('UIScene');
   }
 
