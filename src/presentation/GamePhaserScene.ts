@@ -564,21 +564,16 @@ export class GamePhaserScene extends Phaser.Scene {
   // =============================================
 
   private tryUseSkill(key: SkillKey): void {
-    // R skill locked until level 6
     if (key === 'R' && this.gameController.getLevel() < 6) return;
 
+    // 쿨다운 체크를 사용 전에 수행
+    const hero = this.gameController.getHero();
+    if (!hero.isSkillReady(key)) return;
+
     const events = this.gameController.useSkill(key);
-    if (events !== null && (Array.isArray(events) ? events.length >= 0 : events)) {
-      // useSkill returns [] for self_buff (no damage events) — still show effect if skill was used
-      // We detect "skill was used" by checking if cooldown was started (cd > 0 now)
-      const hero = this.gameController.getHero();
-      const cd = hero.getCooldown(key);
-      if (cd > 0) {
-        this.showSkillEffect(key);
-        if (events.length > 0) {
-          this.processEvents(events);
-        }
-      }
+    this.showSkillEffect(key);
+    if (events.length > 0) {
+      this.processEvents(events);
     }
   }
 
