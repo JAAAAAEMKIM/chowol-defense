@@ -212,27 +212,29 @@ export default class GameOverScene extends Phaser.Scene {
   private createButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {
     const container = this.add.container(x, y);
 
-    const bg = this.add.image(0, 0, 'button');
-    bg.setScale(0.9);
+    const btnTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2' : 'button';
+    const bg = this.add.image(0, 0, btnTexture);
+    bg.setDisplaySize(200, 50);
     bg.setInteractive({ useHandCursor: true });
 
     const label = this.add.text(0, 0, text, {
-      font: 'bold 22px Arial',
+      font: 'bold 20px Arial',
       color: '#ffffff',
+      fontStyle: 'bold',
     });
     label.setOrigin(0.5, 0.5);
 
     container.add([bg, label]);
 
-    bg.on('pointerdown', () => bg.setScale(0.85));
+    bg.on('pointerdown', () => bg.setDisplaySize(190, 47));
     bg.on('pointerup', () => {
-      bg.setScale(0.9);
+      bg.setDisplaySize(200, 50);
       callback();
     });
     bg.on('pointerover', () => bg.setTint(0xcccccc));
     bg.on('pointerout', () => {
       bg.clearTint();
-      bg.setScale(0.9);
+      bg.setDisplaySize(200, 50);
     });
 
     return container;

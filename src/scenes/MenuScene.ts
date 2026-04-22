@@ -67,8 +67,9 @@ export default class MenuScene extends Phaser.Scene {
   private createButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {
     const container = this.add.container(x, y);
 
-    // Create 9-slice button
-    const bg = this.create9SliceButton(0, 0, 'btn_blue_big', 220, 94);
+    const btnTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2' : 'btn_blue_big';
+    const bg = this.add.image(0, 0, btnTexture);
+    bg.setDisplaySize(280, 60);
 
     const label = this.add.text(0, 0, text, {
       font: 'bold 24px Arial',
@@ -80,10 +81,8 @@ export default class MenuScene extends Phaser.Scene {
 
     container.add([bg, label]);
 
-    // Make bg interactive
     bg.setInteractive({ useHandCursor: true });
 
-    // Touch/click feedback
     bg.on('pointerover', () => {
       bg.setTint(0xdddddd);
     });
@@ -102,58 +101,6 @@ export default class MenuScene extends Phaser.Scene {
     });
 
     return container;
-  }
-
-  private create9SliceButton(x: number, y: number, texture: string, width: number, height: number): Phaser.GameObjects.Image {
-    // BigBlueButton structure (320x320 image with 9 pieces):
-    // Columns: [19-63], [128-191], [256-300] -> widths: 45, 64, 45
-    // Rows: [17-63], [128-191], [256-302] -> heights: 47, 64, 47
-    const cols = [{ x: 19, w: 45 }, { x: 128, w: 64 }, { x: 256, w: 45 }];
-    const rows = [{ y: 17, h: 47 }, { y: 128, h: 64 }, { y: 256, h: 47 }];
-
-    const cornerW = 45;
-    const cornerH = 47;
-    const midW = Math.max(1, width - cornerW * 2);
-    const midH = Math.max(1, height - cornerH * 2);
-
-    // Get source image
-    const sourceImg = this.textures.get(texture).getSourceImage() as HTMLImageElement;
-
-    // Use canvas to compose the button
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
-
-    // Draw 9 pieces
-    // Top-left corner
-    ctx.drawImage(sourceImg, cols[0].x, rows[0].y, cols[0].w, rows[0].h, 0, 0, cornerW, cornerH);
-    // Top-center (stretched)
-    ctx.drawImage(sourceImg, cols[1].x, rows[0].y, cols[1].w, rows[0].h, cornerW, 0, midW, cornerH);
-    // Top-right corner
-    ctx.drawImage(sourceImg, cols[2].x, rows[0].y, cols[2].w, rows[0].h, cornerW + midW, 0, cornerW, cornerH);
-
-    // Middle-left (stretched)
-    ctx.drawImage(sourceImg, cols[0].x, rows[1].y, cols[0].w, rows[1].h, 0, cornerH, cornerW, midH);
-    // Middle-center (stretched both)
-    ctx.drawImage(sourceImg, cols[1].x, rows[1].y, cols[1].w, rows[1].h, cornerW, cornerH, midW, midH);
-    // Middle-right (stretched)
-    ctx.drawImage(sourceImg, cols[2].x, rows[1].y, cols[2].w, rows[1].h, cornerW + midW, cornerH, cornerW, midH);
-
-    // Bottom-left corner
-    ctx.drawImage(sourceImg, cols[0].x, rows[2].y, cols[0].w, rows[2].h, 0, cornerH + midH, cornerW, cornerH);
-    // Bottom-center (stretched)
-    ctx.drawImage(sourceImg, cols[1].x, rows[2].y, cols[1].w, rows[2].h, cornerW, cornerH + midH, midW, cornerH);
-    // Bottom-right corner
-    ctx.drawImage(sourceImg, cols[2].x, rows[2].y, cols[2].w, rows[2].h, cornerW + midW, cornerH + midH, cornerW, cornerH);
-
-    // Create texture from canvas
-    const textureKey = `btn_9slice_${width}x${height}_${Date.now()}`;
-    this.textures.addCanvas(textureKey, canvas);
-
-    // Return image using the composed texture
-    const img = this.add.image(x, y, textureKey);
-    return img;
   }
 
   private createHowToPlayOverlay(): void {
@@ -211,8 +158,11 @@ export default class MenuScene extends Phaser.Scene {
     });
     instructionText.setOrigin(0.5, 0.5);
 
-    // Close button using 9-slice assembly
-    const closeBtnBg = this.create9SliceButton(0, 200, 'btn_blue_big', 160, 55);
+    // Close button
+    const closeBtnTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2' : 'btn_blue_big';
+    const closeBtnBg = this.add.image(0, 200, closeBtnTexture);
+    closeBtnBg.setDisplaySize(160, 50);
+    closeBtnBg.setInteractive({ useHandCursor: true });
 
     const closeBtnText = this.add.text(0, 200, '닫기', {
       font: 'bold 20px Arial',
@@ -222,29 +172,26 @@ export default class MenuScene extends Phaser.Scene {
     });
     closeBtnText.setOrigin(0.5, 0.5);
 
-    const closeBtnHit = this.add.rectangle(0, 200, 160, 55, 0x000000, 0);
-    closeBtnHit.setInteractive({ useHandCursor: true });
-
-    closeBtnHit.on('pointerover', () => {
+    closeBtnBg.on('pointerover', () => {
       closeBtnBg.setTint(0xdddddd);
     });
 
-    closeBtnHit.on('pointerout', () => {
+    closeBtnBg.on('pointerout', () => {
       closeBtnBg.clearTint();
     });
 
-    closeBtnHit.on('pointerdown', () => {
+    closeBtnBg.on('pointerdown', () => {
       closeBtnText.setY(202);
       closeBtnBg.setY(202);
     });
 
-    closeBtnHit.on('pointerup', () => {
+    closeBtnBg.on('pointerup', () => {
       closeBtnText.setY(200);
       closeBtnBg.setY(200);
       this.hideHowToPlay();
     });
 
-    this.howToPlayContainer.add([overlay, paperBg, title, instructionText, closeBtnBg, closeBtnText, closeBtnHit]);
+    this.howToPlayContainer.add([overlay, paperBg, title, instructionText, closeBtnBg, closeBtnText]);
   }
 
   private showHowToPlay(): void {

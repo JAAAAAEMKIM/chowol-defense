@@ -1028,13 +1028,13 @@ export class GamePhaserScene extends Phaser.Scene {
       container.setDepth(502);
       container.setName(`levelUpChoice${index}`);
 
-      // Card background: prefer ui_slot_2a image, fall back to Graphics
-      let slotImage: Phaser.GameObjects.Image | undefined;
+      // Card background: prefer ui_frame image, fall back to Graphics
+      let cardBgImage: Phaser.GameObjects.Image | undefined;
       const bg = this.add.graphics();
-      if (this.textures.exists('ui_slot_2a')) {
-        slotImage = this.add.image(0, 0, 'ui_slot_2a');
-        slotImage.setDisplaySize(cardWidth, cardHeight);
-        container.add(slotImage);
+      if (this.textures.exists('ui_frame')) {
+        cardBgImage = this.add.image(0, 0, 'ui_frame');
+        cardBgImage.setDisplaySize(cardWidth, cardHeight);
+        container.add(cardBgImage);
       } else {
         bg.fillStyle(0x2c3e50, 1);
         bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
@@ -1055,14 +1055,23 @@ export class GamePhaserScene extends Phaser.Scene {
       const descText = this.add.text(0, -cardHeight / 2 + 230, choice.description, { font: '22px Arial', color: '#3498db' });
       descText.setOrigin(0.5, 0.5);
 
+      // Selection button: prefer ui_btn_2, fall back to graphics
+      let lvlSelectBtnImage: Phaser.GameObjects.Image | undefined;
       const btnBg = this.add.graphics();
-      btnBg.fillStyle(0x27ae60, 1);
-      btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+      if (this.textures.exists('ui_btn_2')) {
+        lvlSelectBtnImage = this.add.image(0, cardHeight / 2 - 55, 'ui_btn_2');
+        lvlSelectBtnImage.setDisplaySize(140, 45);
+      } else {
+        btnBg.fillStyle(0x27ae60, 1);
+        btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+      }
 
       const btnText = this.add.text(0, cardHeight / 2 - 55, '선택', { font: 'bold 24px Arial', color: '#ffffff' });
       btnText.setOrigin(0.5, 0.5);
 
-      container.add([bg, iconBg, icon, nameText, descText, btnBg, btnText]);
+      const lvlContainerItems: Phaser.GameObjects.GameObject[] = [bg, iconBg, icon, nameText, descText, btnBg, btnText];
+      if (lvlSelectBtnImage) lvlContainerItems.splice(lvlContainerItems.length - 1, 0, lvlSelectBtnImage);
+      container.add(lvlContainerItems);
 
       // Interactive hit area
       const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
@@ -1071,8 +1080,8 @@ export class GamePhaserScene extends Phaser.Scene {
       hitArea.setName(`levelUpChoiceHit${index}`);
 
       hitArea.on('pointerover', () => {
-        if (slotImage) {
-          slotImage.setTint(0xffd700);
+        if (cardBgImage) {
+          cardBgImage.setTint(0xffd700);
         } else {
           bg.clear();
           bg.fillStyle(0x34495e, 1);
@@ -1084,8 +1093,8 @@ export class GamePhaserScene extends Phaser.Scene {
       });
 
       hitArea.on('pointerout', () => {
-        if (slotImage) {
-          slotImage.clearTint();
+        if (cardBgImage) {
+          cardBgImage.clearTint();
         } else {
           bg.clear();
           bg.fillStyle(0x2c3e50, 1);
@@ -1188,14 +1197,13 @@ export class GamePhaserScene extends Phaser.Scene {
       container.setDepth(502);
       container.setName(`augmentChoice${index}`);
 
-      // Card background: prefer ui_slot_2a image, fall back to Graphics
-      let augSlotImage: Phaser.GameObjects.Image | undefined;
+      // Card background: prefer ui_frame image, fall back to Graphics
+      let cardBgImage: Phaser.GameObjects.Image | undefined;
       const bg = this.add.graphics();
-      if (this.textures.exists('ui_slot_2a')) {
-        augSlotImage = this.add.image(0, 0, 'ui_slot_2a');
-        augSlotImage.setDisplaySize(cardWidth, cardHeight);
-        augSlotImage.setTint(tierColor);
-        container.add(augSlotImage);
+      if (this.textures.exists('ui_frame')) {
+        cardBgImage = this.add.image(0, 0, 'ui_frame');
+        cardBgImage.setDisplaySize(cardWidth, cardHeight);
+        container.add(cardBgImage);
       } else {
         bg.fillStyle(0x2c3e50, 1);
         bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
@@ -1230,16 +1238,25 @@ export class GamePhaserScene extends Phaser.Scene {
       });
       descText.setOrigin(0.5, 0);
 
+      // Selection button: prefer ui_btn_2, fall back to graphics
+      let selectBtnImage: Phaser.GameObjects.Image | undefined;
       const btnBg = this.add.graphics();
-      btnBg.fillStyle(tierColor, 0.8);
-      btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+      if (this.textures.exists('ui_btn_2')) {
+        selectBtnImage = this.add.image(0, cardHeight / 2 - 55, 'ui_btn_2');
+        selectBtnImage.setDisplaySize(140, 45);
+      } else {
+        btnBg.fillStyle(tierColor, 0.8);
+        btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+      }
 
       const btnText = this.add.text(0, cardHeight / 2 - 55, '선택', {
-        font: 'bold 24px Arial', color: '#000000',
+        font: 'bold 24px Arial', color: '#ffffff',
       });
       btnText.setOrigin(0.5, 0.5);
 
-      container.add([bg, tierBadgeBg, tierText, iconBg, icon, nameText, descText, btnBg, btnText]);
+      const containerItems: Phaser.GameObjects.GameObject[] = [bg, tierBadgeBg, tierText, iconBg, icon, nameText, descText, btnBg, btnText];
+      if (selectBtnImage) containerItems.splice(containerItems.length - 1, 0, selectBtnImage);
+      container.add(containerItems);
 
       const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
       hitArea.setDepth(503);
@@ -1247,8 +1264,8 @@ export class GamePhaserScene extends Phaser.Scene {
       hitArea.setName(`augmentChoiceHit${index}`);
 
       hitArea.on('pointerover', () => {
-        if (augSlotImage) {
-          augSlotImage.setTint(0xffd700);
+        if (cardBgImage) {
+          cardBgImage.setTint(0xffd700);
         } else {
           bg.clear();
           bg.fillStyle(0x34495e, 1);
@@ -1260,8 +1277,8 @@ export class GamePhaserScene extends Phaser.Scene {
       });
 
       hitArea.on('pointerout', () => {
-        if (augSlotImage) {
-          augSlotImage.setTint(tierColor);
+        if (cardBgImage) {
+          cardBgImage.clearTint();
         } else {
           bg.clear();
           bg.fillStyle(0x2c3e50, 1);
@@ -1411,10 +1428,12 @@ export class GamePhaserScene extends Phaser.Scene {
     const barY = LAYOUT.BOTTOM_UI_START_Y;
     const barHeight = LAYOUT.BOTTOM_UI_HEIGHT;
 
-    // Bottom bar background
+    // Bottom bar background - solid fill, high depth to cover game elements
     this.bottomBar = this.add.graphics();
-    this.bottomBar.fillStyle(0x1a1a2e, 0.9);
+    this.bottomBar.fillStyle(0x1a1a2e, 1);
     this.bottomBar.fillRect(0, barY, GAME_CONFIG.WIDTH, barHeight);
+    this.bottomBar.lineStyle(2, 0x444466, 1);
+    this.bottomBar.lineBetween(0, barY, GAME_CONFIG.WIDTH, barY);
     this.bottomBar.setDepth(100);
 
     // Left section: HP bar + XP bar
@@ -1534,35 +1553,35 @@ export class GamePhaserScene extends Phaser.Scene {
       const bgTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2'
         : (this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT');
       const bg = this.add.image(0, 0, bgTexture);
-      bg.setDisplaySize(60, 50);
+      bg.setDisplaySize(70, 60);
       bg.setInteractive({ useHandCursor: true });
 
       // Skill icon
       const iconKeys: Record<SkillKey, string> = { Q: 'icon_01', W: 'icon_02', E: 'icon_03', R: 'icon_01' };
       let icon: Phaser.GameObjects.Image | undefined;
       if (this.textures.exists(iconKeys[key])) {
-        icon = this.add.image(0, -8, iconKeys[key]);
-        icon.setScale(0.6);
+        icon = this.add.image(0, -5, iconKeys[key]);
+        icon.setScale(0.5);
       }
 
-      // Key label
-      const keyLabel = this.add.text(-22, -22, key, {
+      // Key label (Q/W/E/R) - top of button
+      const keyLabel = this.add.text(0, -18, key, {
         font: 'bold 14px Arial', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
       });
       keyLabel.setOrigin(0.5, 0.5);
 
-      // Skill name
+      // Skill name - bottom of button
       const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
-        font: 'bold 10px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+        font: 'bold 9px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
       });
       nameLabel.setOrigin(0.5, 0.5);
 
       // Cooldown overlay
       const cooldownOverlay = this.add.graphics();
 
-      // Cooldown text
+      // Cooldown text - center
       const cooldownText = this.add.text(0, 0, '', {
-        font: 'bold 20px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 3,
+        font: 'bold 16px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 3,
       });
       cooldownText.setOrigin(0.5, 0.5);
       cooldownText.setVisible(false);
@@ -1631,8 +1650,9 @@ export class GamePhaserScene extends Phaser.Scene {
     let bg: Phaser.GameObjects.Image;
     if (useArrow) {
       bg = this.add.image(0, 0, 'ui_btn_arrow');
-      bg.setDisplaySize(40, 40);
-      if (isDown) bg.setFlipY(true);
+      bg.setDisplaySize(60, 60);
+      // Rotate arrow: -90 for UP, +90 for DOWN
+      bg.setAngle(isDown ? 90 : -90);
     } else {
       const fallbackTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
       bg = this.add.image(0, 0, fallbackTexture);
@@ -1913,11 +1933,19 @@ export class GamePhaserScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(601);
     this.pauseModalElements.push(title);
 
-    // Resume button
-    const resumeBg = this.add.graphics().setDepth(601);
-    resumeBg.fillStyle(0x27ae60, 1);
-    resumeBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 100, GAME_CONFIG.HEIGHT / 2 - 10, 200, 50, 10);
-    this.pauseModalElements.push(resumeBg);
+    // Resume button - green (ui_btn_3)
+    const resumeBtnTexture = this.textures.exists('ui_btn_3') ? 'ui_btn_3' : null;
+    if (resumeBtnTexture) {
+      const resumeBgImg = this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 15, resumeBtnTexture);
+      resumeBgImg.setDisplaySize(200, 50).setDepth(601).setInteractive({ useHandCursor: true });
+      resumeBgImg.on('pointerdown', () => this.resumeGame());
+      this.pauseModalElements.push(resumeBgImg);
+    } else {
+      const resumeBg = this.add.graphics().setDepth(601);
+      resumeBg.fillStyle(0x27ae60, 1);
+      resumeBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 100, GAME_CONFIG.HEIGHT / 2 - 10, 200, 50, 10);
+      this.pauseModalElements.push(resumeBg);
+    }
 
     const resumeBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 15, '계속하기', {
       font: 'bold 24px Arial', color: '#ffffff',
@@ -1925,11 +1953,22 @@ export class GamePhaserScene extends Phaser.Scene {
     resumeBtn.on('pointerdown', () => this.resumeGame());
     this.pauseModalElements.push(resumeBtn);
 
-    // Menu button
-    const menuBg = this.add.graphics().setDepth(601);
-    menuBg.fillStyle(0xe74c3c, 1);
-    menuBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 100, GAME_CONFIG.HEIGHT / 2 + 60, 200, 50, 10);
-    this.pauseModalElements.push(menuBg);
+    // Menu button - orange (ui_btn_1)
+    const menuBtnTexture = this.textures.exists('ui_btn_1') ? 'ui_btn_1' : null;
+    if (menuBtnTexture) {
+      const menuBgImg = this.add.image(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 85, menuBtnTexture);
+      menuBgImg.setDisplaySize(200, 50).setDepth(601).setInteractive({ useHandCursor: true });
+      menuBgImg.on('pointerdown', () => {
+        audioManager.stopAll();
+        this.scene.start('MenuScene');
+      });
+      this.pauseModalElements.push(menuBgImg);
+    } else {
+      const menuBg = this.add.graphics().setDepth(601);
+      menuBg.fillStyle(0xe74c3c, 1);
+      menuBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 100, GAME_CONFIG.HEIGHT / 2 + 60, 200, 50, 10);
+      this.pauseModalElements.push(menuBg);
+    }
 
     const menuBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 85, '메뉴로', {
       font: 'bold 24px Arial', color: '#ffffff',

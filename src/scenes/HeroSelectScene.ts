@@ -143,7 +143,11 @@ export default class HeroSelectScene extends Phaser.Scene {
     });
 
     // Select button
-    const selectBtnBg = this.create9SliceButton(0, 160, 'btn_blue_big', 180, 50);
+    const selectBtnTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2' : 'btn_blue_big';
+    const selectBtnBg = this.add.image(0, 160, selectBtnTexture);
+    selectBtnBg.setDisplaySize(180, 50);
+    selectBtnBg.setInteractive({ useHandCursor: true });
+
     const selectBtnText = this.add.text(0, 160, '선택', {
       font: 'bold 20px Arial',
       color: '#ffffff',
@@ -152,11 +156,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     });
     selectBtnText.setOrigin(0.5, 0.5);
 
-    // Make button interactive
-    const selectBtnHit = this.add.rectangle(0, 160, 180, 50, 0x000000, 0);
-    selectBtnHit.setInteractive({ useHandCursor: true });
-
-    selectBtnHit.on('pointerover', () => {
+    selectBtnBg.on('pointerover', () => {
       selectBtnBg.setTint(0xdddddd);
       cardBg.clear();
       cardBg.fillStyle(0xf5f0e6, 1);
@@ -165,7 +165,7 @@ export default class HeroSelectScene extends Phaser.Scene {
       cardBg.strokeRoundedRect(-120, -200, 240, 400, 12);
     });
 
-    selectBtnHit.on('pointerout', () => {
+    selectBtnBg.on('pointerout', () => {
       selectBtnBg.clearTint();
       cardBg.clear();
       cardBg.fillStyle(0xf5f0e6, 1);
@@ -174,18 +174,18 @@ export default class HeroSelectScene extends Phaser.Scene {
       cardBg.strokeRoundedRect(-120, -200, 240, 400, 12);
     });
 
-    selectBtnHit.on('pointerdown', () => {
+    selectBtnBg.on('pointerdown', () => {
       selectBtnText.setY(162);
       selectBtnBg.setY(162);
     });
 
-    selectBtnHit.on('pointerup', () => {
+    selectBtnBg.on('pointerup', () => {
       selectBtnText.setY(160);
       selectBtnBg.setY(160);
       this.selectHero(hero.id);
     });
 
-    container.add([cardBg, heroSprite, nameText, typeText, selectBtnBg, selectBtnText, selectBtnHit]);
+    container.add([cardBg, heroSprite, nameText, typeText, selectBtnBg, selectBtnText]);
   }
 
   private selectHero(heroId: 'knight' | 'archer'): void {
@@ -201,8 +201,10 @@ export default class HeroSelectScene extends Phaser.Scene {
   private createButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {
     const container = this.add.container(x, y);
 
-    // Create 9-slice button
-    const bg = this.create9SliceButton(0, 0, 'btn_blue_big', 220, 70);
+    // 돌아가기 uses orange (ui_btn_1), others use blue (ui_btn_2)
+    const btnTexture = this.textures.exists('ui_btn_1') ? 'ui_btn_1' : 'btn_blue_big';
+    const bg = this.add.image(0, 0, btnTexture);
+    bg.setDisplaySize(220, 60);
 
     const label = this.add.text(0, 0, text, {
       font: 'bold 24px Arial',
@@ -214,10 +216,8 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     container.add([bg, label]);
 
-    // Make bg interactive
     bg.setInteractive({ useHandCursor: true });
 
-    // Touch/click feedback
     bg.on('pointerover', () => {
       bg.setTint(0xdddddd);
     });
@@ -236,41 +236,5 @@ export default class HeroSelectScene extends Phaser.Scene {
     });
 
     return container;
-  }
-
-  private create9SliceButton(x: number, y: number, texture: string, width: number, height: number): Phaser.GameObjects.Image {
-    const cols = [{ x: 19, w: 45 }, { x: 128, w: 64 }, { x: 256, w: 45 }];
-    const rows = [{ y: 17, h: 47 }, { y: 128, h: 64 }, { y: 256, h: 47 }];
-
-    const cornerW = 45;
-    const cornerH = 47;
-    const midW = Math.max(1, width - cornerW * 2);
-    const midH = Math.max(1, height - cornerH * 2);
-
-    const sourceImg = this.textures.get(texture).getSourceImage() as HTMLImageElement;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
-
-    // Draw 9 pieces
-    ctx.drawImage(sourceImg, cols[0].x, rows[0].y, cols[0].w, rows[0].h, 0, 0, cornerW, cornerH);
-    ctx.drawImage(sourceImg, cols[1].x, rows[0].y, cols[1].w, rows[0].h, cornerW, 0, midW, cornerH);
-    ctx.drawImage(sourceImg, cols[2].x, rows[0].y, cols[2].w, rows[0].h, cornerW + midW, 0, cornerW, cornerH);
-
-    ctx.drawImage(sourceImg, cols[0].x, rows[1].y, cols[0].w, rows[1].h, 0, cornerH, cornerW, midH);
-    ctx.drawImage(sourceImg, cols[1].x, rows[1].y, cols[1].w, rows[1].h, cornerW, cornerH, midW, midH);
-    ctx.drawImage(sourceImg, cols[2].x, rows[1].y, cols[2].w, rows[1].h, cornerW + midW, cornerH, cornerW, midH);
-
-    ctx.drawImage(sourceImg, cols[0].x, rows[2].y, cols[0].w, rows[2].h, 0, cornerH + midH, cornerW, cornerH);
-    ctx.drawImage(sourceImg, cols[1].x, rows[2].y, cols[1].w, rows[2].h, cornerW, cornerH + midH, midW, cornerH);
-    ctx.drawImage(sourceImg, cols[2].x, rows[2].y, cols[2].w, rows[2].h, cornerW + midW, cornerH + midH, cornerW, cornerH);
-
-    const textureKey = `btn_9slice_${width}x${height}_${Date.now()}`;
-    this.textures.addCanvas(textureKey, canvas);
-
-    const img = this.add.image(x, y, textureKey);
-    return img;
   }
 }
