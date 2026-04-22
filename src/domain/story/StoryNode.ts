@@ -39,7 +39,16 @@ export type EndNode = {
   target: 'HeroSelectScene' | 'MenuScene';
 };
 
-export type StoryNode = NarrationNode | ChoiceNode | ObjectiveNode | EndNode;
+/** "나쁜 엔딩" — GAME OVER 모달 표시 후 "다시하기" 로 스토리 재시작 */
+export type GameOverNode = {
+  id: string;
+  type: 'game_over';
+  title: string;
+  body: string;
+  retryLabel: string;
+};
+
+export type StoryNode = NarrationNode | ChoiceNode | ObjectiveNode | EndNode | GameOverNode;
 
 export interface StoryScript {
   startId: string;

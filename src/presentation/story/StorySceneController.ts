@@ -5,11 +5,13 @@ import type { StoryState } from '../../domain/story/StoryPlayer';
  * UI 에 보낼 명령. StoryScene 은 이를 받아 실제 Phaser 컴포넌트 호출로 매핑한다.
  * Pure TypeScript 만으로 테스트 가능하게 의도적으로 Phaser 참조 제거.
  */
+export type SlotIndex = 0 | 1;
+
 export type UIAction =
   | { type: 'dialog.show' }
   | { type: 'dialog.hide' }
-  | { type: 'dialog.beginLine'; line: StoryLine }
-  | { type: 'dialog.setText'; text: string }
+  | { type: 'dialog.beginLineInSlot'; slot: SlotIndex; line: StoryLine }
+  | { type: 'dialog.setTextInSlot'; slot: SlotIndex; text: string }
   | { type: 'dialog.showIndicator' }
   | { type: 'dialog.hideIndicator' }
   | { type: 'choice.show'; options: readonly ChoiceOption[] }
@@ -17,20 +19,22 @@ export type UIAction =
   | { type: 'choice.hide' }
   | { type: 'objective.show'; title: string; body: string }
   | { type: 'objective.hide' }
+  | { type: 'gameOver.show'; title: string; body: string; retryLabel: string }
+  | { type: 'gameOver.hide' }
   | { type: 'route'; target: 'HeroSelectScene' | 'MenuScene' };
 
 /** StoryPlayer 가 제공하는 파생 정보의 shape (테스트용 인터페이스) */
 export interface StoryViewSnapshot {
-  /** narration/choosing 에서 DialogBox 에 들어갈 현재 보이는 텍스트 */
+  /** 현재 보이는 텍스트 (타자기 slice 또는 전체) */
   visibleText: string;
-  /** narration 현재 라인 (없으면 null) */
+  /** 현재 라인 (narration 라인 또는 choice prompt). typing/waiting 이외 null */
   currentLine: StoryLine | null;
   /** choosing 시 제시할 옵션들 */
   choiceOptions: readonly ChoiceOption[] | null;
-  /** choosing 시 DialogBox 에 표시할 prompt */
-  choicePrompt: StoryLine | null;
   /** objective 노드의 타이틀/본문 */
   objective: { title: string; body: string } | null;
+  /** game_over 노드의 데이터 */
+  gameOver: { title: string; body: string; retryLabel: string } | null;
 }
 
 /**
@@ -38,11 +42,13 @@ export interface StoryViewSnapshot {
  *
  * 설계 원칙:
  * - **Pure**: 동일 입력 동일 출력. Phaser 참조 없음.
- * - **Minimal diff**: 변화가 있을 때만 액션 emit (중복 dialog.show 방지).
- * - **안전 기본값**: prev 가 null (초기 진입) 일 때 올바른 초기 UI 세팅.
+ * - **Minimal diff**: 변화가 있을 때만 액션 emit (중복 show/hide 방지).
+ * - **2-슬롯 DialogBox**: lineIndex % 2 로 위/아래 슬롯 분배.
+ *   slot=0 진입 = pair 시작 = 두 슬롯 모두 초기화 (beginLineInSlot 0 에 구현).
+ *   slot=1 진입 = 위 슬롯 유지, 아래만 초기화.
  *
  * StoryScene 에서 구독 콜백으로 호출:
- *   const actions = deriveUIActions(current, this.lastState, view);
+ *   const actions = deriveUIActions(current, this.prevState, view);
  *   actions.forEach(apply);
  */
 export function deriveUIActions(
@@ -55,7 +61,7 @@ export function deriveUIActions(
   const currPhase = current.phase;
   const phaseChanged = prevPhase !== currPhase;
 
-  // typing/waiting 은 동일 "narration 그룹" — 둘 사이 전환은 phase 전환으로 취급하지 않음
+  // typing/waiting 은 "narration 그룹" — 둘 사이 전환은 phase 전환으로 취급하지 않음
   const isNarrationPhase = (p: string | undefined): boolean =>
     p === 'typing' || p === 'waiting';
   const narrationEntry = !isNarrationPhase(prevPhase) && isNarrationPhase(currPhase);
@@ -68,6 +74,7 @@ export function deriveUIActions(
         actions.push({ type: 'dialog.show' });
         actions.push({ type: 'choice.hide' });
         actions.push({ type: 'objective.hide' });
+        actions.push({ type: 'gameOver.hide' });
       }
 
       // 새 라인 진입 (노드 전이 또는 라인 진행 또는 narration 그룹 재진입)
@@ -77,14 +84,15 @@ export function deriveUIActions(
         previous.lineIndex !== current.lineIndex ||
         narrationEntry;
 
+      // 2-슬롯: lineIndex % 2 로 slot 결정
+      const slot: SlotIndex = (current.lineIndex % 2) as SlotIndex;
+
       if (newLine && view.currentLine) {
-        actions.push({ type: 'dialog.beginLine', line: view.currentLine });
+        actions.push({ type: 'dialog.beginLineInSlot', slot, line: view.currentLine });
       }
 
-      // 보이는 텍스트는 매 상태 변화마다 갱신 (타자기 효과)
-      actions.push({ type: 'dialog.setText', text: view.visibleText });
+      actions.push({ type: 'dialog.setTextInSlot', slot, text: view.visibleText });
 
-      // 인디케이터: waiting 이면 표시, typing 이면 숨김
       if (currPhase === 'waiting') {
         actions.push({ type: 'dialog.showIndicator' });
       } else {
@@ -94,30 +102,26 @@ export function deriveUIActions(
     }
 
     case 'choosing': {
-      // DialogBox 는 prompt 표시용으로 유지
+      // prompt 는 이미 typing/waiting 단계에서 DialogBox 슬롯에 그려짐.
+      // choosing 진입 시 dialog 유지 + ChoiceBox 표시.
       if (phaseChanged) {
         actions.push({ type: 'dialog.show' });
-        if (view.choicePrompt) {
-          actions.push({ type: 'dialog.beginLine', line: view.choicePrompt });
-          actions.push({ type: 'dialog.setText', text: view.choicePrompt.text });
-        }
         actions.push({ type: 'dialog.hideIndicator' });
         actions.push({ type: 'objective.hide' });
+        actions.push({ type: 'gameOver.hide' });
         if (view.choiceOptions) {
           actions.push({ type: 'choice.show', options: view.choiceOptions });
         }
       }
-
-      // 커서 위치 갱신
       actions.push({ type: 'choice.setCursor', index: current.cursor ?? 0 });
       break;
     }
 
     case 'objective': {
-      // DialogBox 숨기고 Objective 모달 표시, choice 도 정리
       if (phaseChanged) {
         actions.push({ type: 'dialog.hide' });
         actions.push({ type: 'choice.hide' });
+        actions.push({ type: 'gameOver.hide' });
         if (view.objective) {
           actions.push({
             type: 'objective.show',
@@ -129,12 +133,29 @@ export function deriveUIActions(
       break;
     }
 
-    case 'done': {
-      // 모든 UI 정리 후 라우팅
+    case 'game_over': {
       if (phaseChanged) {
         actions.push({ type: 'dialog.hide' });
         actions.push({ type: 'choice.hide' });
         actions.push({ type: 'objective.hide' });
+        if (view.gameOver) {
+          actions.push({
+            type: 'gameOver.show',
+            title: view.gameOver.title,
+            body: view.gameOver.body,
+            retryLabel: view.gameOver.retryLabel,
+          });
+        }
+      }
+      break;
+    }
+
+    case 'done': {
+      if (phaseChanged) {
+        actions.push({ type: 'dialog.hide' });
+        actions.push({ type: 'choice.hide' });
+        actions.push({ type: 'objective.hide' });
+        actions.push({ type: 'gameOver.hide' });
         actions.push({
           type: 'route',
           target: current.doneTarget ?? 'HeroSelectScene',

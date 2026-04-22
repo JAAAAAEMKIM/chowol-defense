@@ -10,37 +10,51 @@ const BOX_COLOR = 0xf5ecd7;
 const BOX_BORDER_COLOR = 0x8b6f47;
 const BORDER_RADIUS = 8;
 
+type Slot = 0 | 1;
+
+/**
+ * 하단 40% 대화 상자. 포켓몬 골드 스타일.
+ * 두 개의 슬롯(위/아래) 에 라인을 교대로 렌더링:
+ *   lineIndex 0 → slot 0 (위)
+ *   lineIndex 1 → slot 1 (아래)
+ *   lineIndex 2 → slot 0 (두 슬롯 초기화 후 다시 위)
+ *
+ * `beginLineInSlot(0, line)` 은 두 슬롯 모두 초기화.
+ * `beginLineInSlot(1, line)` 은 slot 0 유지 후 slot 1 초기화.
+ */
 export class DialogBox {
   private scene: Phaser.Scene;
   private background: Phaser.GameObjects.Graphics;
-  private textObject: Phaser.GameObjects.Text;
+  private slotTexts: [Phaser.GameObjects.Text, Phaser.GameObjects.Text];
   private indicator: Phaser.GameObjects.Text;
   private indicatorTween?: Phaser.Tweens.Tween;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
 
-    // 배경: Graphics fallback (종이 느낌 베이지 + 테두리)
+    // 배경: Graphics fallback (종이 베이지 + 테두리)
     this.background = scene.add.graphics();
     this.background.fillStyle(BOX_COLOR, 1);
     this.background.fillRoundedRect(0, BOX_Y, GAME_CONFIG.WIDTH, BOX_HEIGHT, BORDER_RADIUS);
     this.background.lineStyle(2, BOX_BORDER_COLOR, 1);
     this.background.strokeRoundedRect(0, BOX_Y, GAME_CONFIG.WIDTH, BOX_HEIGHT, BORDER_RADIUS);
 
-    // 텍스트 오브젝트 (재사용 — 한 번만 생성)
-    this.textObject = scene.add.text(
+    const slotHeight = STORY_CONSTANTS.FONT_SIZE + STORY_CONSTANTS.SLOT_VERTICAL_GAP;
+    // Slot 0: 위쪽
+    const slot0 = scene.add.text(
       PADDING,
       BOX_Y + PADDING,
       '',
-      {
-        fontFamily: 'NeoDGM',
-        fontSize: STORY_CONSTANTS.FONT_SIZE,
-        color: STORY_CONSTANTS.COLOR_NARRATION,
-        fontStyle: 'normal',
-        wordWrap: { width: GAME_CONFIG.WIDTH - PADDING * 2 },
-        lineSpacing: STORY_CONSTANTS.LINE_SPACING,
-      }
+      this.buildTextStyle('narration'),
     );
+    // Slot 1: 아래쪽
+    const slot1 = scene.add.text(
+      PADDING,
+      BOX_Y + PADDING + slotHeight,
+      '',
+      this.buildTextStyle('narration'),
+    );
+    this.slotTexts = [slot0, slot1];
 
     // ▼ 인디케이터 (우하단)
     this.indicator = scene.add.text(
@@ -49,37 +63,54 @@ export class DialogBox {
       '▼',
       {
         fontFamily: 'NeoDGM',
-        fontSize: STORY_CONSTANTS.FONT_SIZE,
+        fontSize: `${STORY_CONSTANTS.FONT_SIZE}px`,
         color: STORY_CONSTANTS.COLOR_NARRATION,
-      }
+      },
     );
     this.indicator.setOrigin(1, 1);
     this.indicator.setAlpha(0);
   }
 
-  beginLine(line: StoryLine): void {
-    // 인디케이터 숨기기
-    this.hideContinueIndicator();
-
-    // 텍스트 비우기
-    this.textObject.setText('');
-
-    // style 별 색상/굵기 적용
-    this.textObject.setColor(this.getColorForStyle(line.style));
-    this.textObject.setFontStyle(this.getFontStyleForStyle(line.style));
+  private buildTextStyle(style: StoryLine['style']): Phaser.Types.GameObjects.Text.TextStyle {
+    return {
+      fontFamily: 'NeoDGM',
+      fontSize: `${STORY_CONSTANTS.FONT_SIZE}px`,
+      color: this.getColorForStyle(style),
+      fontStyle: this.getFontStyleForStyle(style),
+      wordWrap: { width: GAME_CONFIG.WIDTH - PADDING * 2 },
+      lineSpacing: STORY_CONSTANTS.LINE_SPACING,
+    };
   }
 
-  renderVisibleText(visibleText: string): void {
-    this.textObject.setText(visibleText);
+  /**
+   * 새 라인을 해당 슬롯에 세팅.
+   * slot === 0 이면 **두 슬롯 모두 초기화** 후 slot 0 활성화 (pair 시작).
+   * slot === 1 이면 slot 0 유지, slot 1 만 초기화.
+   */
+  beginLineInSlot(slot: Slot, line: StoryLine): void {
+    this.hideContinueIndicator();
+    if (slot === 0) {
+      this.slotTexts[0].setText('');
+      this.slotTexts[1].setText('');
+    } else {
+      this.slotTexts[1].setText('');
+    }
+    // 해당 슬롯 스타일 적용
+    const target = this.slotTexts[slot];
+    target.setColor(this.getColorForStyle(line.style));
+    target.setFontStyle(this.getFontStyleForStyle(line.style));
+  }
+
+  /** 해당 슬롯의 가시 텍스트 업데이트 (타자기 효과) */
+  setTextInSlot(slot: Slot, visibleText: string): void {
+    this.slotTexts[slot].setText(visibleText);
   }
 
   showContinueIndicator(): void {
-    // 기존 tween 정리
     if (this.indicatorTween) {
       this.indicatorTween.stop();
       this.indicatorTween = undefined;
     }
-
     this.indicator.setAlpha(1);
     this.indicatorTween = this.scene.tweens.add({
       targets: this.indicator,
@@ -98,17 +129,17 @@ export class DialogBox {
     this.indicator.setAlpha(0);
   }
 
-  /** 대화상자 전체 표시 (배경/텍스트) */
   show(): void {
     this.background.setVisible(true);
-    this.textObject.setVisible(true);
+    this.slotTexts[0].setVisible(true);
+    this.slotTexts[1].setVisible(true);
   }
 
-  /** 대화상자 전체 숨김 (objective 등에서 시각적 간섭 방지). indicator 도 같이 꺼짐 */
   hide(): void {
     this.hideContinueIndicator();
     this.background.setVisible(false);
-    this.textObject.setVisible(false);
+    this.slotTexts[0].setVisible(false);
+    this.slotTexts[1].setVisible(false);
   }
 
   destroy(): void {
@@ -117,7 +148,8 @@ export class DialogBox {
       this.indicatorTween = undefined;
     }
     this.background.destroy();
-    this.textObject.destroy();
+    this.slotTexts[0].destroy();
+    this.slotTexts[1].destroy();
     this.indicator.destroy();
   }
 

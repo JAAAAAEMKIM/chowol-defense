@@ -6,9 +6,16 @@ import type {
   NarrationNode,
   ChoiceNode,
   ObjectiveNode,
+  GameOverNode,
 } from './StoryNode';
 
-export type StoryPhase = 'typing' | 'waiting' | 'choosing' | 'objective' | 'done';
+export type StoryPhase =
+  | 'typing'      // 라인/프롬프트 문자 단위 출현
+  | 'waiting'     // 라인/프롬프트 완료, Enter 대기
+  | 'choosing'    // 선택지 표시 (prompt 이미 완료된 상태)
+  | 'objective'   // 목표 모달
+  | 'game_over'   // GAME OVER + 다시하기
+  | 'done';       // 씬 종료, 다음 씬 라우팅
 
 export interface StoryState {
   nodeId: string;
@@ -26,8 +33,7 @@ export class StoryPlayer {
   private readonly script: StoryScript;
   private state: StoryState;
   private listeners: Set<StateListener> = new Set();
-  // 타자기 서브-문자 시간 누적. 매 프레임 deltaMs 가 msPerChar 보다 작아도
-  // 누적되어 결국 char 단위로 진행되도록 함.
+  // 타자기 서브-문자 시간 누적.
   private typingAccumMs: number = 0;
 
   constructor(script: StoryScript) {
@@ -57,12 +63,13 @@ export class StoryPlayer {
         };
       }
       case 'choice':
+        // prompt 를 타자기 효과로 표시. typing 완료 → waiting → advance → choosing
         return {
           nodeId,
           lineIndex: 0,
           charIndex: 0,
-          phase: 'choosing',
-          lineLength: 0,
+          phase: 'typing',
+          lineLength: node.prompt.text.length,
           cursor: 0,
         };
       case 'objective':
@@ -82,13 +89,20 @@ export class StoryPlayer {
           lineLength: 0,
           doneTarget: node.target,
         };
+      case 'game_over':
+        return {
+          nodeId,
+          lineIndex: 0,
+          charIndex: 0,
+          phase: 'game_over',
+          lineLength: 0,
+        };
     }
   }
 
   private transitionTo(nodeId: string): void {
     const node = this.script.nodes[nodeId];
     if (!node) {
-      // If missing, go done safely
       this.state = {
         ...this.state,
         nodeId,
@@ -142,46 +156,57 @@ export class StoryPlayer {
 
   advance(): void {
     const { phase } = this.state;
+    const node = this.currentNode();
 
     if (phase === 'typing') {
-      // Snap to end of current line
+      // 라인 즉시 완료
       this.state = { ...this.state, charIndex: this.state.lineLength, phase: 'waiting' };
       this.notify();
       return;
     }
 
     if (phase === 'waiting') {
-      const node = this.currentNode() as NarrationNode;
-      const nextLineIndex = this.state.lineIndex + 1;
-      if (nextLineIndex < node.lines.length) {
-        const nextLine = node.lines[nextLineIndex];
-        this.state = {
-          ...this.state,
-          lineIndex: nextLineIndex,
-          charIndex: 0,
-          phase: 'typing',
-          lineLength: nextLine.text.length,
-        };
+      // narration: 다음 라인 또는 다음 노드
+      if (node.type === 'narration') {
+        const nextLineIndex = this.state.lineIndex + 1;
+        if (nextLineIndex < node.lines.length) {
+          const nextLine = node.lines[nextLineIndex];
+          this.state = {
+            ...this.state,
+            lineIndex: nextLineIndex,
+            charIndex: 0,
+            phase: 'typing',
+            lineLength: nextLine.text.length,
+          };
+          this.notify();
+        } else {
+          this.transitionTo(node.next);
+        }
+        return;
+      }
+      // choice prompt 완료 → 선택 UI 진입
+      if (node.type === 'choice') {
+        this.state = { ...this.state, phase: 'choosing', cursor: this.state.cursor ?? 0 };
         this.notify();
-      } else {
-        // Advance to next node
-        this.transitionTo(node.next);
+        return;
       }
       return;
     }
 
     if (phase === 'objective') {
-      const node = this.currentNode() as ObjectiveNode;
-      this.transitionTo(node.next);
+      if (node.type === 'objective') {
+        this.transitionTo(node.next);
+      }
       return;
     }
 
-    // choosing and done: no-op
+    // choosing, game_over, done: no-op
   }
 
   moveCursor(dir: -1 | 1): void {
     if (this.state.phase !== 'choosing') return;
-    const node = this.currentNode() as ChoiceNode;
+    const node = this.currentNode();
+    if (node.type !== 'choice') return;
     const len = node.options.length;
     const current = this.state.cursor ?? 0;
     const next = ((current + dir) + len) % len;
@@ -192,7 +217,8 @@ export class StoryPlayer {
 
   confirmChoice(): void {
     if (this.state.phase !== 'choosing') return;
-    const node = this.currentNode() as ChoiceNode;
+    const node = this.currentNode();
+    if (node.type !== 'choice') return;
     const cursor = this.state.cursor ?? 0;
     const option = node.options[cursor];
     if (!option) return;
@@ -201,7 +227,8 @@ export class StoryPlayer {
 
   selectChoice(key: 'Y' | 'N'): void {
     if (this.state.phase !== 'choosing') return;
-    const node = this.currentNode() as ChoiceNode;
+    const node = this.currentNode();
+    if (node.type !== 'choice') return;
     const option = node.options.find(o => o.key === key);
     if (!option) return;
     this.transitionTo(option.next);
@@ -217,6 +244,15 @@ export class StoryPlayer {
     this.notify();
   }
 
+  /** GAME OVER 다시하기 — 스크립트 startId 로 리셋 */
+  restart(): void {
+    const startNode = this.script.nodes[this.script.startId];
+    if (!startNode) return;
+    this.typingAccumMs = 0;
+    this.state = this.buildInitialState(this.script.startId, startNode);
+    this.notify();
+  }
+
   getState(): Readonly<StoryState> {
     return { ...this.state };
   }
@@ -228,23 +264,43 @@ export class StoryPlayer {
     };
   }
 
+  /**
+   * 현재 표시되어야 할 가시 텍스트:
+   * - narration: 현재 라인의 slice(0, charIndex) (waiting/done 시 전체)
+   * - choice typing/waiting: prompt 의 slice (waiting 시 전체)
+   * - 나머지: ''
+   */
   getVisibleLineText(): string {
     const node = this.currentNode();
-    if (node.type !== 'narration') return '';
-    const line = node.lines[this.state.lineIndex];
-    if (!line) return '';
-    if (this.state.phase === 'waiting' || this.state.phase === 'done') {
-      return line.text;
+    const { phase, charIndex } = this.state;
+
+    if (node.type === 'narration') {
+      const line = node.lines[this.state.lineIndex];
+      if (!line) return '';
+      if (phase === 'waiting') return line.text;
+      if (phase === 'typing') return line.text.slice(0, charIndex);
+      return '';
     }
-    return line.text.slice(0, this.state.charIndex);
+
+    if (node.type === 'choice') {
+      if (phase === 'waiting') return node.prompt.text;
+      if (phase === 'typing') return node.prompt.text.slice(0, charIndex);
+      return '';
+    }
+
+    return '';
   }
 
+  /**
+   * 현재 render 중인 StoryLine. typing/waiting 시점에 narration/choice 모두 지원.
+   */
   getCurrentLine(): StoryLine | null {
     const node = this.currentNode();
-    if (node.type !== 'narration') return null;
     const { phase } = this.state;
     if (phase !== 'typing' && phase !== 'waiting') return null;
-    return node.lines[this.state.lineIndex] ?? null;
+    if (node.type === 'narration') return node.lines[this.state.lineIndex] ?? null;
+    if (node.type === 'choice') return node.prompt;
+    return null;
   }
 
   getChoiceOptions(): readonly ChoiceOption[] | null {
@@ -254,18 +310,21 @@ export class StoryPlayer {
     return node.options;
   }
 
-  /** choosing phase 에서 노출할 prompt 라인 (예: "창을 연다."). 다른 phase 는 null */
-  getChoicePrompt(): StoryLine | null {
-    if (this.state.phase !== 'choosing') return null;
-    const node = this.currentNode();
-    if (node.type !== 'choice') return null;
-    return node.prompt;
-  }
-
   getObjective(): { title: string; body: string } | null {
     if (this.state.phase !== 'objective') return null;
     const node = this.currentNode();
     if (node.type !== 'objective') return null;
     return { title: node.title, body: node.body };
   }
+
+  /** GAME OVER 모달 데이터 */
+  getGameOver(): { title: string; body: string; retryLabel: string } | null {
+    if (this.state.phase !== 'game_over') return null;
+    const node = this.currentNode();
+    if (node.type !== 'game_over') return null;
+    return { title: node.title, body: node.body, retryLabel: node.retryLabel };
+  }
 }
+
+// 재export (외부 사용 편의)
+export type { StoryLine, ChoiceOption, StoryNode, NarrationNode, ChoiceNode, ObjectiveNode, GameOverNode };

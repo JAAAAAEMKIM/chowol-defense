@@ -8,8 +8,10 @@ import { DialogBox } from './DialogBox';
 import { ChoiceBox } from './ChoiceBox';
 import { ObjectiveModal } from './ObjectiveModal';
 import { SkipButton } from './SkipButton';
+import { GameOverOverlay } from './GameOverOverlay';
 import { deriveUIActions } from './StorySceneController';
 import type { UIAction, StoryViewSnapshot } from './StorySceneController';
+import { WipeTransition } from './WipeTransition';
 
 // 스크립트 레지스트리 (MVP 는 intro 1종)
 const SCRIPTS: Record<string, StoryScript> = {
@@ -25,7 +27,9 @@ export class StoryScene extends Phaser.Scene {
   private dialog!: DialogBox;
   private choice!: ChoiceBox;
   private objective!: ObjectiveModal;
+  private gameOver!: GameOverOverlay;
   private skip!: SkipButton;
+  private wipe!: WipeTransition;
   private unsubscribe?: () => void;
   private prevState: StoryState | null = null;
   private completed = false;
@@ -48,7 +52,9 @@ export class StoryScene extends Phaser.Scene {
     this.dialog = new DialogBox(this);
     this.choice = new ChoiceBox(this);
     this.objective = new ObjectiveModal(this);
+    this.gameOver = new GameOverOverlay(this);
     this.skip = new SkipButton(this, () => this.handleSkip());
+    this.wipe = new WipeTransition(this);
 
     // 선택지 클릭 바인딩
     this.choice.onOptionClick((key) => this.player.selectChoice(key));
@@ -65,7 +71,8 @@ export class StoryScene extends Phaser.Scene {
     // 플레이어 상태 구독
     this.unsubscribe = this.player.subscribe(() => this.render());
 
-    // 초기 렌더
+    // 초기 렌더 + 진입 wipe (오른쪽→왼쪽 오픈)
+    this.wipe.revealFromLeft(STORY_CONSTANTS.WIPE_MS);
     this.render();
   }
 
@@ -82,7 +89,9 @@ export class StoryScene extends Phaser.Scene {
     this.dialog?.destroy();
     this.choice?.destroy();
     this.objective?.destroy();
+    this.gameOver?.destroy();
     this.skip?.destroy();
+    this.wipe?.destroy();
     this.input.keyboard?.off('keydown-SPACE');
     this.input.keyboard?.off('keydown-ENTER');
     this.input.keyboard?.off('keydown-UP');
@@ -101,6 +110,7 @@ export class StoryScene extends Phaser.Scene {
     } else if (state.phase === 'objective') {
       this.player.advance();
     }
+    // game_over: 오직 다시하기 버튼으로만 진행 (빈 공간 클릭 무시)
   }
 
   private handleSkip() {
@@ -116,8 +126,8 @@ export class StoryScene extends Phaser.Scene {
       visibleText: this.player.getVisibleLineText(),
       currentLine: this.player.getCurrentLine(),
       choiceOptions: this.player.getChoiceOptions(),
-      choicePrompt: this.player.getChoicePrompt(),
       objective: this.player.getObjective(),
+      gameOver: this.player.getGameOver(),
     };
     const actions = deriveUIActions(state, this.prevState, view);
     for (const action of actions) {
@@ -134,11 +144,11 @@ export class StoryScene extends Phaser.Scene {
       case 'dialog.hide':
         this.dialog.hide();
         break;
-      case 'dialog.beginLine':
-        this.dialog.beginLine(action.line);
+      case 'dialog.beginLineInSlot':
+        this.dialog.beginLineInSlot(action.slot, action.line);
         break;
-      case 'dialog.setText':
-        this.dialog.renderVisibleText(action.text);
+      case 'dialog.setTextInSlot':
+        this.dialog.setTextInSlot(action.slot, action.text);
         break;
       case 'dialog.showIndicator':
         this.dialog.showContinueIndicator();
@@ -161,6 +171,12 @@ export class StoryScene extends Phaser.Scene {
       case 'objective.hide':
         this.objective.hide();
         break;
+      case 'gameOver.show':
+        this.gameOver.show(action.title, action.body, action.retryLabel, () => this.player.restart());
+        break;
+      case 'gameOver.hide':
+        this.gameOver.hide();
+        break;
       case 'route':
         if (!this.completed) {
           this.completed = true;
@@ -170,11 +186,10 @@ export class StoryScene extends Phaser.Scene {
     }
   }
 
-  // ========== Scene routing ==========
+  // ========== Scene routing with wipe transition ==========
 
   private routeToNext(target: 'HeroSelectScene' | 'MenuScene') {
-    this.cameras.main.fadeOut(STORY_CONSTANTS.FADE_MS, 0, 0, 0);
-    this.cameras.main.once('camerafadeoutcomplete', () => {
+    this.wipe.coverFromRight(STORY_CONSTANTS.WIPE_MS, () => {
       if (target === 'HeroSelectScene') {
         this.scene.start('HeroSelectScene', { targetScene: 'GamePhaserScene' });
       } else {

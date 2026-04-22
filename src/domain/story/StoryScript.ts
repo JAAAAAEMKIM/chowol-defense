@@ -39,10 +39,15 @@ export const INTRO_SCRIPT: StoryScript = {
     },
     end_play:  { id: 'end_play',  type: 'end', target: 'HeroSelectScene' },
     no1: {
-      id: 'no1', type: 'narration', next: 'end_menu', lines: [
+      id: 'no1', type: 'narration', next: 'bad_end', lines: [
         { text: "'뭐...별일 있겠어. 잠이나 자야지.'", style: 'thought' },
       ],
     },
-    end_menu: { id: 'end_menu', type: 'end', target: 'MenuScene' },
+    bad_end: {
+      id: 'bad_end', type: 'game_over',
+      title: 'GAME OVER',
+      body: '초월역이 황올사랑단에게 점령당했다.\n전 세계 가금류 공급망이 붕괴되었다.',
+      retryLabel: '다시하기',
+    },
   },
 };

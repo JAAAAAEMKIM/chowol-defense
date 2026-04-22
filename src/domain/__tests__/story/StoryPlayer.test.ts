@@ -67,6 +67,17 @@ function drainNarration(player: StoryPlayer, expectedLines: number): void {
   }
 }
 
+/**
+ * Advances through a choice node's prompt (typing → waiting → choosing).
+ * After this call, phase is 'choosing'.
+ */
+function reachChoosing(player: StoryPlayer): void {
+  // typing (prompt) → waiting
+  player.advance();
+  // waiting (prompt) → choosing
+  player.advance();
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // 1. 초기화
 // ══════════════════════════════════════════════════════════════════════════════
@@ -91,11 +102,19 @@ describe('초기화', () => {
     expect(state.lineLength).toBe('Hello world'.length);
   });
 
-  it('choice 시작 → phase=choosing, cursor=0', () => {
+  it('choice 시작 → phase=typing (prompt 타이핑), cursor=0, lineLength=prompt 길이', () => {
     const player = new StoryPlayer(choiceScript);
     const state = player.getState();
-    expect(state.phase).toBe('choosing');
+    expect(state.phase).toBe('typing');
     expect(state.cursor).toBe(0);
+    expect(state.lineLength).toBe('Choose?'.length);
+  });
+
+  it('choice prompt advance 2번 → phase=choosing', () => {
+    const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
+    expect(player.getState().phase).toBe('choosing');
+    expect(player.getState().cursor).toBe(0);
   });
 
   it('objective 시작 → phase=objective', () => {
@@ -179,8 +198,9 @@ describe('typing / waiting', () => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 describe('choice', () => {
-  it('selectChoice(Y) → Y branch next 노드로 점프', () => {
+  it('selectChoice(Y) → Y branch next 노드로 점프 (choosing 도달 후)', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.selectChoice('Y');
     const state = player.getState();
     expect(state.nodeId).toBe('yesEnd');
@@ -190,6 +210,7 @@ describe('choice', () => {
 
   it('selectChoice(N) → N branch', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.selectChoice('N');
     const state = player.getState();
     expect(state.nodeId).toBe('noEnd');
@@ -199,19 +220,29 @@ describe('choice', () => {
 
   it('selectChoice 존재하지 않는 키 → 무시', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     // @ts-expect-error testing invalid key
     player.selectChoice('Z');
     expect(player.getState().phase).toBe('choosing');
   });
 
-  it('moveCursor(+1) → cursor 0→1', () => {
+  it('prompt typing/waiting 단계에서 selectChoice → 무시', () => {
     const player = new StoryPlayer(choiceScript);
+    // choice node 진입 직후 typing phase
+    player.selectChoice('Y');
+    expect(player.getState().phase).toBe('typing');
+  });
+
+  it('moveCursor(+1) → cursor 0→1 (choosing 에서만)', () => {
+    const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.moveCursor(1);
     expect(player.getState().cursor).toBe(1);
   });
 
   it('moveCursor(-1) → cursor 1→0', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.moveCursor(1); // 0→1
     player.moveCursor(-1); // 1→0
     expect(player.getState().cursor).toBe(0);
@@ -219,35 +250,65 @@ describe('choice', () => {
 
   it('moveCursor 경계 wrap: cursor=0, dir=-1 → options.length-1', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.moveCursor(-1);
-    expect(player.getState().cursor).toBe(1); // 2 options, wraps to 1
+    expect(player.getState().cursor).toBe(1);
   });
 
   it('moveCursor 경계 wrap: 마지막 cursor에서 +1 → 0', () => {
     const player = new StoryPlayer(choiceScript);
-    player.moveCursor(1); // 0→1 (last)
-    player.moveCursor(1); // 1→0 (wrap)
+    reachChoosing(player);
+    player.moveCursor(1);
+    player.moveCursor(1);
     expect(player.getState().cursor).toBe(0);
+  });
+
+  it('prompt typing 중 moveCursor → 무시', () => {
+    const player = new StoryPlayer(choiceScript);
+    const before = player.getState().cursor;
+    player.moveCursor(1);
+    expect(player.getState().cursor).toBe(before);
   });
 
   it('confirmChoice() cursor=0 → Y 확정', () => {
     const player = new StoryPlayer(choiceScript);
-    // cursor starts at 0 (Y)
+    reachChoosing(player);
     player.confirmChoice();
     expect(player.getState().nodeId).toBe('yesEnd');
   });
 
   it('confirmChoice() cursor=1 → N 확정', () => {
     const player = new StoryPlayer(choiceScript);
-    player.moveCursor(1); // cursor=1 (N)
+    reachChoosing(player);
+    player.moveCursor(1);
     player.confirmChoice();
     expect(player.getState().nodeId).toBe('noEnd');
   });
 
   it('advance() during choosing → 무반응', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.advance();
     expect(player.getState().phase).toBe('choosing');
+  });
+
+  it('getCurrentLine() typing 중 choice prompt 반환', () => {
+    const player = new StoryPlayer(choiceScript);
+    const l = player.getCurrentLine();
+    expect(l).not.toBeNull();
+    expect(l!.text).toBe('Choose?');
+  });
+
+  it('getVisibleLineText() choice prompt typing slice', () => {
+    const player = new StoryPlayer(choiceScript);
+    player.tick(60, 30); // 2 chars
+    expect(player.getVisibleLineText()).toBe('Ch');
+  });
+
+  it('getVisibleLineText() choice prompt waiting → 전체', () => {
+    const player = new StoryPlayer(choiceScript);
+    player.advance(); // typing → waiting
+    expect(player.getVisibleLineText()).toBe('Choose?');
   });
 });
 
@@ -336,6 +397,7 @@ describe('skipAll', () => {
 
   it('choosing phase에서 skipAll → done', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     player.skipAll();
     expect(player.getState().phase).toBe('done');
     expect(player.getState().doneTarget).toBe('HeroSelectScene');
@@ -416,11 +478,13 @@ describe('도우미 메서드', () => {
 
   it('getCurrentLine() choosing phase → null', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     expect(player.getCurrentLine()).toBeNull();
   });
 
   it('getChoiceOptions() choosing → 옵션 배열 반환', () => {
     const player = new StoryPlayer(choiceScript);
+    reachChoosing(player);
     const opts = player.getChoiceOptions();
     expect(opts).not.toBeNull();
     expect(opts!.length).toBe(2);
@@ -439,12 +503,15 @@ describe('도우미 메서드', () => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 describe('INTRO_SCRIPT 통합 테스트', () => {
-  it('전체 N 경로: n1(4줄) → n2 → N → no1(1줄) → end_menu → done(MenuScene)', () => {
+  it('전체 N 경로: n1(4줄) → n2(prompt→choosing) → N → no1(1줄) → bad_end → phase=game_over', () => {
     const player = new StoryPlayer(INTRO_SCRIPT);
 
     // n1: 4 lines
     drainNarration(player, 4);
     expect(player.getState().nodeId).toBe('n2');
+
+    // n2 prompt 타이핑
+    reachChoosing(player);
     expect(player.getState().phase).toBe('choosing');
 
     // n2: select N
@@ -454,9 +521,8 @@ describe('INTRO_SCRIPT 통합 테스트', () => {
     // no1: 1 line
     drainNarration(player, 1);
     const state = player.getState();
-    expect(state.nodeId).toBe('end_menu');
-    expect(state.phase).toBe('done');
-    expect(state.doneTarget).toBe('MenuScene');
+    expect(state.nodeId).toBe('bad_end');
+    expect(state.phase).toBe('game_over');
   });
 
   it('전체 Y 경로: n1(4줄) → n2 → Y → yes1(9줄) → obj → advance → end_play → done(HeroSelectScene)', () => {
@@ -466,7 +532,8 @@ describe('INTRO_SCRIPT 통합 테스트', () => {
     drainNarration(player, 4);
     expect(player.getState().nodeId).toBe('n2');
 
-    // n2: select Y
+    // n2: prompt 진행 후 Y
+    reachChoosing(player);
     player.selectChoice('Y');
     expect(player.getState().nodeId).toBe('yes1');
 
@@ -481,5 +548,73 @@ describe('INTRO_SCRIPT 통합 테스트', () => {
     expect(state.nodeId).toBe('end_play');
     expect(state.phase).toBe('done');
     expect(state.doneTarget).toBe('HeroSelectScene');
+  });
+
+  it('game_over 후 restart() → startId 처음부터 재시작', () => {
+    const player = new StoryPlayer(INTRO_SCRIPT);
+    drainNarration(player, 4);
+    reachChoosing(player);
+    player.selectChoice('N');
+    drainNarration(player, 1);
+    expect(player.getState().phase).toBe('game_over');
+
+    // 다시하기
+    player.restart();
+    const state = player.getState();
+    expect(state.nodeId).toBe('n1');
+    expect(state.phase).toBe('typing');
+    expect(state.lineIndex).toBe(0);
+    expect(state.charIndex).toBe(0);
+  });
+});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 10. game_over phase
+// ══════════════════════════════════════════════════════════════════════════════
+
+describe('game_over phase', () => {
+  const gameOverScript: StoryScript = {
+    startId: 'bad',
+    nodes: {
+      bad: {
+        id: 'bad', type: 'game_over',
+        title: 'GAME OVER', body: '망했다', retryLabel: '다시하기',
+      },
+    },
+  };
+
+  it('game_over 노드 진입 시 phase=game_over', () => {
+    const p = new StoryPlayer(gameOverScript);
+    expect(p.getState().phase).toBe('game_over');
+  });
+
+  it('getGameOver() 반환값 검증', () => {
+    const p = new StoryPlayer(gameOverScript);
+    const go = p.getGameOver();
+    expect(go).not.toBeNull();
+    expect(go!.title).toBe('GAME OVER');
+    expect(go!.body).toBe('망했다');
+    expect(go!.retryLabel).toBe('다시하기');
+  });
+
+  it('game_over 에서 advance/tick 는 상태 변경 없음', () => {
+    const p = new StoryPlayer(gameOverScript);
+    const before = p.getState();
+    p.advance();
+    p.tick(999, 30);
+    expect(p.getState()).toEqual(before);
+  });
+
+  it('restart() 호출 시 startId 로 리셋', () => {
+    const p = new StoryPlayer(gameOverScript);
+    p.restart();
+    // bad 는 single-node script 라 restart → 다시 game_over
+    expect(p.getState().phase).toBe('game_over');
+    expect(p.getState().nodeId).toBe('bad');
+  });
+
+  it('non-game_over phase 에서 getGameOver() → null', () => {
+    const p = new StoryPlayer(narrationScript);
+    expect(p.getGameOver()).toBeNull();
   });
 });
