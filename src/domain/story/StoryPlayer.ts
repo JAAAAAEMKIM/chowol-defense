@@ -26,6 +26,9 @@ export class StoryPlayer {
   private readonly script: StoryScript;
   private state: StoryState;
   private listeners: Set<StateListener> = new Set();
+  // 타자기 서브-문자 시간 누적. 매 프레임 deltaMs 가 msPerChar 보다 작아도
+  // 누적되어 결국 char 단위로 진행되도록 함.
+  private typingAccumMs: number = 0;
 
   constructor(script: StoryScript) {
     if (!script.nodes || Object.keys(script.nodes).length === 0) {
@@ -113,10 +116,16 @@ export class StoryPlayer {
   // ------------------------------------------------------------------ public API
 
   tick(deltaMs: number, msPerChar: number): void {
-    if (this.state.phase !== 'typing') return;
+    if (this.state.phase !== 'typing') {
+      this.typingAccumMs = 0;
+      return;
+    }
+    if (msPerChar <= 0) return;
 
-    const charsToAdd = Math.floor(deltaMs / msPerChar);
+    this.typingAccumMs += deltaMs;
+    const charsToAdd = Math.floor(this.typingAccumMs / msPerChar);
     if (charsToAdd <= 0) return;
+    this.typingAccumMs -= charsToAdd * msPerChar;
 
     const prev = this.state.charIndex;
     const next = Math.min(prev + charsToAdd, this.state.lineLength);
@@ -124,6 +133,7 @@ export class StoryPlayer {
 
     if (next >= this.state.lineLength) {
       this.state = { ...this.state, charIndex: this.state.lineLength, phase: 'waiting' };
+      this.typingAccumMs = 0;
     } else {
       this.state = { ...this.state, charIndex: next };
     }

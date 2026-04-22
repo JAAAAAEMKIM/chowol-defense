@@ -156,6 +156,8 @@ export class StoryScene extends Phaser.Scene {
         if (obj && this.lastPhase !== 'objective') {
           this.objective.show(obj.title, obj.body, () => this.player.advance());
         }
+        // DialogBox 이전 라인 잔존 방지 — 텍스트 비우기
+        this.dialog.renderVisibleText('');
         this.dialog.hideContinueIndicator();
         this.choice.hide();
         break;

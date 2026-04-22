@@ -34,21 +34,15 @@ export class ObjectiveModal {
     this.overlay.fillRect(0, 0, WIDTH, HEIGHT);
     this.overlay.setDepth(100);
 
-    // 중앙 카드 배경 (Graphics fallback — paper_special 대신 안정적으로)
+    // 중앙 카드 배경: Graphics 만 사용
+    // (paper_special 이미지는 코너 장식만 있는 9-slice 라 setDisplaySize 시
+    // 중앙이 비고 코너가 타일링되어 깨져보임. 순수 Graphics 가 안정적.)
     const cardGraphics = this.scene.add.graphics();
     cardGraphics.fillStyle(CARD_BG_COLOR, 1);
-    cardGraphics.fillRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT);
+    cardGraphics.fillRoundedRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 12);
     cardGraphics.lineStyle(CARD_BORDER_THICKNESS, CARD_BORDER_COLOR, 1);
-    cardGraphics.strokeRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT);
-
-    // paper_special 이미지가 있으면 카드 배경으로 사용 (선택적)
-    let cardBg: Phaser.GameObjects.GameObject = cardGraphics;
-    if (this.scene.textures.exists('paper_special')) {
-      const img = this.scene.add.image(0, 0, 'paper_special');
-      img.setDisplaySize(CARD_WIDTH, CARD_HEIGHT);
-      cardBg = img;
-      cardGraphics.destroy();
-    }
+    cardGraphics.strokeRoundedRect(-CARD_WIDTH / 2, -CARD_HEIGHT / 2, CARD_WIDTH, CARD_HEIGHT, 12);
+    const cardBg: Phaser.GameObjects.GameObject = cardGraphics;
 
     // 타이틀 텍스트
     const titleText = this.scene.add.text(0, -CARD_HEIGHT / 2 + 48, title, {
