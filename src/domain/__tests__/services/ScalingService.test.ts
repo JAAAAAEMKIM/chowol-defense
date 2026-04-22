@@ -67,6 +67,12 @@ describe('ScalingService', () => {
       expect(result.xp).toBe(20);
       expect(result.score).toBe(25);
     });
+
+    it('§4.4 applyElite multiplies xp by ELITE.xpMult (×2.0)', () => {
+      const base: EnemyBaseStats = { hp: 100, speed: 100, atk: 10, atkRange: 80, xp: 10, score: 10 };
+      const elite = ScalingService.applyElite(base);
+      expect(elite.xp).toBe(Math.floor(base.xp * 2.0));
+    });
   });
 
   describe('getEliteChance', () => {

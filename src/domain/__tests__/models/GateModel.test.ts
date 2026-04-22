@@ -76,4 +76,14 @@ describe('GateModel', () => {
     expect(actual).toBe(10);
     expect(gate.getHp()).toBe(1990);
   });
+
+  describe('§8.5 게이트 압박 상수 (GDD)', () => {
+    it('GATE.enemyAttackInterval은 1000ms (적이 1초마다 한 번 문 공격)', () => {
+      expect(GATE.enemyAttackInterval).toBe(1000);
+    });
+
+    it('GATE.naturalRegen은 0 (자연 회복 없음)', () => {
+      expect(GATE.naturalRegen).toBe(0);
+    });
+  });
 });

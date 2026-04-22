@@ -89,4 +89,18 @@ describe('SpawnScheduler Seed Events', () => {
     const type = scheduler.getEnemyType(ms, () => Math.random());
     expect(['basic', 'rush', 'tank', 'split', 'shifter', 'berserker', 'phantom', 'reflector', 'tunneler']).toContain(type);
   });
+
+  describe('§5 Rush 스웜 스폰 간격 ×0.5', () => {
+    it('rush_swarm 시드 이벤트 (cycle 2 phase 3): spawnModifierOverride 0.5 반영 — 기본 간격의 절반', () => {
+      // cycle 2 phase 1: base=max(500,1300)=1300, modifier=1.0 → 1300
+      // cycle 2 phase 3: rush_swarm → modifier=0.5 → floor(1300*0.5)=650
+      const normalInterval = scheduler.getSpawnInterval(2, 1);
+      const rushInterval = scheduler.getSpawnInterval(2, 3);
+      expect(rushInterval).toBe(Math.floor(normalInterval * 0.5));
+    });
+
+    it('rush_swarm 시드 이벤트 spawnModifierOverride=0.5: getSpawnInterval(2,3) < getSpawnInterval(2,1)', () => {
+      expect(scheduler.getSpawnInterval(2, 3)).toBeLessThan(scheduler.getSpawnInterval(2, 1));
+    });
+  });
 });

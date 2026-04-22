@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ScoreService } from '../../services/ScoreService';
+import { SCORE } from '../../constants/BalanceConstants';
 
 describe('ScoreService', () => {
   const svc = new ScoreService();
@@ -51,6 +52,24 @@ describe('ScoreService', () => {
 
     it('timeSurvivedMs=599999 → 0', () => {
       expect(svc.calculateBreakthroughBonus(599_999)).toBe(0);
+    });
+  });
+
+  describe('§9 점수 공식 GDD 정합성', () => {
+    it('엘리트 킬 스코어 = 기본 × SCORE.eliteMultiplier (2.5)', () => {
+      const base = svc.calculateKillScore(100, false);
+      const elite = svc.calculateKillScore(100, true);
+      expect(elite).toBe(base * SCORE.eliteMultiplier);
+    });
+
+    it('breakthrough 보너스는 599999ms에서 0, 600001ms에서 10000', () => {
+      expect(svc.calculateBreakthroughBonus(599_999)).toBe(0);
+      expect(svc.calculateBreakthroughBonus(600_001)).toBe(SCORE.breakthroughBonus);
+    });
+
+    it('timeWeightPhase2 (10분+)는 phase1의 5배 — 11분=900, 9분=540', () => {
+      expect(svc.calculateTimeScore(540_000)).toBe(540);  // 9분: 540s × 1
+      expect(svc.calculateTimeScore(660_000)).toBe(900);  // 11분: 600×1 + 60×5
     });
   });
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TunnelerBehavior } from '../../behaviors/TunnelerBehavior';
+import { SPECIAL_MECHANICS } from '../../constants/BalanceConstants';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
 
@@ -135,6 +136,28 @@ describe('TunnelerBehavior', () => {
       behavior.onDeath(state, actions);
       expect(actions.createPortal).not.toHaveBeenCalled();
       expect(actions.splitEnemy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('§4.5 Tunneler 포탈 상수 (GDD)', () => {
+    it('SPECIAL_MECHANICS.tunneler.portalHp는 50', () => {
+      expect(SPECIAL_MECHANICS.tunneler.portalHp).toBe(50);
+    });
+
+    it('SPECIAL_MECHANICS.tunneler.maxPortalPairs는 2', () => {
+      expect(SPECIAL_MECHANICS.tunneler.maxPortalPairs).toBe(2);
+    });
+
+    it('portalCreated 플래그로 포탈은 1회만 생성됨 (portalCreated=true 이후 미호출)', () => {
+      // maxPortalPairs 구현이 portalCreated 플래그 방식으로 1회 제한 적용됨
+      const state = makeState({ speed: 100 });
+      const actions1 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 3000, gateX: 50 }, actions1); // 300px → portal 생성
+      expect(actions1.createPortal).toHaveBeenCalledTimes(1);
+
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 3000, gateX: 50 }, actions2); // 이미 portalCreated=true
+      expect(actions2.createPortal).not.toHaveBeenCalled();
     });
   });
 });

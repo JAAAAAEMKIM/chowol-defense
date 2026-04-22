@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ReflectorBehavior } from '../../behaviors/ReflectorBehavior';
+import { SPECIAL_MECHANICS } from '../../constants/BalanceConstants';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
 
@@ -140,6 +141,24 @@ describe('ReflectorBehavior', () => {
       behavior.onDamaged(state, 20, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
       expect(actions.attackGate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('§4.5 Reflector 반사 비율 1.0 (GDD)', () => {
+    it('isReflecting({reflectActive: true})는 true', () => {
+      expect(behavior.isReflecting({ reflectActive: true })).toBe(true);
+    });
+
+    it('isReflecting({reflectActive: false})는 false', () => {
+      expect(behavior.isReflecting({ reflectActive: false })).toBe(false);
+    });
+
+    it('isReflecting({})는 false (undefined → 미반사)', () => {
+      expect(behavior.isReflecting({})).toBe(false);
+    });
+
+    it('SPECIAL_MECHANICS.reflector.reflectRatio는 1.0 (100% 반사)', () => {
+      expect(SPECIAL_MECHANICS.reflector.reflectRatio).toBe(1.0);
     });
   });
 });

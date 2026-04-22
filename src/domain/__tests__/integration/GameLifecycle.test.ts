@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { GameController } from '../../services/GameController';
 import type { GameEvent } from '../../services/GameController';
 import { CYCLE } from '../../constants/BalanceConstants';
@@ -89,25 +89,40 @@ describe('Category 1: 게임 라이프사이클', () => {
   }, 15000);
 
   it('1.5 마일스톤 레벨에서 isMilestone=true 이벤트 발생', () => {
-    const gc = createGame('knight');
-    const maxMs = 5 * 60 * 1000;
-    const allEvents = tickUntilGameOver(gc, maxMs, 200);
+    // 결정론적 시뮬레이션을 위해 Math.random 을 시드 기반 LCG 로 고정
+    // (과거 Math.random 변동성 때문에 간헐 실패 발생)
+    let state = 42;
+    const spy = vi.spyOn(Math, 'random').mockImplementation(() => {
+      state = (state * 9301 + 49297) % 233280;
+      return state / 233280;
+    });
 
-    // 게임 중 level_up 이벤트 확인
-    const levelUpEvents = allEvents.filter(e => e.type === 'level_up');
-    expect(levelUpEvents.length).toBeGreaterThan(0);
+    try {
+      const gc = createGame('knight');
+      const maxMs = 5 * 60 * 1000;
+      const allEvents = tickUntilGameOver(gc, maxMs, 200);
 
-    // 마일스톤 이벤트가 있으면 레벨이 5의 배수여야 함
-    const milestoneEvents = allEvents.filter(
-      e => e.type === 'level_up' && (e as any).isMilestone === true,
-    );
-    for (const evt of milestoneEvents) {
-      if (evt.type === 'level_up') {
-        expect(evt.newLevel % 5).toBe(0);
+      // 게임 중 level_up 이벤트 확인
+      const levelUpEvents = allEvents.filter(e => e.type === 'level_up');
+      expect(levelUpEvents.length).toBeGreaterThan(0);
+
+      // 마일스톤 이벤트가 있으면 레벨이 5의 배수여야 함
+      const milestoneEvents = allEvents.filter(
+        e => e.type === 'level_up' && (e as any).isMilestone === true,
+      );
+      for (const evt of milestoneEvents) {
+        if (evt.type === 'level_up') {
+          expect(evt.newLevel % 5).toBe(0);
+        }
       }
+    } finally {
+      spy.mockRestore();
     }
-    // 마일스톤 없이 게임이 끝났을 수도 있으므로 level_up 존재 자체를 검증
   }, 30000);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   it('1.6 게이트 HP 0 → game_over 이벤트', () => {
     const gc = createGame('knight');

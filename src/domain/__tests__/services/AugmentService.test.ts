@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AugmentService } from '../../services/AugmentService';
-import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../data/AugmentData';
+import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS, getAugmentsByTier } from '../../data/AugmentData';
 
 describe('AugmentService', () => {
   let svc: AugmentService;
@@ -221,6 +221,31 @@ describe('AugmentService', () => {
 
     it('level=0 → false', () => {
       expect(svc.isMilestoneLevel(0)).toBe(false);
+    });
+  });
+
+  // ─── §7.3 증강 선택 중복 제외 ─────────────────────────────────────────────────
+
+  describe('§7.3 getChoices 중복 제외', () => {
+    it('silver 전부 소유 시 선택지 0개 반환', () => {
+      const allSilver = getAugmentsByTier('silver').map(a => a.id);
+      // level=5, rng=0.0 → silver 티어 선택
+      const choices = svc.getChoices(5, allSilver, () => 0);
+      expect(choices.length).toBe(0);
+    });
+
+    it('일부만 소유 시 해당 항목이 선택지에 포함되지 않음', () => {
+      const allSilver = getAugmentsByTier('silver').map(a => a.id);
+      const owned = allSilver.slice(0, 3);
+      const choices = svc.getChoices(5, owned, () => 0);
+      for (const c of choices) {
+        expect(owned).not.toContain(c.id);
+      }
+    });
+
+    it('최대 3개 반환', () => {
+      const choices = svc.getChoices(5, [], () => 0.1);
+      expect(choices.length).toBeLessThanOrEqual(3);
     });
   });
 });
