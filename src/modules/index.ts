@@ -6,8 +6,6 @@ export type { GameModuleDeps } from './GameModule';
 
 export { CombatController } from './CombatController';
 
-export { EnemyController } from './EnemyController';
-export type { EnemyPool, EnemyControllerDeps } from './EnemyController';
 
 export { WaveController } from './WaveController';
 export type { WaveConfig, WaveControllerDeps } from './WaveController';

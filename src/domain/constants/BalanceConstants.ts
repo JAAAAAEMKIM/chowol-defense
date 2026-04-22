@@ -18,7 +18,7 @@ export const HERO_CONFIGS: Record<string, { baseStats: HeroBaseStats; attackType
     baseStats: {
       hp: 350, atk: 28, atkSpeed: 1.2,
       critChance: 0.15, critDamage: 2.0,
-      def: 0, range: 350,
+      def: 0, range: 550,  // 맵 중간까지 도달 (hero x=110, mid=640)
     },
     attackType: 'ranged_single',
   },

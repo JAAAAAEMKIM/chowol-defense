@@ -6,12 +6,9 @@ import { GAME_CONFIG } from './Constants';
 import BootScene from '../scenes/BootScene';
 import MenuScene from '../scenes/MenuScene';
 import HeroSelectScene from '../scenes/HeroSelectScene';
-import GameScene from '../scenes/GameScene';
-import UIScene from '../scenes/UIScene';
 import GameOverScene from '../scenes/GameOverScene';
-import PracticeScene from '../scenes/PracticeScene';
 import { GamePhaserScene } from '../presentation/GamePhaserScene';
-import { PracticeScene as PresentationPracticeScene } from '../presentation/PracticeScene';
+import { PracticeScene } from '../presentation/PracticeScene';
 
 export const phaserConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -30,7 +27,7 @@ export const phaserConfig: Phaser.Types.Core.GameConfig = {
       debug: import.meta.env.DEV,
     },
   },
-  scene: [BootScene, MenuScene, HeroSelectScene, GameScene, UIScene, GameOverScene, PracticeScene, GamePhaserScene, PresentationPracticeScene],
+  scene: [BootScene, MenuScene, HeroSelectScene, GamePhaserScene, GameOverScene, PracticeScene],
   render: {
     pixelArt: false,
     antialias: true,

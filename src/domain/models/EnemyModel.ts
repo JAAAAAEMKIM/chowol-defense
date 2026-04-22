@@ -168,6 +168,10 @@ export class EnemyModel {
     return this.statusEffects.some(e => e.type === 'slow');
   }
 
+  hasBurn(): boolean {
+    return this.statusEffects.some(e => e.type === 'burn');
+  }
+
   private _recalculateSpeed(): void {
     if (this.isFrozen()) {
       this.speed = 0;

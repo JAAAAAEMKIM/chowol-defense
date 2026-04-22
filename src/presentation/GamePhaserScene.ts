@@ -1,17 +1,62 @@
-// GamePhaserScene - Thin presentation layer over the domain GameController
+// GamePhaserScene - Full-featured presentation layer over domain GameController
+// Includes all visuals from old GameScene, BaseGameScene, and UIScene (inline HUD)
 
 import Phaser from 'phaser';
 import { GameController } from '../domain/services/GameController';
 import type { GameEvent } from '../domain/services/GameController';
-import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
-import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
+import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LANE_DIVIDER_Y, LAYOUT } from '../config/Constants';
+import { LAYOUT as DOMAIN_LAYOUT, STAT_UPGRADES, AUGMENT_CONFIG } from '../domain/constants/BalanceConstants';
+import { EffectSystem } from '../systems/EffectSystem';
+import { getSkill, getSkillsForHero } from '../data/SkillData';
+import { getAugmentsByTier } from '../data/AugmentData';
+import type { SkillKey } from '../data/SkillData';
+import type { Lane, AugmentTier, StatUpgrade, Augment } from '../domain/interfaces/types';
+
+// ==============================
+// Skill button type
+// ==============================
+interface SkillButton {
+  key: SkillKey;
+  container: Phaser.GameObjects.Container;
+  background: Phaser.GameObjects.Image;
+  cooldownOverlay: Phaser.GameObjects.Graphics;
+  cooldownText: Phaser.GameObjects.Text;
+  keyLabel: Phaser.GameObjects.Text;
+}
 
 export class GamePhaserScene extends Phaser.Scene {
+  // Domain
   protected gameController!: GameController;
-  private heroSprite!: Phaser.GameObjects.Sprite;
-  private enemySprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
-  private enemyHealthBars: Map<string, Phaser.GameObjects.Graphics> = new Map();
+
+  // Visual Systems
+  protected effectSystem!: EffectSystem;
+
+  // Sprites
+  protected heroSprite!: Phaser.GameObjects.Sprite;
+  protected enemySprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  protected enemyHealthBars: Map<string, Phaser.GameObjects.Graphics> = new Map();
+
+  // Wall
   private wallGraphics!: Phaser.GameObjects.Graphics;
+
+  // HUD Elements
+  private hudTexts!: {
+    time: Phaser.GameObjects.Text;
+    wave: Phaser.GameObjects.Text;
+    level: Phaser.GameObjects.Text;
+    score: Phaser.GameObjects.Text;
+    kills: Phaser.GameObjects.Text;
+  };
+  private hpBarFill!: Phaser.GameObjects.Image;
+  private xpBarFill!: Phaser.GameObjects.Image;
+  private skillButtons: SkillButton[] = [];
+  private bottomBar!: Phaser.GameObjects.Graphics;
+
+  // Lane indicator graphics
+  private laneIndicators: Map<Lane, Phaser.GameObjects.Graphics> = new Map();
+
+  // Hero movement animation tracking
+  private isMovingLane: boolean = false;
 
   constructor() {
     super({ key: 'GamePhaserScene' });
@@ -22,26 +67,39 @@ export class GamePhaserScene extends Phaser.Scene {
   }
 
   create() {
+    // Initialize effect system
+    this.effectSystem = new EffectSystem(this);
+
+    // Create background with decorations
     this.createBackground();
+    this.createDecorations();
+
+    // Lane visuals
+    this.createLaneVisuals();
+
+    // Wall
     this.createWall();
 
-    const heroType = this.gameController.getHeroType();
-    const heroTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-    const heroX = DOMAIN_LAYOUT.wallX + DOMAIN_LAYOUT.heroXOffset;
-    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
-    this.heroSprite.setDepth(10);
+    // Floor tiles in hero area
+    this.createFloorTiles();
 
-    try {
-      if (this.anims.exists(`${heroType}_idle`)) {
-        this.heroSprite.play(`${heroType}_idle`);
-      }
-    } catch (_e) { /* animation may not exist */ }
+    // Tower sprites at wall
+    this.createTowers();
 
+    // Hero
+    this.createHero();
+
+    // HUD (inline, no separate UIScene)
+    this.createHUD();
+
+    // Lane controls (mobile)
+    this.createLaneControls();
+
+    // Input
     this.setupInput();
 
-    if (this.scene.get('UIScene')) {
-      this.scene.launch('UIScene');
-    }
+    // Visibility handler
+    this.setupVisibilityHandler();
   }
 
   update(_time: number, delta: number) {
@@ -51,9 +109,421 @@ export class GamePhaserScene extends Phaser.Scene {
     this.processEvents(result.events);
     this.syncEnemies();
     this.syncHero();
+    this.updateHUD();
+    this.updateWallVisual();
   }
 
-  protected processEvents(events: GameEvent[]) {
+  // =============================================
+  // BACKGROUND (from old GameScene + BaseGameScene)
+  // =============================================
+
+  protected createBackground(): void {
+    const bg = this.add.graphics();
+    bg.setDepth(-1);
+
+    // UI Area (top 30%)
+    bg.fillStyle(0x1a1a2e, 1);
+    bg.fillRect(0, 0, GAME_CONFIG.WIDTH, LAYOUT.UI_AREA_PX);
+
+    bg.fillStyle(0x16213e, 0.8);
+    bg.fillRect(0, LAYOUT.UI_AREA_PX - 40, GAME_CONFIG.WIDTH, 40);
+
+    // Game Area (bottom 70%) - 3 lane colors
+    const gameStartY = LAYOUT.GAME_AREA_START_Y;
+    const laneHeight = LAYOUT.GAME_AREA_PX / 3;
+    const colors = [0x3d6b3d, 0x4a7a4a, 0x3d6b3d];
+
+    LANE_ORDER.forEach((_lane, index) => {
+      const y = gameStartY + index * laneHeight;
+      bg.fillStyle(colors[index], 1);
+      bg.fillRect(0, y, GAME_CONFIG.WIDTH, laneHeight);
+    });
+
+    // Grass texture lines
+    bg.lineStyle(1, 0x2d5a2d, 0.3);
+    for (let i = 0; i < GAME_CONFIG.WIDTH; i += 40) {
+      for (let j = gameStartY + 20; j < GAME_CONFIG.HEIGHT - 20; j += 30) {
+        const offset = (j % 60 === 0) ? 20 : 0;
+        bg.lineBetween(i + offset, j, i + offset + 15, j - 8);
+        bg.lineBetween(i + offset, j, i + offset + 10, j - 12);
+      }
+    }
+
+    // Divider line between UI area and game area
+    bg.lineStyle(3, 0x444466, 0.8);
+    bg.lineBetween(0, gameStartY, GAME_CONFIG.WIDTH, gameStartY);
+  }
+
+  private createDecorations(): void {
+    this.createClouds();
+    this.createBackgroundBuildings();
+    this.createTrees();
+    this.createRocks();
+  }
+
+  private createClouds(): void {
+    const cloudData = [
+      { x: 150, y: 80, key: 'cloud1', scale: 0.35 },
+      { x: 450, y: 50, key: 'cloud2', scale: 0.3 },
+      { x: 750, y: 100, key: 'cloud3', scale: 0.4 },
+      { x: 1050, y: 60, key: 'cloud1', scale: 0.32 },
+    ];
+
+    cloudData.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const cloud = this.add.sprite(data.x, data.y, data.key);
+        cloud.setScale(data.scale);
+        cloud.setDepth(5);
+
+        this.tweens.add({
+          targets: cloud,
+          x: cloud.x + 40,
+          duration: 10000 + Math.random() * 5000,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+  }
+
+  private createBackgroundBuildings(): void {
+    const houseData = [
+      { x: 200, y: LAYOUT.UI_AREA_PX - 10, key: 'house1', scale: 0.4 },
+      { x: 400, y: LAYOUT.UI_AREA_PX - 5, key: 'house2', scale: 0.35 },
+      { x: 650, y: LAYOUT.UI_AREA_PX - 8, key: 'house3', scale: 0.38 },
+      { x: 950, y: LAYOUT.UI_AREA_PX - 12, key: 'house1', scale: 0.36 },
+      { x: 1150, y: LAYOUT.UI_AREA_PX - 6, key: 'house2', scale: 0.32 },
+    ];
+
+    houseData.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const house = this.add.sprite(data.x, data.y, data.key);
+        house.setScale(data.scale);
+        house.setDepth(2);
+        house.setOrigin(0.5, 1);
+      }
+    });
+  }
+
+  private createTrees(): void {
+    if (!this.textures.exists('bushes')) return;
+
+    const treePositions = [
+      { x: 80, y: LAYOUT.UI_AREA_PX + 20, frame: 0, scale: 0.5 },
+      { x: 280, y: LAYOUT.UI_AREA_PX + 15, frame: 1, scale: 0.45 },
+      { x: 520, y: LAYOUT.UI_AREA_PX + 25, frame: 2, scale: 0.48 },
+      { x: 780, y: LAYOUT.UI_AREA_PX + 18, frame: 3, scale: 0.42 },
+      { x: 1000, y: LAYOUT.UI_AREA_PX + 22, frame: 0, scale: 0.46 },
+      { x: 1200, y: LAYOUT.UI_AREA_PX + 20, frame: 1, scale: 0.44 },
+    ];
+
+    treePositions.forEach((data) => {
+      const tree = this.add.sprite(data.x, data.y, 'bushes', data.frame);
+      tree.setScale(data.scale);
+      tree.setDepth(1);
+      tree.setOrigin(0.5, 1);
+    });
+  }
+
+  private createRocks(): void {
+    const rockPositions = [
+      { x: 350, y: LANES['top'].y + 50, key: 'rock1', scale: 0.5 },
+      { x: 750, y: LANES['top'].y + 45, key: 'rock2', scale: 0.45 },
+      { x: 500, y: LANES['mid'].y + 55, key: 'rock1', scale: 0.48 },
+      { x: 950, y: LANES['mid'].y + 50, key: 'rock2', scale: 0.42 },
+      { x: 400, y: LANES['bottom'].y + 60, key: 'rock2', scale: 0.46 },
+      { x: 850, y: LANES['bottom'].y + 52, key: 'rock1', scale: 0.44 },
+    ];
+
+    rockPositions.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const rock = this.add.sprite(data.x, data.y, data.key);
+        rock.setScale(data.scale);
+        rock.setDepth(0);
+        rock.setOrigin(0.5, 1);
+      }
+    });
+  }
+
+  // =============================================
+  // LANE VISUALS (from old BaseGameScene)
+  // =============================================
+
+  private createLaneVisuals(): void {
+    const graphics = this.add.graphics();
+    graphics.setDepth(1);
+
+    graphics.lineStyle(2, 0x555555, 0.5);
+    graphics.lineBetween(0, LANES.top.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.top.y + LAYOUT.GAME_AREA_PX / 6);
+    graphics.lineBetween(0, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6);
+
+    // Lane labels
+    const laneNames = ['TOP', 'MID', 'BOT'];
+    LANE_ORDER.forEach((lane, index) => {
+      const y = LANES[lane].y;
+      const label = this.add.text(GAME_CONFIG.WIDTH - 50, y, laneNames[index], {
+        font: 'bold 14px Arial',
+        color: '#888888',
+      });
+      label.setOrigin(0.5, 0.5);
+      label.setAlpha(0.6);
+    });
+  }
+
+  // =============================================
+  // WALL (from old BaseGameScene + GameScene)
+  // =============================================
+
+  protected createWall(): void {
+    const wallX = DOMAIN_LAYOUT.wallX;
+
+    const wall = this.add.graphics();
+    wall.setDepth(5);
+
+    // Main wall
+    wall.fillStyle(0x8b4513, 1);
+    wall.fillRect(0, LAYOUT.GAME_AREA_START_Y, wallX, LAYOUT.GAME_AREA_PX);
+
+    // Border
+    wall.lineStyle(3, 0x654321, 1);
+    wall.strokeRect(0, LAYOUT.GAME_AREA_START_Y, wallX, LAYOUT.GAME_AREA_PX);
+
+    // Decorative horizontal lines
+    wall.lineStyle(2, 0x654321, 0.5);
+    for (let y = LAYOUT.GAME_AREA_START_Y + 40; y < GAME_CONFIG.HEIGHT; y += 40) {
+      wall.lineBetween(5, y, wallX - 5, y);
+    }
+
+    // Wall overlay graphics (for HP bar updates)
+    this.wallGraphics = this.add.graphics();
+    this.wallGraphics.setDepth(10);
+  }
+
+  private createFloorTiles(): void {
+    if (!this.textures.exists('floor_tiles')) return;
+
+    const tileSize = 64;
+    const heroAreaWidth = DOMAIN_LAYOUT.wallX + 60;
+    const startY = LAYOUT.GAME_AREA_START_Y;
+    const endY = GAME_CONFIG.HEIGHT;
+
+    for (let x = 0; x < heroAreaWidth; x += tileSize) {
+      for (let y = startY; y < endY; y += tileSize) {
+        const tile = this.add.sprite(x + tileSize / 2, y + tileSize / 2, 'floor_tiles', 0);
+        tile.setDepth(0);
+        tile.setScale(1);
+      }
+    }
+  }
+
+  private createTowers(): void {
+    if (!this.textures.exists('tower')) return;
+
+    const wallX = DOMAIN_LAYOUT.wallX;
+    LANE_ORDER.forEach((lane) => {
+      const y = LANES[lane].y;
+      const tower = this.add.sprite(wallX + 50, y, 'tower');
+      tower.setScale(0.525);
+      tower.setDepth(3);
+      tower.setOrigin(0.5, 0.5);
+    });
+  }
+
+  private updateWallVisual(): void {
+    this.wallGraphics.clear();
+
+    const gate = this.gameController.getGate();
+    const healthPercent = gate.getHp() / gate.getMaxHp();
+    const wallX = DOMAIN_LAYOUT.wallX;
+    const gameStartY = LAYOUT.GAME_AREA_START_Y;
+
+    // Subtle wall zone indicator
+    this.wallGraphics.fillStyle(0x2a1a0a, 0.4);
+    this.wallGraphics.fillRect(0, gameStartY, wallX + 60, LAYOUT.GAME_AREA_PX);
+
+    // Gate HP bar at top
+    const barWidth = 200;
+    const barHeight = 16;
+    const barX = 10;
+    const barY = 10;
+
+    this.wallGraphics.fillStyle(0x333333, 0.9);
+    this.wallGraphics.fillRect(barX, barY, barWidth, barHeight);
+
+    const healthColor = healthPercent > 0.5 ? 0x4CAF50 : healthPercent > 0.25 ? 0xFFC107 : 0xF44336;
+    this.wallGraphics.fillStyle(healthColor, 1);
+    this.wallGraphics.fillRect(barX, barY, barWidth * healthPercent, barHeight);
+
+    this.wallGraphics.lineStyle(2, 0xffffff, 0.6);
+    this.wallGraphics.strokeRect(barX, barY, barWidth, barHeight);
+
+    // HP text
+    const hpText = `GATE: ${Math.ceil(gate.getHp())} / ${gate.getMaxHp()}`;
+    const existingText = this.children.getByName('wallHpText') as Phaser.GameObjects.Text;
+    if (existingText) {
+      existingText.setText(hpText);
+    } else {
+      const text = this.add.text(barX + barWidth + 10, barY + barHeight / 2, hpText, {
+        font: 'bold 14px Arial',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 2,
+      });
+      text.setOrigin(0, 0.5);
+      text.setName('wallHpText');
+      text.setDepth(10);
+    }
+  }
+
+  // =============================================
+  // HERO (from old BaseGameScene + GameScene)
+  // =============================================
+
+  private createHero(): void {
+    const heroType = this.gameController.getHeroType();
+    const heroTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    const heroX = DOMAIN_LAYOUT.wallX + DOMAIN_LAYOUT.heroXOffset;
+
+    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
+    this.heroSprite.setDepth(10);
+    this.heroSprite.setScale(0.75);
+
+    const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    if (this.anims.exists(idleAnimKey)) {
+      this.heroSprite.play(idleAnimKey);
+    }
+  }
+
+  // =============================================
+  // INPUT (from old BaseGameScene + GameScene)
+  // =============================================
+
+  protected setupInput(): void {
+    // Lane movement (keyboard)
+    this.input.keyboard?.on('keydown-UP', () => this.moveHeroUp());
+    this.input.keyboard?.on('keydown-DOWN', () => this.moveHeroDown());
+
+    // Skills (keyboard)
+    this.input.keyboard?.on('keydown-Q', () => this.tryUseSkill('Q'));
+    this.input.keyboard?.on('keydown-W', () => this.tryUseSkill('W'));
+    this.input.keyboard?.on('keydown-E', () => this.tryUseSkill('E'));
+    this.input.keyboard?.on('keydown-R', () => this.tryUseSkill('R'));
+
+    // Touch/click lane movement
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      // Ignore bottom UI area
+      if (pointer.y > LAYOUT.BOTTOM_UI_START_Y - 10) return;
+
+      const y = pointer.y;
+      if (y < LANE_DIVIDER_Y[0]) {
+        this.moveToLane('top');
+      } else if (y < LANE_DIVIDER_Y[1]) {
+        this.moveToLane('mid');
+      } else if (y < LAYOUT.BOTTOM_UI_START_Y - 10) {
+        this.moveToLane('bottom');
+      }
+    });
+  }
+
+  private moveHeroUp(): void {
+    if (this.isMovingLane) return;
+    this.gameController.moveHeroUp();
+    this.animateHeroMove();
+  }
+
+  private moveHeroDown(): void {
+    if (this.isMovingLane) return;
+    this.gameController.moveHeroDown();
+    this.animateHeroMove();
+  }
+
+  private moveToLane(lane: Lane): void {
+    if (this.isMovingLane) return;
+    const currentLane = this.gameController.getHeroLane();
+    if (lane === currentLane) return;
+
+    const lanes: Lane[] = ['top', 'mid', 'bottom'];
+    const currentIdx = lanes.indexOf(currentLane);
+    const targetIdx = lanes.indexOf(lane);
+
+    if (targetIdx < currentIdx) {
+      for (let i = 0; i < currentIdx - targetIdx; i++) {
+        this.gameController.moveHeroUp();
+      }
+    } else {
+      for (let i = 0; i < targetIdx - currentIdx; i++) {
+        this.gameController.moveHeroDown();
+      }
+    }
+    this.animateHeroMove();
+  }
+
+  private animateHeroMove(): void {
+    const lane = this.gameController.getHeroLane();
+    const targetY = LANES[lane].y;
+
+    this.isMovingLane = true;
+    this.tweens.add({
+      targets: this.heroSprite,
+      y: targetY,
+      duration: 150,
+      ease: 'Power2',
+      onComplete: () => {
+        this.isMovingLane = false;
+      },
+    });
+
+    this.updateLaneIndicators();
+  }
+
+  private setupVisibilityHandler(): void {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        // Could pause game here
+      }
+    });
+  }
+
+  // =============================================
+  // SKILL USAGE
+  // =============================================
+
+  private tryUseSkill(key: SkillKey): void {
+    const used = this.gameController.useSkill(key);
+    if (used) {
+      this.showSkillEffect(key);
+    }
+  }
+
+  private showSkillEffect(key: SkillKey): void {
+    const heroType = this.gameController.getHeroType();
+    const heroX = this.heroSprite.x;
+    const heroY = this.heroSprite.y;
+    const lane = this.gameController.getHeroLane();
+
+    if (heroType === 'knight') {
+      switch (key) {
+        case 'Q': this.effectSystem.showKnightQEffect(heroX, heroY, lane); break;
+        case 'W': this.effectSystem.showKnightWEffect(heroX, heroY); break;
+        case 'E': this.effectSystem.showKnightEEffect(heroY); break;
+        case 'R': this.effectSystem.showKnightREffect(); break;
+      }
+    } else {
+      switch (key) {
+        case 'Q': this.effectSystem.showArcherQEffect(heroX, heroY); break;
+        case 'W': this.effectSystem.showArcherWEffect(heroX, heroY); break;
+        case 'E': this.effectSystem.showArcherEEffect(); break;
+        case 'R': this.effectSystem.showArcherREffect(); break;
+      }
+    }
+  }
+
+  // =============================================
+  // EVENT PROCESSING
+  // =============================================
+
+  protected processEvents(events: GameEvent[]): void {
     for (const event of events) {
       switch (event.type) {
         case 'enemy_spawned':
@@ -66,13 +536,13 @@ export class GamePhaserScene extends Phaser.Scene {
           this.onEnemyKilled(event);
           break;
         case 'gate_damaged':
-          // Flash gate red — visual only
+          this.onGateDamaged();
           break;
         case 'hero_attack':
-          // Play attack animation — future enhancement
+          this.playHeroAttack(event.targetId);
           break;
         case 'level_up':
-          // Show level up effect; if milestone, show augment selection
+          this.onLevelUp(event.newLevel, event.isMilestone);
           break;
         case 'game_over':
           this.scene.start('GameOverScene', {
@@ -81,83 +551,204 @@ export class GamePhaserScene extends Phaser.Scene {
           });
           break;
         case 'enemy_split':
-          // Children already spawned in domain, will appear on next sync
+          // Children already in domain, will appear via syncEnemies
           break;
         case 'lane_shift':
-          // Sprite position updated on sync
+          // Sprite position synced each frame
           break;
         case 'berserk':
           this.onBerserk(event.enemyId);
           break;
         case 'clone_spawned':
+          this.onCloneSpawned(event.cloneId);
+          break;
         case 'reflect_start':
+          this.onReflectStart(event.enemyId);
+          break;
         case 'reflect_end':
+          this.onReflectEnd(event.enemyId);
+          break;
         case 'portal_created':
-          // Future visual enhancements
+          this.onPortalCreated(event.position, event.lane);
           break;
       }
     }
   }
 
-  private onEnemySpawned(event: { enemyId: string; enemyType: string; isElite: boolean; x: number; y: number }) {
-    const textureMap: Record<string, string> = {
-      basic: 'enemy_basic',
-      rush: 'enemy_rush',
-      tank: 'enemy_tank',
-      split: 'enemy_split',
-      split_child: 'enemy_basic',
-      shifter: 'enemy_basic',
-      berserker: 'enemy_basic',
-      phantom: 'enemy_basic',
-      reflector: 'enemy_basic',
-      tunneler: 'enemy_basic',
-    };
-    const texture = textureMap[event.enemyType] || 'enemy_basic';
+  // =============================================
+  // ENEMY SPAWN (from old GameScene.spawnEnemy)
+  // =============================================
 
-    const sprite = this.add.sprite(event.x, event.y, texture);
+  private onEnemySpawned(event: { enemyId: string; enemyType: string; isElite: boolean; x: number; y: number }): void {
+    const runKeyMap: Record<string, string> = {
+      basic: 'enemy_basic_run',
+      rush: 'enemy_rush_run',
+      tank: 'enemy_tank_run',
+      split: 'enemy_split_run',
+      split_child: 'enemy_basic_run',
+      shifter: 'enemy_basic_run',
+      berserker: 'enemy_tank_run',
+      phantom: 'enemy_split_run',
+      reflector: 'enemy_rush_run',
+      tunneler: 'enemy_tank_run',
+    };
+
+    const runKey = runKeyMap[event.enemyType] || 'enemy_basic_run';
+    const fallbackKey = `enemy_${event.enemyType}`;
+    const textureKey = this.textures.exists(runKey) ? runKey : (this.textures.exists(fallbackKey) ? fallbackKey : 'enemy_basic_run');
+
+    const sprite = this.add.sprite(event.x, event.y, textureKey);
     sprite.setDepth(5);
+    sprite.setFlipX(true);
+
+    // Scale: 0.525 for animated sprites, 1.5 for fallback
+    const useAnimated = this.textures.exists(runKey);
+    const baseScale = useAnimated ? 0.525 : 1.5;
 
     if (event.isElite) {
       sprite.setTint(COLORS.ELITE_TINT);
-      sprite.setScale(1.2);
+      sprite.setScale(baseScale * 1.5);
+    } else {
+      sprite.setScale(baseScale);
+    }
+
+    // Play run animation
+    if (this.anims.exists(runKey)) {
+      sprite.play(runKey);
     }
 
     this.enemySprites.set(event.enemyId, sprite);
 
+    // Health bar
     const healthBar = this.add.graphics();
-    healthBar.setDepth(6);
+    healthBar.setDepth(15);
     this.enemyHealthBars.set(event.enemyId, healthBar);
   }
 
-  private onEnemyDamaged(event: { enemyId: string; damage: number; isCrit: boolean }) {
+  // =============================================
+  // ENEMY DAMAGED (from old BaseGameScene)
+  // =============================================
+
+  private onEnemyDamaged(event: { enemyId: string; damage: number; isCrit: boolean }): void {
     const sprite = this.enemySprites.get(event.enemyId);
     if (!sprite) return;
 
-    sprite.setTint(0xffffff);
-    this.time.delayedCall(100, () => {
-      if (sprite.active) sprite.clearTint();
-    });
+    // Damage number via EffectSystem
+    this.effectSystem.showDamageNumber(sprite.x, sprite.y - 30, event.damage, event.isCrit);
 
-    const color = event.isCrit ? '#ffff00' : '#ffffff';
-    const text = this.add.text(sprite.x, sprite.y - 40, `${event.damage}`, {
-      fontSize: event.isCrit ? '18px' : '14px',
-      color,
-      fontStyle: event.isCrit ? 'bold' : 'normal',
-    });
-    text.setDepth(20);
+    // Hit feedback: white flash + knockback
+    sprite.setTint(0xffffff);
+    const knockbackDist = event.isCrit ? 25 : 12;
 
     this.tweens.add({
-      targets: text,
-      y: text.y - 30,
-      alpha: 0,
-      duration: 600,
-      onComplete: () => text.destroy(),
+      targets: sprite,
+      x: sprite.x + knockbackDist,
+      duration: 80,
+      ease: 'Power2',
+      yoyo: true,
+      onComplete: () => {
+        if (sprite.active) {
+          this.restoreEnemyTint(event.enemyId);
+        }
+      },
     });
+
+    // Extra bounce on crit
+    if (event.isCrit) {
+      this.tweens.add({
+        targets: sprite,
+        y: sprite.y - 5,
+        duration: 50,
+        yoyo: true,
+        repeat: 2,
+      });
+    }
+
+    // Archer projectile trail
+    if (this.gameController.getHeroType() === 'archer') {
+      this.showProjectileTrail(sprite.x, sprite.y);
+    }
   }
 
-  private onEnemyKilled(event: { enemyId: string }) {
+  private showProjectileTrail(targetX: number, targetY: number): void {
+    const heroX = this.heroSprite.x;
+    const heroY = this.heroSprite.y;
+
+    // Main projectile
+    if (this.textures.exists('arrow')) {
+      const proj = this.add.sprite(heroX, heroY, 'arrow');
+      proj.setDepth(20);
+      proj.setScale(0.8);
+      const angle = Math.atan2(targetY - heroY, targetX - heroX);
+      proj.setRotation(angle);
+
+      this.tweens.add({
+        targets: proj,
+        x: targetX,
+        y: targetY,
+        duration: 150,
+        onComplete: () => {
+          this.effectSystem.showImpact(targetX, targetY, { scale: 0.8 });
+          proj.destroy();
+        },
+      });
+
+      // Trail sparks
+      const trailCount = 3;
+      for (let i = 0; i < trailCount; i++) {
+        if (this.textures.exists('spark_0')) {
+          const trail = this.add.sprite(heroX, heroY, 'spark_0');
+          trail.setDepth(19);
+          trail.setScale(0.3 - i * 0.05);
+          trail.setAlpha(0.7 - i * 0.15);
+          trail.setTint(0xffaa00);
+
+          this.tweens.add({
+            targets: trail,
+            x: targetX,
+            y: targetY,
+            duration: 150 + i * 30,
+            onComplete: () => trail.destroy(),
+          });
+        }
+      }
+    }
+  }
+
+  private restoreEnemyTint(enemyId: string): void {
+    const sprite = this.enemySprites.get(enemyId);
+    if (!sprite) return;
+
+    // Find the enemy model to check status
+    const enemies = this.gameController.getEnemies();
+    const enemy = enemies.find(e => e.id === enemyId);
+    if (!enemy) {
+      sprite.clearTint();
+      return;
+    }
+
+    if (enemy.isFrozen()) {
+      sprite.setTint(0x00ffff);
+    } else if (enemy.isSlowed()) {
+      sprite.setTint(0x888888);
+    } else if (enemy.hasBurn()) {
+      sprite.setTint(0xff6600);
+    } else if (enemy.isElite) {
+      sprite.setTint(COLORS.ELITE_TINT);
+    } else {
+      sprite.clearTint();
+    }
+  }
+
+  // =============================================
+  // ENEMY KILLED
+  // =============================================
+
+  private onEnemyKilled(event: { enemyId: string }): void {
     const sprite = this.enemySprites.get(event.enemyId);
     if (sprite) {
+      // Death effect
+      this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
       sprite.destroy();
       this.enemySprites.delete(event.enemyId);
     }
@@ -168,18 +759,479 @@ export class GamePhaserScene extends Phaser.Scene {
     }
   }
 
-  private onBerserk(enemyId: string) {
-    const sprite = this.enemySprites.get(enemyId);
-    if (sprite) {
-      sprite.setTint(0xff0000);
-      sprite.setScale(1.1);
+  // =============================================
+  // GATE DAMAGED
+  // =============================================
+
+  private onGateDamaged(): void {
+    // Flash wall red
+    if (this.wallGraphics) {
+      this.wallGraphics.setAlpha(0.5);
+      this.time.delayedCall(100, () => {
+        if (this.wallGraphics) this.wallGraphics.setAlpha(1);
+      });
     }
   }
 
-  private syncEnemies() {
+  // =============================================
+  // HERO ATTACK (from old GameScene)
+  // =============================================
+
+  private playHeroAttack(targetId: string): void {
+    const heroType = this.gameController.getHeroType();
+    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
+    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+    if (this.anims.exists(attackAnim)) {
+      this.heroSprite.play(attackAnim);
+      this.heroSprite.once('animationcomplete', () => {
+        if (this.anims.exists(idleAnim)) {
+          this.heroSprite.play(idleAnim);
+        }
+      });
+    }
+
+    // Knight slash effect
+    if (heroType === 'knight') {
+      const targetSprite = this.enemySprites.get(targetId);
+      if (targetSprite) {
+        this.effectSystem.showSlash(
+          { x: this.heroSprite.x, y: this.heroSprite.y },
+          { x: targetSprite.x, y: targetSprite.y },
+        );
+      }
+    }
+  }
+
+  // =============================================
+  // SPECIAL EVENTS
+  // =============================================
+
+  private onBerserk(enemyId: string): void {
+    const sprite = this.enemySprites.get(enemyId);
+    if (sprite) {
+      sprite.setTint(0xff0000);
+      // Pulse animation
+      this.tweens.add({
+        targets: sprite,
+        scaleX: sprite.scaleX * 1.2,
+        scaleY: sprite.scaleY * 1.2,
+        duration: 200,
+        yoyo: true,
+        repeat: 2,
+      });
+    }
+  }
+
+  private onCloneSpawned(cloneId: string): void {
+    // Clone will appear via syncEnemies; make it transparent
+    this.time.delayedCall(50, () => {
+      const sprite = this.enemySprites.get(cloneId);
+      if (sprite) {
+        sprite.setAlpha(0.5);
+      }
+    });
+  }
+
+  private onReflectStart(enemyId: string): void {
+    const sprite = this.enemySprites.get(enemyId);
+    if (sprite) {
+      sprite.setTint(0xc0c0c0); // Silver tint for reflect shield
+    }
+  }
+
+  private onReflectEnd(enemyId: string): void {
+    const sprite = this.enemySprites.get(enemyId);
+    if (sprite) {
+      this.restoreEnemyTint(enemyId);
+    }
+  }
+
+  private onPortalCreated(position: { x: number; y: number }, _lane: Lane): void {
+    // Purple portal visual
+    const portal = this.add.graphics();
+    portal.setDepth(4);
+    portal.fillStyle(0x9b59b6, 0.6);
+    portal.fillCircle(position.x, position.y, 25);
+    portal.lineStyle(3, 0xbb77dd, 1);
+    portal.strokeCircle(position.x, position.y, 25);
+
+    // Pulse animation
+    this.tweens.add({
+      targets: portal,
+      scaleX: 1.2,
+      scaleY: 1.2,
+      alpha: 0.4,
+      duration: 800,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  // =============================================
+  // LEVEL UP (from old UIScene)
+  // =============================================
+
+  private onLevelUp(newLevel: number, isMilestone: boolean): void {
+    // Level-up text effect
+    const centerX = GAME_CONFIG.WIDTH / 2;
+    const centerY = GAME_CONFIG.HEIGHT / 2 - 100;
+    const text = this.add.text(centerX, centerY, `LEVEL ${newLevel}!`, {
+      font: 'bold 48px Arial',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    text.setOrigin(0.5, 0.5);
+    text.setDepth(200);
+    text.setAlpha(0);
+
+    this.tweens.add({
+      targets: text,
+      alpha: 1,
+      scale: { from: 0.5, to: 1.2 },
+      duration: 300,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          alpha: 0,
+          y: centerY - 50,
+          duration: 800,
+          delay: 500,
+          ease: 'Power2',
+          onComplete: () => text.destroy(),
+        });
+      },
+    });
+
+    // Show stat selection modal
+    this.showLevelUpModal(newLevel, isMilestone);
+  }
+
+  private showLevelUpModal(level: number, isMilestone: boolean): void {
+    // Pick 3 random upgrades
+    const allUpgrades = [...STAT_UPGRADES];
+    const choices: StatUpgrade[] = [];
+    for (let i = 0; i < 3 && allUpgrades.length > 0; i++) {
+      const idx = Math.floor(Math.random() * allUpgrades.length);
+      choices.push(allUpgrades.splice(idx, 1)[0]);
+    }
+
+    // Dark overlay
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x000000, 0.8,
+    );
+    overlay.setDepth(500);
+    overlay.setName('levelUpOverlay');
+
+    // Title
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'LEVEL UP!', {
+      font: 'bold 56px Arial',
+      color: '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    title.setOrigin(0.5, 0.5);
+    title.setDepth(502);
+    title.setName('levelUpTitle');
+
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, '스탯 강화를 선택하세요', {
+      font: '24px Arial', color: '#ffffff',
+    });
+    subtitle.setOrigin(0.5, 0.5);
+    subtitle.setDepth(502);
+    subtitle.setName('levelUpSubtitle');
+
+    // Choice cards
+    const cardWidth = 350;
+    const cardHeight = 450;
+    const cardSpacing = 40;
+    const totalWidth = choices.length * cardWidth + (choices.length - 1) * cardSpacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
+    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
+
+    const statIcons: Record<string, string> = {
+      atk: '⚔', atkSpeed: '⚡', critChance: '🎯', critDamage: '💥',
+      maxHp: '❤', hp: '❤', def: '🛡', gateHp: '🏰', xpGain: '✨',
+    };
+
+    choices.forEach((choice, index) => {
+      const x = startX + index * (cardWidth + cardSpacing);
+      const container = this.add.container(x, cardY);
+      container.setDepth(502);
+      container.setName(`levelUpChoice${index}`);
+
+      const bg = this.add.graphics();
+      bg.fillStyle(0x2c3e50, 1);
+      bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      bg.lineStyle(3, 0x7f8c8d, 1);
+      bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+
+      const iconBg = this.add.graphics();
+      iconBg.fillStyle(0x34495e, 1);
+      iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 120, 12);
+
+      const icon = this.add.text(0, -cardHeight / 2 + 80, statIcons[choice.stat] || '📈', { font: '48px Arial' });
+      icon.setOrigin(0.5, 0.5);
+
+      const nameText = this.add.text(0, -cardHeight / 2 + 180, choice.name, { font: 'bold 28px Arial', color: '#ffffff' });
+      nameText.setOrigin(0.5, 0.5);
+
+      const descText = this.add.text(0, -cardHeight / 2 + 230, choice.description, { font: '22px Arial', color: '#3498db' });
+      descText.setOrigin(0.5, 0.5);
+
+      const btnBg = this.add.graphics();
+      btnBg.fillStyle(0x27ae60, 1);
+      btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+
+      const btnText = this.add.text(0, cardHeight / 2 - 55, '선택', { font: 'bold 24px Arial', color: '#ffffff' });
+      btnText.setOrigin(0.5, 0.5);
+
+      container.add([bg, iconBg, icon, nameText, descText, btnBg, btnText]);
+
+      // Interactive hit area
+      const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
+      hitArea.setDepth(503);
+      hitArea.setInteractive({ useHandCursor: true });
+      hitArea.setName(`levelUpChoiceHit${index}`);
+
+      hitArea.on('pointerover', () => {
+        bg.clear();
+        bg.fillStyle(0x34495e, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(4, 0xffd700, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        container.setScale(1.02);
+      });
+
+      hitArea.on('pointerout', () => {
+        bg.clear();
+        bg.fillStyle(0x2c3e50, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(3, 0x7f8c8d, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        container.setScale(1);
+      });
+
+      hitArea.on('pointerup', () => {
+        this.selectStatUpgrade(choice, level, isMilestone);
+      });
+    });
+  }
+
+  private selectStatUpgrade(upgrade: StatUpgrade, level: number, isMilestone: boolean): void {
+    // Apply upgrade via domain
+    const hero = this.gameController.getHero();
+    if (upgrade.stat === 'gateHp') {
+      this.gameController.getGate().addMaxHp(upgrade.value);
+    } else if (upgrade.stat !== 'xpGain') {
+      hero.applyStat(upgrade.stat, upgrade.value, upgrade.isPercent);
+    }
+
+    // Close level up modal
+    this.closeLevelUpModal();
+
+    // If milestone, show augment selection
+    if (isMilestone) {
+      this.showAugmentModal(level);
+    }
+  }
+
+  private closeLevelUpModal(): void {
+    ['levelUpOverlay', 'levelUpTitle', 'levelUpSubtitle'].forEach((name) => {
+      const el = this.children.getByName(name);
+      if (el) el.destroy();
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const choice = this.children.getByName(`levelUpChoice${i}`);
+      const hitArea = this.children.getByName(`levelUpChoiceHit${i}`);
+      if (choice) choice.destroy();
+      if (hitArea) hitArea.destroy();
+    }
+  }
+
+  // =============================================
+  // AUGMENT SELECTION (from old UIScene)
+  // =============================================
+
+  private showAugmentModal(level: number): void {
+    const probConfig = AUGMENT_CONFIG.probabilities;
+    const probs = probConfig[level as keyof typeof probConfig];
+    if (!probs) return;
+
+    const choices = this.selectRandomAugments(probs as Record<AugmentTier, number>);
+    if (choices.length === 0) return;
+
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x000000, 0.8,
+    );
+    overlay.setDepth(500);
+    overlay.setName('augmentOverlay');
+
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, '증강 선택!', {
+      font: 'bold 56px Arial', color: '#e5e4e2', stroke: '#000000', strokeThickness: 4,
+    });
+    title.setOrigin(0.5, 0.5);
+    title.setDepth(502);
+    title.setName('augmentTitle');
+
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `레벨 ${level} 달성 - 증강을 선택하세요`, {
+      font: '24px Arial', color: '#ffffff',
+    });
+    subtitle.setOrigin(0.5, 0.5);
+    subtitle.setDepth(502);
+    subtitle.setName('augmentSubtitle');
+
+    const cardWidth = 350;
+    const cardHeight = 450;
+    const cardSpacing = 40;
+    const totalWidth = choices.length * cardWidth + (choices.length - 1) * cardSpacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
+    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
+
+    const tierColors: Record<string, number> = { silver: 0xc0c0c0, gold: 0xffd700, platinum: 0xe5e4e2 };
+
+    choices.forEach((augment: Augment, index: number) => {
+      const x = startX + index * (cardWidth + cardSpacing);
+      const tierColor = tierColors[augment.tier] || 0xffffff;
+
+      const container = this.add.container(x, cardY);
+      container.setDepth(502);
+      container.setName(`augmentChoice${index}`);
+
+      const bg = this.add.graphics();
+      bg.fillStyle(0x2c3e50, 1);
+      bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      bg.lineStyle(3, tierColor, 1);
+      bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+
+      const tierBadgeBg = this.add.graphics();
+      tierBadgeBg.fillStyle(tierColor, 0.3);
+      tierBadgeBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 50, 12);
+
+      const tierLabel = augment.tier === 'platinum' ? 'PLATINUM' : augment.tier === 'gold' ? 'GOLD' : 'SILVER';
+      const tierText = this.add.text(0, -cardHeight / 2 + 45, tierLabel, {
+        font: 'bold 24px Arial', color: '#ffffff',
+      });
+      tierText.setOrigin(0.5, 0.5);
+
+      const iconBg = this.add.graphics();
+      iconBg.fillStyle(0x34495e, 1);
+      iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 90, cardWidth - 40, 100, 12);
+
+      const icon = this.add.text(0, -cardHeight / 2 + 140, '⚡', { font: '48px Arial' });
+      icon.setOrigin(0.5, 0.5);
+
+      const nameText = this.add.text(0, -cardHeight / 2 + 220, augment.name, {
+        font: 'bold 26px Arial', color: '#ffffff',
+      });
+      nameText.setOrigin(0.5, 0.5);
+
+      const descText = this.add.text(0, -cardHeight / 2 + 280, augment.description, {
+        font: '18px Arial', color: '#bdc3c7', wordWrap: { width: cardWidth - 40 }, align: 'center',
+      });
+      descText.setOrigin(0.5, 0);
+
+      const btnBg = this.add.graphics();
+      btnBg.fillStyle(tierColor, 0.8);
+      btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+
+      const btnText = this.add.text(0, cardHeight / 2 - 55, '선택', {
+        font: 'bold 24px Arial', color: '#000000',
+      });
+      btnText.setOrigin(0.5, 0.5);
+
+      container.add([bg, tierBadgeBg, tierText, iconBg, icon, nameText, descText, btnBg, btnText]);
+
+      const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
+      hitArea.setDepth(503);
+      hitArea.setInteractive({ useHandCursor: true });
+      hitArea.setName(`augmentChoiceHit${index}`);
+
+      hitArea.on('pointerover', () => {
+        bg.clear();
+        bg.fillStyle(0x34495e, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(4, tierColor, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        container.setScale(1.02);
+      });
+
+      hitArea.on('pointerout', () => {
+        bg.clear();
+        bg.fillStyle(0x2c3e50, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(3, tierColor, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        container.setScale(1);
+      });
+
+      hitArea.on('pointerup', () => {
+        this.selectAugment(augment);
+      });
+    });
+  }
+
+  private selectRandomAugments(probs: Record<AugmentTier, number>): Augment[] {
+    const choices: Augment[] = [];
+    const existingIds = new Set<string>();
+
+    for (let i = 0; i < 3; i++) {
+      const roll = Math.random();
+      let tier: AugmentTier;
+
+      if (roll < probs.platinum) {
+        tier = 'platinum';
+      } else if (roll < probs.platinum + probs.gold) {
+        tier = 'gold';
+      } else {
+        tier = 'silver';
+      }
+
+      const tierAugments = getAugmentsByTier(tier).filter(a => !existingIds.has(a.id));
+      if (tierAugments.length > 0) {
+        const augment = tierAugments[Math.floor(Math.random() * tierAugments.length)];
+        choices.push(augment as any);
+        existingIds.add(augment.id);
+      }
+    }
+
+    return choices;
+  }
+
+  private selectAugment(augment: Augment): void {
+    this.gameController.addAugment(augment as any);
+    this.closeAugmentModal();
+  }
+
+  private closeAugmentModal(): void {
+    ['augmentOverlay', 'augmentTitle', 'augmentSubtitle'].forEach((name) => {
+      const el = this.children.getByName(name);
+      if (el) el.destroy();
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const choice = this.children.getByName(`augmentChoice${i}`);
+      const hitArea = this.children.getByName(`augmentChoiceHit${i}`);
+      if (choice) choice.destroy();
+      if (hitArea) hitArea.destroy();
+    }
+  }
+
+  // =============================================
+  // SYNC (enemy positions + health bars)
+  // =============================================
+
+  private syncEnemies(): void {
     const enemies = this.gameController.getEnemies();
     const enemyMap = new Map(enemies.map(e => [e.id, e]));
 
+    // Update existing sprites or remove stale ones
     for (const [id, sprite] of this.enemySprites) {
       const enemy = enemyMap.get(id);
       if (!enemy || !enemy.isAlive()) {
@@ -194,19 +1246,43 @@ export class GamePhaserScene extends Phaser.Scene {
       sprite.x = pos.x;
       sprite.y = pos.y;
 
-      this.updateHealthBar(id, enemy.getHp(), enemy.getMaxHp(), pos.x, pos.y, enemy.isElite);
+      // Update tints for status effects
+      if (enemy.isFrozen()) {
+        sprite.setTint(0x00ffff);
+      } else if (enemy.isSlowed()) {
+        sprite.setTint(0x888888);
+      } else if (enemy.hasBurn()) {
+        sprite.setTint(0xff6600);
+      }
+
+      // Update health bar
+      this.updateEnemyHealthBar(id, enemy.getHp(), enemy.getMaxHp(), pos.x, pos.y, enemy.isElite);
+    }
+
+    // Create sprites for newly appeared enemies (from splits etc.)
+    for (const enemy of enemies) {
+      if (!this.enemySprites.has(enemy.id) && enemy.isAlive()) {
+        const pos = enemy.getPosition();
+        this.onEnemySpawned({
+          enemyId: enemy.id,
+          enemyType: enemy.type,
+          isElite: enemy.isElite,
+          x: pos.x,
+          y: pos.y,
+        });
+      }
     }
   }
 
-  private updateHealthBar(id: string, hp: number, maxHp: number, x: number, y: number, isElite: boolean) {
+  private updateEnemyHealthBar(id: string, hp: number, maxHp: number, x: number, y: number, isElite: boolean): void {
     const bar = this.enemyHealthBars.get(id);
     if (!bar) return;
 
     bar.clear();
     const barWidth = 40;
-    const barHeight = 4;
+    const barHeight = 5;
     const bx = x - barWidth / 2;
-    const by = y - 30;
+    const by = y - 35;
 
     bar.fillStyle(0x333333, 0.8);
     bar.fillRect(bx, by, barWidth, barHeight);
@@ -216,59 +1292,348 @@ export class GamePhaserScene extends Phaser.Scene {
     bar.fillRect(bx, by, barWidth * ratio, barHeight);
   }
 
-  private syncHero() {
+  private syncHero(): void {
     const lane = this.gameController.getHeroLane();
     const targetY = LANES[lane].y;
-    if (Math.abs(this.heroSprite.y - targetY) > 1) {
-      this.heroSprite.y += (targetY - this.heroSprite.y) * 0.15;
+    // If not animating, snap position
+    if (!this.isMovingLane && Math.abs(this.heroSprite.y - targetY) > 1) {
+      this.heroSprite.y = targetY;
     }
   }
 
-  protected createBackground() {
-    const bg = this.add.graphics();
-    bg.setDepth(-1);
+  // =============================================
+  // HUD (from old UIScene, built inline)
+  // =============================================
 
-    // UI area
-    bg.fillStyle(0x1a1a2e, 1);
-    bg.fillRect(0, 0, GAME_CONFIG.WIDTH, LAYOUT.UI_AREA_PX);
+  private createHUD(): void {
+    const barY = LAYOUT.BOTTOM_UI_START_Y;
+    const barHeight = LAYOUT.BOTTOM_UI_HEIGHT;
 
-    // Game area lanes
-    const gameStartY = LAYOUT.GAME_AREA_START_Y;
-    const laneHeight = LAYOUT.GAME_AREA_PX / 3;
-    const colors = [0x3d6b3d, 0x4a7a4a, 0x3d6b3d];
+    // Bottom bar background
+    this.bottomBar = this.add.graphics();
+    this.bottomBar.fillStyle(0x1a1a2e, 0.9);
+    this.bottomBar.fillRect(0, barY, GAME_CONFIG.WIDTH, barHeight);
+    this.bottomBar.setDepth(100);
 
-    LANE_ORDER.forEach((_lane: string, index: number) => {
-      bg.fillStyle(colors[index], 1);
-      bg.fillRect(0, gameStartY + index * laneHeight, GAME_CONFIG.WIDTH, laneHeight);
+    // Left section: HP bar + XP bar
+    const leftPadding = 20;
+    const barStartY = barY + 15;
+
+    // HP Bar
+    if (this.textures.exists('bar_base') && this.textures.exists('bar_fill')) {
+      const hpBarBase = this.add.image(leftPadding, barStartY, 'bar_base');
+      hpBarBase.setOrigin(0, 0);
+      hpBarBase.setScale(0.6, 0.5);
+      hpBarBase.setDepth(101);
+
+      this.hpBarFill = this.add.image(leftPadding, barStartY, 'bar_fill');
+      this.hpBarFill.setOrigin(0, 0);
+      this.hpBarFill.setScale(0.6, 0.5);
+      this.hpBarFill.setTint(0x2ecc71);
+      this.hpBarFill.setDepth(102);
+
+      const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
+        font: 'bold 12px Arial', color: '#ffffff',
+      });
+      hpLabel.setDepth(103);
+
+      // XP Bar
+      const xpBarY = barStartY + 30;
+      const xpBarBase = this.add.image(leftPadding, xpBarY, 'bar_base');
+      xpBarBase.setOrigin(0, 0);
+      xpBarBase.setScale(0.6, 0.5);
+      xpBarBase.setDepth(101);
+
+      this.xpBarFill = this.add.image(leftPadding, xpBarY, 'bar_fill');
+      this.xpBarFill.setOrigin(0, 0);
+      this.xpBarFill.setScale(0.6, 0.5);
+      this.xpBarFill.setTint(0x3498db);
+      this.xpBarFill.setDepth(102);
+
+      const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
+        font: 'bold 12px Arial', color: '#ffffff',
+      });
+      xpLabel.setDepth(103);
+    }
+
+    // Separator after bars
+    const separator1 = this.add.graphics();
+    separator1.lineStyle(2, 0x444444, 1);
+    separator1.lineBetween(250, barY + 10, 250, barY + barHeight - 10);
+    separator1.setDepth(101);
+
+    // Center section: Skill buttons
+    this.createSkillButtons();
+
+    // Separator after skills
+    const separator2 = this.add.graphics();
+    separator2.lineStyle(2, 0x444444, 1);
+    separator2.lineBetween(GAME_CONFIG.WIDTH - 300, barY + 10, GAME_CONFIG.WIDTH - 300, barY + barHeight - 10);
+    separator2.setDepth(101);
+
+    // Right section: Level, Score, Time, Wave
+    const rightX = GAME_CONFIG.WIDTH - 280;
+
+    // Time (top of UI area)
+    const padding = 20;
+    const topY = 30;
+
+    this.hudTexts = {
+      time: this.add.text(padding, topY, '00:00', {
+        font: 'bold 28px Arial', color: '#ffffff',
+      }).setDepth(100),
+      wave: this.add.text(130, topY, 'C1-P1', {
+        font: 'bold 24px Arial', color: '#ff6b6b',
+      }).setDepth(100),
+      level: this.add.text(rightX, barY + 20, 'Lv. 1', {
+        font: 'bold 24px Arial', color: '#ffd700',
+      }).setDepth(103),
+      score: this.add.text(rightX, barY + 50, 'Score: 0', {
+        font: '20px Arial', color: '#ffffff',
+      }).setDepth(103),
+      kills: this.add.text(rightX + 180, barY + 20, 'Kills: 0', {
+        font: '16px Arial', color: '#aaaaaa',
+      }).setDepth(103),
+    };
+
+    // Gate HP bar (graphics created but managed via separate hpBarFill image)
+    this.add.graphics().setDepth(100);
+  }
+
+  private createSkillButtons(): void {
+    const skillKeys: SkillKey[] = ['Q', 'W', 'E', 'R'];
+    const heroType = this.gameController.getHeroType();
+
+    const buttonSize = 60;
+    const spacing = 15;
+    const totalWidth = skillKeys.length * buttonSize + (skillKeys.length - 1) * spacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + buttonSize / 2;
+    const y = LAYOUT.BOTTOM_UI_START_Y + LAYOUT.BOTTOM_UI_HEIGHT / 2;
+
+    skillKeys.forEach((key, index) => {
+      const x = startX + index * (buttonSize + spacing);
+      const skill = getSkill(heroType, key);
+
+      const container = this.add.container(x, y);
+      container.setDepth(103);
+
+      // Background button
+      const bgTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
+      const bg = this.add.image(0, 0, bgTexture);
+      bg.setScale(1.2);
+      bg.setInteractive({ useHandCursor: true });
+
+      // Skill icon
+      const iconKeys: Record<SkillKey, string> = { Q: 'icon_01', W: 'icon_02', E: 'icon_03', R: 'icon_01' };
+      let icon: Phaser.GameObjects.Image | undefined;
+      if (this.textures.exists(iconKeys[key])) {
+        icon = this.add.image(0, -8, iconKeys[key]);
+        icon.setScale(0.6);
+      }
+
+      // Key label
+      const keyLabel = this.add.text(-22, -22, key, {
+        font: 'bold 14px Arial', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
+      });
+      keyLabel.setOrigin(0.5, 0.5);
+
+      // Skill name
+      const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
+        font: 'bold 10px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+      });
+      nameLabel.setOrigin(0.5, 0.5);
+
+      // Cooldown overlay
+      const cooldownOverlay = this.add.graphics();
+
+      // Cooldown text
+      const cooldownText = this.add.text(0, 0, '', {
+        font: 'bold 20px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 3,
+      });
+      cooldownText.setOrigin(0.5, 0.5);
+      cooldownText.setVisible(false);
+
+      const items: Phaser.GameObjects.GameObject[] = [bg, keyLabel, nameLabel, cooldownOverlay, cooldownText];
+      if (icon) items.splice(1, 0, icon);
+      container.add(items);
+
+      const button: SkillButton = {
+        key,
+        container,
+        background: bg,
+        cooldownOverlay,
+        cooldownText,
+        keyLabel,
+      };
+
+      // Touch handler
+      bg.on('pointerdown', () => {
+        if (this.textures.exists('btn_blue_square_pressed')) {
+          bg.setTexture('btn_blue_square_pressed');
+        }
+        this.tryUseSkill(key);
+      });
+
+      bg.on('pointerup', () => {
+        if (this.textures.exists('btn_blue_square')) {
+          bg.setTexture('btn_blue_square');
+        }
+      });
+
+      bg.on('pointerout', () => {
+        if (this.textures.exists('btn_blue_square')) {
+          bg.setTexture('btn_blue_square');
+        }
+      });
+
+      this.skillButtons.push(button);
+    });
+  }
+
+  private createLaneControls(): void {
+    const x = GAME_CONFIG.WIDTH - 80;
+
+    // Up button
+    this.createLaneButton(x, GAME_CONFIG.HEIGHT / 2 - 80, '▲', () => this.moveHeroUp());
+    // Down button
+    this.createLaneButton(x, GAME_CONFIG.HEIGHT / 2 + 80, '▼', () => this.moveHeroDown());
+
+    // Lane indicators
+    LANE_ORDER.forEach((lane) => {
+      const indicator = this.add.graphics();
+      indicator.setDepth(100);
+      this.laneIndicators.set(lane, indicator);
     });
 
-    // Lane dividers
-    bg.lineStyle(2, 0x555555, 0.5);
-    bg.lineBetween(0, LANES.top.y + laneHeight / 2, GAME_CONFIG.WIDTH, LANES.top.y + laneHeight / 2);
-    bg.lineBetween(0, LANES.mid.y + laneHeight / 2, GAME_CONFIG.WIDTH, LANES.mid.y + laneHeight / 2);
+    this.updateLaneIndicators();
   }
 
-  protected createWall() {
-    this.wallGraphics = this.add.graphics();
-    this.wallGraphics.setDepth(5);
-    this.wallGraphics.fillStyle(0x8b4513, 1);
-    this.wallGraphics.fillRect(0, LAYOUT.GAME_AREA_START_Y, DOMAIN_LAYOUT.wallX, LAYOUT.GAME_AREA_PX);
-  }
+  private createLaneButton(x: number, y: number, symbol: string, onClick: () => void): void {
+    const container = this.add.container(x, y);
+    container.setDepth(100);
 
-  protected setupInput() {
-    this.input.keyboard?.on('keydown-UP', () => this.gameController.moveHeroUp());
-    this.input.keyboard?.on('keydown-DOWN', () => this.gameController.moveHeroDown());
+    const bgTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
+    const bg = this.add.image(0, 0, bgTexture);
+    bg.setScale(1.4);
+    bg.setInteractive({ useHandCursor: true });
 
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.y < this.heroSprite.y - 30) {
-        this.gameController.moveHeroUp();
-      } else if (pointer.y > this.heroSprite.y + 30) {
-        this.gameController.moveHeroDown();
+    const text = this.add.text(0, 0, symbol, {
+      font: 'bold 28px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+    });
+    text.setOrigin(0.5, 0.5);
+
+    container.add([bg, text]);
+
+    bg.on('pointerdown', () => {
+      if (this.textures.exists('btn_blue_square_pressed')) {
+        bg.setTexture('btn_blue_square_pressed');
+      }
+    });
+
+    bg.on('pointerup', () => {
+      if (this.textures.exists('btn_blue_square')) {
+        bg.setTexture('btn_blue_square');
+      }
+      onClick();
+    });
+
+    bg.on('pointerout', () => {
+      if (this.textures.exists('btn_blue_square')) {
+        bg.setTexture('btn_blue_square');
       }
     });
   }
 
-  shutdown() {
+  private updateLaneIndicators(): void {
+    const currentLane = this.gameController.getHeroLane();
+    const indicatorX = 120;
+    const indicatorWidth = 80;
+    const indicatorHeight = 20;
+
+    LANE_ORDER.forEach((lane) => {
+      const indicator = this.laneIndicators.get(lane);
+      if (indicator) {
+        indicator.clear();
+        const y = LANES[lane].y;
+        const isActive = lane === currentLane;
+
+        if (isActive) {
+          indicator.fillStyle(COLORS.HERO, 0.8);
+        } else {
+          indicator.fillStyle(0x666666, 0.4);
+        }
+        indicator.fillRoundedRect(
+          indicatorX - indicatorWidth / 2,
+          y - indicatorHeight / 2,
+          indicatorWidth,
+          indicatorHeight,
+          5,
+        );
+      }
+    });
+  }
+
+  private updateHUD(): void {
+    const ctrl = this.gameController;
+    const elapsed = ctrl.getElapsedMs();
+    const min = Math.floor(elapsed / 60000);
+    const sec = Math.floor((elapsed % 60000) / 1000);
+
+    this.hudTexts.time.setText(`${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`);
+    this.hudTexts.level.setText(`Lv. ${ctrl.getLevel()}`);
+    this.hudTexts.score.setText(`Score: ${ctrl.getScore().toLocaleString()}`);
+
+    // Cycle/Phase
+    const cycle = Math.floor(elapsed / 120000) + 1;
+    const phase = Math.floor((elapsed % 120000) / 20000) + 1;
+    this.hudTexts.wave.setText(`C${cycle}-P${phase}`);
+
+    // Kill count
+    this.hudTexts.kills.setText(`적: ${ctrl.getEnemyCount()}`);
+
+    // XP bar
+    if (this.xpBarFill) {
+      const xp = ctrl.getXP();
+      const xpToNext = ctrl.getXPToNext();
+      const percent = Math.min(1, xp / xpToNext);
+      const frame = this.xpBarFill.frame;
+      this.xpBarFill.setCrop(0, 0, frame.width * percent, frame.height);
+    }
+
+    // Skill cooldowns
+    const hero = ctrl.getHero();
+    for (const button of this.skillButtons) {
+      const cd = hero.getCooldown(button.key);
+      if (cd > 0) {
+        button.cooldownText.setText(Math.ceil(cd / 1000).toString());
+        button.cooldownText.setVisible(true);
+        button.background.setTint(0x666666);
+
+        // Radial cooldown overlay
+        const skills = getSkillsForHero(ctrl.getHeroType());
+        const skill = skills[button.key];
+        const totalCd = skill ? skill.cooldown * ctrl.getCooldownMultiplier() : 10000;
+        const percent = cd / totalCd;
+        button.cooldownOverlay.clear();
+        button.cooldownOverlay.fillStyle(0x000000, 0.6);
+        button.cooldownOverlay.slice(0, 0, 40, Phaser.Math.DegToRad(-90), Phaser.Math.DegToRad(-90 + 360 * percent), true);
+        button.cooldownOverlay.fillPath();
+      } else {
+        button.cooldownText.setVisible(false);
+        button.background.clearTint();
+        button.cooldownOverlay.clear();
+      }
+    }
+
+    // Lane indicators
+    this.updateLaneIndicators();
+  }
+
+  // =============================================
+  // CLEANUP
+  // =============================================
+
+  shutdown(): void {
     this.enemySprites.forEach(s => s.destroy());
     this.enemySprites.clear();
     this.enemyHealthBars.forEach(h => h.destroy());

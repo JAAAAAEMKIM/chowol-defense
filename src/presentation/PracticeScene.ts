@@ -1,14 +1,16 @@
-// PracticeScene - Presentation layer practice mode using GameController
-// Extends GamePhaserScene with infinite gate HP, augment UI panel, and DPS stats
+// PracticeScene - Full practice mode with augment panel, DPS stats, dummies
+// Extends GamePhaserScene with practice-specific features from old PracticeScene
 
 import Phaser from 'phaser';
 import { GamePhaserScene } from './GamePhaserScene';
 import { GameController } from '../domain/services/GameController';
+import { EffectSystem } from '../systems/EffectSystem';
 import { GAME_CONFIG, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
-import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
+import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../data/AugmentData';
+import type { Augment } from '../domain/interfaces/types';
 
 export class PracticeScene extends GamePhaserScene {
-  // Practice-specific stats
+  // Practice stats
   private totalDamage: number = 0;
   private damageHistory: { time: number; damage: number }[] = [];
   private hitCount: number = 0;
@@ -18,141 +20,666 @@ export class PracticeScene extends GamePhaserScene {
   private totalDamageText!: Phaser.GameObjects.Text;
   private hitCountText!: Phaser.GameObjects.Text;
 
-  // Dummy labels for per-lane damage display
+  // Augment panel
+  private augmentPanel!: Phaser.GameObjects.Container;
+  private activeAugments: Set<string> = new Set();
+  private augmentButtons: Map<string, Phaser.GameObjects.Container> = new Map();
+
+  // Scroll
+  private scrollY: number = 0;
+  private maxScrollY: number = 0;
+  private augmentListContainer!: Phaser.GameObjects.Container;
+  private augmentListStartY: number = 0;
+
+  // Stat value text references
+  private statValueTexts: Map<string, Phaser.GameObjects.Text> = new Map();
+
+  // Dummy damage labels
   private dummyLabels: Map<string, Phaser.GameObjects.Text> = new Map();
 
   constructor() {
     super();
     // Override scene key
-    this.sys.settings.key = 'PracticeScene';
+    (this.sys as any).settings.key = 'PracticeScene';
   }
 
   init(data: { heroType?: 'knight' | 'archer' }) {
-    // Create controller in practice mode — infinite gate HP, no auto-spawning
     this.gameController = new GameController({ heroType: data.heroType || 'knight', practiceMode: true });
   }
 
   create() {
     this.resetPracticeState();
 
-    this.createBackground();
-    this.createWall();
-    this.createHeroSprite();
-    this.createDummies();
-    this.createStatsDisplay();
-    this.createControls();
-    this.setupInput();
+    // Initialize effect system
+    this.effectSystem = new EffectSystem(this);
 
-    if (this.scene.get('UIScene')) {
-      this.scene.launch('UIScene');
-    }
+    // Background with augment panel overlay
+    this.createBackground();
+    this.createDecorationsPractice();
+
+    // Lane visuals
+    this.createLaneVisualsPractice();
+
+    // Wall (simplified for practice)
+    this.createWallPractice();
+
+    // Hero
+    this.createHeroPractice();
+
+    // Dummies
+    this.createDummies();
+
+    // Augment panel
+    this.createAugmentPanel();
+
+    // Stats display
+    this.createStatsDisplay();
+
+    // Controls
+    this.createControls();
+
+    // Lane controls
+    this.createLaneControlsPractice();
+
+    // Input
+    this.setupInput();
   }
 
-  private resetPracticeState() {
+  private resetPracticeState(): void {
     this.totalDamage = 0;
     this.damageHistory = [];
     this.hitCount = 0;
+    this.activeAugments.clear();
+    this.scrollY = 0;
+    this.statValueTexts.clear();
+    this.augmentButtons.clear();
+    this.dummyLabels.clear();
   }
 
-  private createHeroSprite() {
+  // =============================================
+  // BACKGROUND (practice-specific)
+  // =============================================
+
+  protected createBackground(): void {
+    const bg = this.add.graphics();
+    bg.setDepth(-1);
+
+    // UI Area (top 30%)
+    bg.fillStyle(0x1a1a2e, 1);
+    bg.fillRect(0, 0, GAME_CONFIG.WIDTH, LAYOUT.UI_AREA_PX);
+
+    bg.fillStyle(0x16213e, 0.8);
+    bg.fillRect(0, LAYOUT.UI_AREA_PX - 40, GAME_CONFIG.WIDTH, 40);
+
+    // Game Area lanes
+    const gameStartY = LAYOUT.GAME_AREA_START_Y;
+    const laneHeight = LAYOUT.GAME_AREA_PX / 3;
+    const colors = [0x3d6b3d, 0x4a7a4a, 0x3d6b3d];
+
+    LANE_ORDER.forEach((_lane, index) => {
+      const y = gameStartY + index * laneHeight;
+      bg.fillStyle(colors[index], 1);
+      bg.fillRect(0, y, GAME_CONFIG.WIDTH, laneHeight);
+    });
+
+    // Grass texture
+    bg.lineStyle(1, 0x2d5a2d, 0.3);
+    for (let i = 0; i < GAME_CONFIG.WIDTH; i += 40) {
+      for (let j = gameStartY + 20; j < GAME_CONFIG.HEIGHT - 20; j += 30) {
+        const offset = (j % 60 === 0) ? 20 : 0;
+        bg.lineBetween(i + offset, j, i + offset + 15, j - 8);
+        bg.lineBetween(i + offset, j, i + offset + 10, j - 12);
+      }
+    }
+
+    bg.lineStyle(3, 0x444466, 0.8);
+    bg.lineBetween(0, gameStartY, GAME_CONFIG.WIDTH, gameStartY);
+
+    // Augment panel background (left side)
+    const panelBg = this.add.graphics();
+    panelBg.setDepth(-1);
+    panelBg.fillStyle(0x1a1a2e, 0.95);
+    panelBg.fillRect(0, 0, 280, GAME_CONFIG.HEIGHT);
+    panelBg.lineStyle(2, 0x444466, 1);
+    panelBg.lineBetween(280, 0, 280, GAME_CONFIG.HEIGHT);
+  }
+
+  private createDecorationsPractice(): void {
+    // Clouds
+    const cloudData = [
+      { x: 450, y: 50, key: 'cloud1', scale: 0.3 },
+      { x: 750, y: 100, key: 'cloud2', scale: 0.35 },
+      { x: 1050, y: 60, key: 'cloud3', scale: 0.32 },
+    ];
+
+    cloudData.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const cloud = this.add.sprite(data.x, data.y, data.key);
+        cloud.setScale(data.scale);
+        cloud.setDepth(5);
+
+        this.tweens.add({
+          targets: cloud,
+          x: cloud.x + 30,
+          duration: 8000,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    });
+
+    // Rocks in lanes
+    const rockData = [
+      { x: 600, y: LANES['top'].y + 50, key: 'rock1', scale: 0.45 },
+      { x: 900, y: LANES['mid'].y + 55, key: 'rock2', scale: 0.4 },
+      { x: 700, y: LANES['bottom'].y + 60, key: 'rock1', scale: 0.42 },
+    ];
+
+    rockData.forEach((data) => {
+      if (this.textures.exists(data.key)) {
+        const rock = this.add.sprite(data.x, data.y, data.key);
+        rock.setScale(data.scale);
+        rock.setDepth(0);
+        rock.setOrigin(0.5, 1);
+      }
+    });
+  }
+
+  private createLaneVisualsPractice(): void {
+    const graphics = this.add.graphics();
+    graphics.setDepth(1);
+
+    graphics.lineStyle(2, 0x555555, 0.5);
+    graphics.lineBetween(0, LANES.top.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.top.y + LAYOUT.GAME_AREA_PX / 6);
+    graphics.lineBetween(0, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6);
+  }
+
+  // =============================================
+  // WALL (practice - simplified)
+  // =============================================
+
+  private createWallPractice(): void {
+    const wallX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.08;
+
+    const wall = this.add.graphics();
+    wall.setDepth(5);
+    wall.lineStyle(3, 0x8b4513, 0.5);
+    wall.lineBetween(wallX, LAYOUT.GAME_AREA_START_Y, wallX, GAME_CONFIG.HEIGHT);
+  }
+
+  // =============================================
+  // HERO (practice - offset for panel)
+  // =============================================
+
+  private createHeroPractice(): void {
     const heroType = this.gameController.getHeroType();
     const heroTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-    const heroX = DOMAIN_LAYOUT.wallX + DOMAIN_LAYOUT.heroXOffset;
-    const heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
-    heroSprite.setDepth(10);
+    const heroX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.15;
 
-    try {
-      if (this.anims.exists(`${heroType}_idle`)) {
-        heroSprite.play(`${heroType}_idle`);
-      }
-    } catch (_e) { /* animation may not exist */ }
+    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
+    this.heroSprite.setDepth(10);
+    this.heroSprite.setScale(0.75);
+
+    const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    if (this.anims.exists(idleAnimKey)) {
+      this.heroSprite.play(idleAnimKey);
+    }
   }
 
-  private createDummies() {
-    // Spawn domain-level dummies so the hero can actually attack them
+  // =============================================
+  // DUMMIES
+  // =============================================
+
+  private createDummies(): void {
+    // Spawn domain-level dummies
     LANE_ORDER.forEach((lane) => {
       this.gameController.spawnDummy(lane);
     });
 
-    // Create per-lane damage labels for visual feedback
+    // Visual dummy sprites and labels
+    const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
+
     LANE_ORDER.forEach((lane) => {
       const y = LANES[lane].y;
-      const dummyX = 300; // matches domain dummy position
 
-      const dmgLabel = this.add.text(dummyX, y + 50, '피해: 0', {
-        fontSize: '13px',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 2,
+      // Dummy sprite
+      const idleKey = 'enemy_tank_idle';
+      let sprite: Phaser.GameObjects.Sprite;
+      if (this.textures.exists(idleKey)) {
+        sprite = this.add.sprite(dummyX, y, idleKey);
+        sprite.setScale(1.2);
+        sprite.setFlipX(true);
+        if (this.anims.exists('enemy_tank_idle')) {
+          sprite.play('enemy_tank_idle');
+        }
+      } else if (this.textures.exists('enemy_tank_run')) {
+        sprite = this.add.sprite(dummyX, y, 'enemy_tank_run');
+        sprite.setScale(0.8);
+      } else {
+        sprite = this.add.sprite(dummyX, y, '__DEFAULT');
+      }
+      sprite.setDepth(5);
+
+      // Health bar (always full)
+      const healthBar = this.add.graphics();
+      healthBar.setDepth(6);
+      this.drawDummyHealthBar(healthBar, dummyX, y - 50);
+
+      // "Invincible" label
+      const invLabel = this.add.text(dummyX, y - 62, '무적', {
+        font: '10px Arial', color: '#ffff00',
       });
-      dmgLabel.setOrigin(0.5, 0);
-      dmgLabel.setDepth(6);
+      invLabel.setOrigin(0.5, 0.5);
+      invLabel.setDepth(7);
 
-      this.dummyLabels.set(lane, dmgLabel);
+      // Damage text
+      const damageText = this.add.text(dummyX, y + 50, '피해: 0', {
+        font: 'bold 14px Arial', color: '#ffffff',
+        stroke: '#000000', strokeThickness: 2,
+      });
+      damageText.setOrigin(0.5, 0);
+      damageText.setDepth(6);
+
+      this.dummyLabels.set(lane, damageText);
     });
   }
 
-  private createStatsDisplay() {
-    const statsX = GAME_CONFIG.WIDTH - 150;
+  private drawDummyHealthBar(graphics: Phaser.GameObjects.Graphics, x: number, y: number): void {
+    const width = 60;
+    const height = 8;
 
-    this.dpsText = this.add.text(statsX, 20, 'DPS: 0', {
-      fontSize: '18px',
-      color: '#ff6666',
-      fontStyle: 'bold',
-    });
-    this.dpsText.setOrigin(0.5, 0);
-    this.dpsText.setDepth(100);
-
-    this.totalDamageText = this.add.text(statsX, 46, '총 피해: 0', {
-      fontSize: '14px',
-      color: '#ffffff',
-    });
-    this.totalDamageText.setOrigin(0.5, 0);
-    this.totalDamageText.setDepth(100);
-
-    this.hitCountText = this.add.text(statsX, 68, '타격: 0회', {
-      fontSize: '14px',
-      color: '#aaaaaa',
-    });
-    this.hitCountText.setOrigin(0.5, 0);
-    this.hitCountText.setDepth(100);
+    graphics.clear();
+    graphics.fillStyle(0x333333, 1);
+    graphics.fillRect(x - width / 2, y, width, height);
+    graphics.fillStyle(0x888888, 1);
+    graphics.fillRect(x - width / 2, y, width, height);
+    graphics.lineStyle(1, 0x000000, 1);
+    graphics.strokeRect(x - width / 2, y, width, height);
   }
 
-  private createControls() {
-    // Back button
-    this.createSimpleButton(100, 30, '← 돌아가기', () => {
-      this.scene.start('MenuScene');
-    });
+  // =============================================
+  // AUGMENT PANEL (from old PracticeScene)
+  // =============================================
 
-    // Reset stats button
-    this.createSimpleButton(280, 30, '리셋', () => {
-      this.resetStats();
+  private createAugmentPanel(): void {
+    this.augmentPanel = this.add.container(0, 0);
+    this.augmentPanel.setDepth(100);
+
+    // Title
+    const heroType = this.gameController.getHeroType();
+    const heroName = heroType === 'knight' ? '검사' : '궁수';
+    const title = this.add.text(140, 15, `연습 모드 (${heroName})`, {
+      font: 'bold 18px Arial', color: '#ffffff',
     });
+    title.setOrigin(0.5, 0);
+    this.augmentPanel.add(title);
+
+    // Active count
+    const activeCount = this.add.text(140, 40, '적용 중: 0개', {
+      font: '12px Arial', color: '#aaaaaa',
+    });
+    activeCount.setOrigin(0.5, 0);
+    activeCount.setName('activeCount');
+    this.augmentPanel.add(activeCount);
+
+    // Scrollable content
+    this.augmentListStartY = 60;
+    this.augmentListContainer = this.add.container(0, this.augmentListStartY);
+    this.augmentPanel.add(this.augmentListContainer);
+
+    // Mask for scroll area
+    const maskShape = this.add.graphics();
+    maskShape.fillStyle(0xffffff);
+    maskShape.fillRect(0, this.augmentListStartY, 280, GAME_CONFIG.HEIGHT - this.augmentListStartY - 10);
+    const mask = maskShape.createGeometryMask();
+    this.augmentListContainer.setMask(mask);
+
+    let y = 0;
+
+    // Stat adjustment section
+    y = this.createStatAdjustmentUI(y);
+    y += 15;
+
+    // Tier sections
+    y = this.createTierSection('SILVER', SILVER_AUGMENTS as any, y, 0xc0c0c0);
+    y = this.createTierSection('GOLD', GOLD_AUGMENTS as any, y, 0xffd700);
+    y = this.createTierSection('PLATINUM', PLATINUM_AUGMENTS as any, y, 0xe5e4e2);
+
+    this.maxScrollY = Math.max(0, y - (GAME_CONFIG.HEIGHT - this.augmentListStartY - 30));
+
+    this.createScrollIndicators();
   }
 
-  private createSimpleButton(x: number, y: number, label: string, callback: () => void) {
-    const container = this.add.container(x, y);
-    container.setDepth(100);
+  private createTierSection(tierName: string, augments: Augment[], startY: number, color: number): number {
+    let y = startY;
 
-    const bg = this.add.rectangle(0, 0, 140, 40, 0x4a4a6a, 1);
-    bg.setStrokeStyle(2, 0x6a6a8a);
+    const header = this.add.text(140, y, `${tierName} (${augments.length})`, {
+      font: 'bold 16px Arial',
+      color: `#${color.toString(16).padStart(6, '0')}`,
+    });
+    header.setOrigin(0.5, 0);
+    this.augmentListContainer.add(header);
+    y += 30;
+
+    augments.forEach((augment) => {
+      const btn = this.createAugmentButton(augment, y);
+      this.augmentListContainer.add(btn);
+      this.augmentButtons.set(augment.id, btn);
+      y += 36;
+    });
+
+    y += 15;
+    return y;
+  }
+
+  private createAugmentButton(augment: Augment, y: number): Phaser.GameObjects.Container {
+    const container = this.add.container(140, y);
+
+    const bg = this.add.rectangle(0, 0, 250, 32, 0x2a2a4e, 1);
+    bg.setStrokeStyle(1, 0x444466);
     container.add(bg);
 
-    const text = this.add.text(0, 0, label, {
-      fontSize: '14px',
-      color: '#ffffff',
-      fontStyle: 'bold',
+    const name = this.add.text(-115, 0, augment.name, {
+      font: '13px Arial', color: '#ffffff',
     });
-    text.setOrigin(0.5, 0.5);
-    container.add(text);
+    name.setOrigin(0, 0.5);
+    container.add(name);
+
+    const desc = this.add.text(115, 0, this.getShortDesc(augment), {
+      font: '11px Arial', color: '#888888',
+    });
+    desc.setOrigin(1, 0.5);
+    container.add(desc);
+
+    bg.setInteractive({ useHandCursor: true });
+
+    bg.on('pointerover', () => {
+      if (!this.activeAugments.has(augment.id)) {
+        bg.setFillStyle(0x3a3a5e);
+      }
+    });
+
+    bg.on('pointerout', () => {
+      if (!this.activeAugments.has(augment.id)) {
+        bg.setFillStyle(0x2a2a4e);
+      }
+    });
+
+    bg.on('pointerup', () => {
+      this.toggleAugment(augment, bg, name);
+    });
+
+    return container;
+  }
+
+  private getShortDesc(augment: Augment): string {
+    const d = augment.description;
+    return d.length > 18 ? d.substring(0, 16) + '..' : d;
+  }
+
+  private toggleAugment(augment: Augment, bg: Phaser.GameObjects.Rectangle, name: Phaser.GameObjects.Text): void {
+    if (this.activeAugments.has(augment.id)) {
+      this.activeAugments.delete(augment.id);
+      this.gameController.removeAugment(augment.id);
+      bg.setFillStyle(0x2a2a4e);
+      bg.setStrokeStyle(1, 0x444466);
+      name.setColor('#ffffff');
+    } else {
+      this.activeAugments.add(augment.id);
+      this.gameController.addAugment(augment);
+      bg.setFillStyle(0x4a6a4a);
+      bg.setStrokeStyle(2, 0x6a8a6a);
+      name.setColor('#90ff90');
+    }
+
+    const countText = this.augmentPanel.getByName('activeCount') as Phaser.GameObjects.Text;
+    if (countText) {
+      countText.setText(`적용 중: ${this.activeAugments.size}개`);
+    }
+  }
+
+  private createScrollIndicators(): void {
+    const upArrow = this.add.text(265, this.augmentListStartY + 5, '▲', {
+      font: '16px Arial', color: '#666666',
+    });
+    upArrow.setOrigin(0.5, 0);
+    upArrow.setInteractive({ useHandCursor: true });
+    upArrow.on('pointerup', () => this.scroll(-100));
+    this.augmentPanel.add(upArrow);
+
+    const downArrow = this.add.text(265, GAME_CONFIG.HEIGHT - 65, '▼', {
+      font: '16px Arial', color: '#666666',
+    });
+    downArrow.setOrigin(0.5, 0);
+    downArrow.setInteractive({ useHandCursor: true });
+    downArrow.on('pointerup', () => this.scroll(100));
+    this.augmentPanel.add(downArrow);
+  }
+
+  private scroll(delta: number): void {
+    this.scrollY = Phaser.Math.Clamp(this.scrollY + delta, 0, this.maxScrollY);
+    this.augmentListContainer.setY(this.augmentListStartY - this.scrollY);
+  }
+
+  // =============================================
+  // STAT ADJUSTMENT (from old PracticeScene)
+  // =============================================
+
+  private createStatAdjustmentUI(startY: number): number {
+    let y = startY;
+
+    const sectionTitle = this.add.text(140, y, '능력치 조절', {
+      font: 'bold 14px Arial', color: '#ffcc66',
+    });
+    sectionTitle.setOrigin(0.5, 0);
+    this.augmentListContainer.add(sectionTitle);
+    y += 25;
+
+    y = this.createStatControl(y, 'ATK', 'atk', 10, 1000, 10);
+    y = this.createStatControl(y, 'ATK Speed', 'atkSpeed', 0.5, 5.0, 0.1);
+    y = this.createStatControl(y, 'Crit %', 'critChance', 0, 1, 0.05);
+    y = this.createStatControl(y, 'Def', 'def', 0, 100, 5);
+
+    return y;
+  }
+
+  private createStatControl(startY: number, label: string, stat: string, min: number, max: number, step: number): number {
+    const y = startY;
+    const container = this.add.container(0, y);
+    this.augmentListContainer.add(container);
+
+    const statLabel = this.add.text(20, 0, label, {
+      font: '11px Arial', color: '#cccccc',
+    });
+    statLabel.setOrigin(0, 0.5);
+    container.add(statLabel);
+
+    const currentValue = this.getStatValue(stat);
+    const displayValue = this.formatStatValue(stat, currentValue);
+    const valueText = this.add.text(140, 0, displayValue, {
+      font: 'bold 11px Arial', color: '#ffffff',
+    });
+    valueText.setOrigin(0.5, 0.5);
+    container.add(valueText);
+
+    this.statValueTexts.set(stat, valueText);
+
+    const minusBtn = this.createSmallButton(200, 0, '-', () => {
+      this.adjustStat(stat, -step, min, max);
+    });
+    container.add(minusBtn);
+
+    const plusBtn = this.createSmallButton(240, 0, '+', () => {
+      this.adjustStat(stat, step, min, max);
+    });
+    container.add(plusBtn);
+
+    return y + 22;
+  }
+
+  private createSmallButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {
+    const container = this.add.container(x, y);
+
+    const bg = this.add.rectangle(0, 0, 30, 18, 0x4a4a6a, 1);
+    bg.setStrokeStyle(1, 0x6a6a8a);
+    container.add(bg);
+
+    const label = this.add.text(0, 0, text, {
+      font: 'bold 12px Arial', color: '#ffffff',
+    });
+    label.setOrigin(0.5, 0.5);
+    container.add(label);
 
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerover', () => bg.setFillStyle(0x5a5a7a));
     bg.on('pointerout', () => bg.setFillStyle(0x4a4a6a));
     bg.on('pointerup', () => callback());
+
+    return container;
   }
 
-  private resetStats() {
+  private getStatValue(stat: string): number {
+    const hero = this.gameController.getHero();
+    const stats = hero.getStats();
+    switch (stat) {
+      case 'atk': return stats.atk;
+      case 'atkSpeed': return stats.atkSpeed;
+      case 'critChance': return stats.critChance;
+      case 'def': return stats.def;
+      default: return 0;
+    }
+  }
+
+  private formatStatValue(stat: string, value: number): string {
+    if (stat === 'critChance') return `${(value * 100).toFixed(0)}%`;
+    if (stat === 'atkSpeed') return value.toFixed(1);
+    return Math.floor(value).toString();
+  }
+
+  private adjustStat(stat: string, delta: number, min: number, max: number): void {
+    const currentValue = this.getStatValue(stat);
+    let newValue = currentValue + delta;
+    newValue = Phaser.Math.Clamp(newValue, min, max);
+
+    if (stat === 'atkSpeed') {
+      newValue = Math.round(newValue * 10) / 10;
+    } else if (stat === 'critChance') {
+      newValue = Math.round(newValue * 100) / 100;
+    } else {
+      newValue = Math.round(newValue);
+    }
+
+    // Apply delta to hero model
+    const actualDelta = newValue - currentValue;
+    if (actualDelta !== 0) {
+      this.gameController.getHero().applyStat(stat, actualDelta, false);
+    }
+
+    const valueText = this.statValueTexts.get(stat);
+    if (valueText) {
+      valueText.setText(this.formatStatValue(stat, newValue));
+    }
+  }
+
+  // =============================================
+  // STATS DISPLAY
+  // =============================================
+
+  private createStatsDisplay(): void {
+    const statsX = GAME_CONFIG.WIDTH - 150;
+
+    this.dpsText = this.add.text(statsX, 20, 'DPS: 0', {
+      font: 'bold 18px Arial', color: '#ff6666',
+    });
+    this.dpsText.setOrigin(0.5, 0);
+    this.dpsText.setDepth(100);
+
+    this.totalDamageText = this.add.text(statsX, 45, '총 피해: 0', {
+      font: '14px Arial', color: '#ffffff',
+    });
+    this.totalDamageText.setOrigin(0.5, 0);
+    this.totalDamageText.setDepth(100);
+
+    this.hitCountText = this.add.text(statsX, 68, '타격: 0회', {
+      font: '14px Arial', color: '#aaaaaa',
+    });
+    this.hitCountText.setOrigin(0.5, 0);
+    this.hitCountText.setDepth(100);
+  }
+
+  // =============================================
+  // CONTROLS
+  // =============================================
+
+  private createControls(): void {
+    const centerX = 280 + (GAME_CONFIG.WIDTH - 280) / 2;
+
+    // Back button
+    this.createButtonPractice(340, 30, '← 돌아가기', () => {
+      this.scene.start('MenuScene');
+    }, 120, 40);
+
+    // Reset button
+    this.createButtonPractice(centerX, 30, '리셋', () => {
+      this.resetStats();
+    }, 80, 40);
+
+    // Clear all augments button
+    this.createButtonPractice(centerX + 100, 30, '전체 해제', () => {
+      this.clearAllAugments();
+    }, 100, 40);
+  }
+
+  private createButtonPractice(x: number, y: number, text: string, callback: () => void, width: number = 100, height: number = 40): Phaser.GameObjects.Container {
+    const container = this.add.container(x, y);
+    container.setDepth(100);
+
+    const bg = this.add.rectangle(0, 0, width, height, 0x4a4a6a, 1);
+    bg.setStrokeStyle(2, 0x6a6a8a);
+    container.add(bg);
+
+    const label = this.add.text(0, 0, text, {
+      font: 'bold 14px Arial', color: '#ffffff',
+    });
+    label.setOrigin(0.5, 0.5);
+    container.add(label);
+
+    bg.setInteractive({ useHandCursor: true });
+    bg.on('pointerover', () => bg.setFillStyle(0x5a5a7a));
+    bg.on('pointerout', () => bg.setFillStyle(0x4a4a6a));
+    bg.on('pointerup', () => callback());
+
+    return container;
+  }
+
+  private createLaneControlsPractice(): void {
+    const x = GAME_CONFIG.WIDTH - 50;
+
+    this.createButtonPractice(x, LANES['top'].y, '▲', () => {
+      this.gameController.moveHeroUp();
+      this.animateHeroMovePractice();
+    }, 50, 50);
+
+    this.createButtonPractice(x, LANES['bottom'].y, '▼', () => {
+      this.gameController.moveHeroDown();
+      this.animateHeroMovePractice();
+    }, 50, 50);
+  }
+
+  private animateHeroMovePractice(): void {
+    const lane = this.gameController.getHeroLane();
+    const targetY = LANES[lane].y;
+
+    this.tweens.add({
+      targets: this.heroSprite,
+      y: targetY,
+      duration: 150,
+      ease: 'Power2',
+    });
+  }
+
+  private resetStats(): void {
     this.totalDamage = 0;
     this.damageHistory = [];
     this.hitCount = 0;
@@ -161,18 +688,100 @@ export class PracticeScene extends GamePhaserScene {
     this.gameController.resetDamageTracking();
 
     this.dummyLabels.forEach(label => label.setText('피해: 0'));
-    this.updateStatsUI();
+    this.dpsText?.setText('DPS: 0');
+    this.totalDamageText?.setText('총 피해: 0');
+    this.hitCountText?.setText('타격: 0회');
   }
+
+  private clearAllAugments(): void {
+    this.activeAugments.forEach((id) => {
+      this.gameController.removeAugment(id);
+
+      const btn = this.augmentButtons.get(id);
+      if (btn) {
+        const bg = btn.getAt(0) as Phaser.GameObjects.Rectangle;
+        const name = btn.getAt(1) as Phaser.GameObjects.Text;
+        bg.setFillStyle(0x2a2a4e);
+        bg.setStrokeStyle(1, 0x444466);
+        name.setColor('#ffffff');
+      }
+    });
+
+    this.activeAugments.clear();
+
+    const countText = this.augmentPanel.getByName('activeCount') as Phaser.GameObjects.Text;
+    if (countText) {
+      countText.setText('적용 중: 0개');
+    }
+  }
+
+  // =============================================
+  // INPUT (practice-specific)
+  // =============================================
+
+  protected setupInput(): void {
+    // Lane movement (keyboard)
+    this.input.keyboard?.on('keydown-UP', () => {
+      this.gameController.moveHeroUp();
+      this.animateHeroMovePractice();
+    });
+    this.input.keyboard?.on('keydown-DOWN', () => {
+      this.gameController.moveHeroDown();
+      this.animateHeroMovePractice();
+    });
+
+    // Skills (keyboard)
+    this.input.keyboard?.on('keydown-Q', () => this.tryUseSkillPractice('Q'));
+    this.input.keyboard?.on('keydown-W', () => this.tryUseSkillPractice('W'));
+    this.input.keyboard?.on('keydown-E', () => this.tryUseSkillPractice('E'));
+    this.input.keyboard?.on('keydown-R', () => this.tryUseSkillPractice('R'));
+
+    // ESC to menu
+    this.input.keyboard?.on('keydown-ESC', () => this.scene.start('MenuScene'));
+
+    // Mouse wheel for augment panel
+    this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _gameObjects: unknown[], _deltaX: number, deltaY: number) => {
+      if (_pointer.x < 280) {
+        this.scroll(deltaY > 0 ? 50 : -50);
+      }
+    });
+  }
+
+  private tryUseSkillPractice(key: 'Q' | 'W' | 'E' | 'R'): void {
+    const used = this.gameController.useSkill(key);
+    if (used) {
+      const heroType = this.gameController.getHeroType();
+      const heroX = this.heroSprite.x;
+      const heroY = this.heroSprite.y;
+
+      if (heroType === 'knight') {
+        switch (key) {
+          case 'Q': this.effectSystem.showKnightQEffect(heroX, heroY, this.gameController.getHeroLane()); break;
+          case 'W': this.effectSystem.showKnightWEffect(heroX, heroY); break;
+          case 'E': this.effectSystem.showKnightEEffect(heroY); break;
+          case 'R': this.effectSystem.showKnightREffect(); break;
+        }
+      } else {
+        switch (key) {
+          case 'Q': this.effectSystem.showArcherQEffect(heroX, heroY); break;
+          case 'W': this.effectSystem.showArcherWEffect(heroX, heroY); break;
+          case 'E': this.effectSystem.showArcherEEffect(); break;
+          case 'R': this.effectSystem.showArcherREffect(); break;
+        }
+      }
+    }
+  }
+
+  // =============================================
+  // UPDATE LOOP
+  // =============================================
 
   update(time: number, delta: number) {
     if (!this.gameController || this.gameController.isGameOver()) return;
 
     const result = this.gameController.tick(delta);
 
-    // Process events (practice mode won't generate game_over)
-    this.processEvents(result.events);
-
-    // Track damage events for DPS
+    // Process events
     for (const event of result.events) {
       if (event.type === 'enemy_damaged') {
         this.totalDamage += event.damage;
@@ -182,75 +791,84 @@ export class PracticeScene extends GamePhaserScene {
           this.damageHistory = this.damageHistory.slice(-500);
         }
 
-        // Update per-lane dummy label
-        this.updateDummyLabel(event.enemyId, event.damage);
+        // Show damage number
+        // Find dummy sprite position for this lane
+        const lane = this.gameController.getHeroLane();
+        const laneY = LANES[lane].y;
+        const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
+        this.effectSystem.showDamageNumber(dummyX, laneY - 30, event.damage, event.isCrit);
+
+        // Update per-lane damage label
+        const label = this.dummyLabels.get(lane);
+        if (label) {
+          const current = parseInt(label.text.replace(/[^0-9]/g, '') || '0', 10);
+          label.setText(`피해: ${this.formatNumber(current + event.damage)}`);
+        }
+      }
+
+      if (event.type === 'hero_attack') {
+        // Play attack animation
+        const heroType = this.gameController.getHeroType();
+        const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
+        const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+
+        if (this.anims.exists(attackAnim)) {
+          this.heroSprite.play(attackAnim);
+          this.heroSprite.once('animationcomplete', () => {
+            if (this.anims.exists(idleAnim)) {
+              this.heroSprite.play(idleAnim);
+            }
+          });
+        }
+
+        // Knight slash effect
+        if (heroType === 'knight') {
+          const lane = this.gameController.getHeroLane();
+          const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
+          const laneY = LANES[lane].y;
+          this.effectSystem.showSlash(
+            { x: this.heroSprite.x, y: this.heroSprite.y },
+            { x: dummyX, y: laneY },
+          );
+        }
       }
     }
 
+    // Sync hero Y
+    const lane = this.gameController.getHeroLane();
+    const targetY = LANES[lane].y;
+    if (Math.abs(this.heroSprite.y - targetY) > 1 && !this.tweens.isTweening(this.heroSprite)) {
+      this.heroSprite.y = targetY;
+    }
+
+    // Update DPS
     this.updateDPS(time);
   }
 
-  private updateDummyLabel(enemyId: string, damage: number) {
-    // Match enemyId to current hero lane dummy for display feedback
-    const lane = this.gameController.getHeroLane();
-    const label = this.dummyLabels.get(lane);
-    if (label) {
-      const current = parseInt(label.text.replace(/[^0-9]/g, '') || '0', 10);
-      label.setText(`피해: ${this.formatNumber(current + damage)}`);
-    }
-    // Suppress unused-variable warning
-    void enemyId;
-  }
-
-  private updateDPS(time: number) {
+  private updateDPS(time: number): void {
     const cutoff = time - 5000;
     this.damageHistory = this.damageHistory.filter(h => h.time >= cutoff);
 
-    const recentTotal = this.damageHistory.reduce((sum, h) => sum + h.damage, 0);
-    const dps = Math.floor(recentTotal / 5);
+    const totalRecent = this.damageHistory.reduce((sum, h) => sum + h.damage, 0);
+    const dps = Math.floor(totalRecent / 5);
 
     this.dpsText?.setText(`DPS: ${this.formatNumber(dps)}`);
     this.totalDamageText?.setText(`총 피해: ${this.formatNumber(this.totalDamage)}`);
     this.hitCountText?.setText(`타격: ${this.hitCount}회`);
   }
 
-  private updateStatsUI() {
-    this.dpsText?.setText('DPS: 0');
-    this.totalDamageText?.setText('총 피해: 0');
-    this.hitCountText?.setText('타격: 0회');
-  }
-
   private formatNumber(num: number): string {
-    if (num >= 1_000_000) return (num / 1_000_000).toFixed(1) + 'M';
-    if (num >= 1_000) return (num / 1_000).toFixed(1) + 'K';
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
     return Math.floor(num).toString();
   }
 
-  protected createBackground() {
-    super.createBackground();
-
-    // Practice panel background on the left
-    const panel = this.add.graphics();
-    panel.setDepth(-1);
-    panel.fillStyle(0x1a1a2e, 0.95);
-    panel.fillRect(0, 0, 0, GAME_CONFIG.HEIGHT); // No panel for minimal practice scene
-    // Border on UI area only
-    panel.lineStyle(1, 0x444466, 0.5);
-    panel.lineBetween(0, LAYOUT.UI_AREA_PX, GAME_CONFIG.WIDTH, LAYOUT.UI_AREA_PX);
-  }
-
-  protected setupInput() {
-    super.setupInput();
-
-    // ESC returns to menu
-    this.input.keyboard?.on('keydown-ESC', () => {
-      this.scene.start('MenuScene');
-    });
-  }
-
   shutdown() {
-    super.shutdown();
-    this.dummyLabels.forEach(l => l.destroy());
-    this.dummyLabels.clear();
+    this.enemySprites?.forEach(s => s.destroy());
+    this.enemySprites?.clear();
+    this.enemyHealthBars?.forEach(h => h.destroy());
+    this.enemyHealthBars?.clear();
+    this.dummyLabels?.forEach(l => l.destroy());
+    this.dummyLabels?.clear();
   }
 }

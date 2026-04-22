@@ -12,6 +12,8 @@ import { AugmentEffectProcessor } from './AugmentEffectProcessor';
 import { GATE, LAYOUT } from '../constants/BalanceConstants';
 import type { HeroType, Lane, EnemyType, Augment } from '../interfaces/types';
 import type { BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
+import { getSkillsForHero } from '../../data/SkillData';
+import type { SkillKey } from '../../data/SkillData';
 
 // Behavior imports
 import { BasicBehavior } from '../behaviors/BasicBehavior';
@@ -662,6 +664,91 @@ export class GameController {
         this.enemies.delete(nearest.id);
       }
     }
+  }
+
+  useSkill(key: SkillKey): boolean {
+    if (!this.hero.isSkillReady(key)) return false;
+
+    const heroStats = this.hero.getStats();
+    const heroAtk = this.hero.getEffectiveAtk();
+    const heroLane = this.hero.getLane();
+    const cdMult = this.augmentProcessor.getCooldownMultiplier();
+
+    const skills = getSkillsForHero(this.hero.heroType);
+    const skill = skills[key];
+    if (!skill) return false;
+
+    this.hero.startCooldown(key, Math.floor(skill.cooldown * cdMult));
+
+    const damage = Math.floor(heroAtk * skill.damageMult);
+
+    switch (skill.skillType) {
+      case 'all_lanes_melee':
+        for (const [, entry] of this.enemies) {
+          const dist = entry.model.getPosition().x - (LAYOUT.wallX + LAYOUT.heroXOffset);
+          if (dist > 0 && dist <= (skill.range || heroStats.range)) {
+            entry.model.takeDamage(damage);
+            if (!entry.model.isAlive()) this.processKill(entry.model, []);
+          }
+        }
+        break;
+
+      case 'self_buff':
+        this.hero.addBuff({
+          id: `skill_${key}_${this.elapsedMs}`,
+          remainingMs: skill.duration || 3000,
+          effects: [
+            ...(skill.atkSpeedBonus ? [{ stat: 'atkSpeed', value: skill.atkSpeedBonus, isMultiplier: true }] : []),
+            ...(skill.atkBonus ? [{ stat: 'atk', value: skill.atkBonus, isMultiplier: true }] : []),
+          ],
+        });
+        break;
+
+      case 'lane_pierce':
+        for (const [, entry] of this.enemies) {
+          if (entry.model.getLane() === heroLane) {
+            entry.model.takeDamage(damage);
+            if (!entry.model.isAlive()) this.processKill(entry.model, []);
+          }
+        }
+        break;
+
+      case 'field_dot':
+        for (const [, entry] of this.enemies) {
+          entry.model.takeDamage(Math.floor(damage / 6));
+          if (!entry.model.isAlive()) this.processKill(entry.model, []);
+        }
+        break;
+
+      case 'multi_shot':
+        for (const [, entry] of this.enemies) {
+          if (entry.model.getLane() === heroLane && entry.model.isAlive()) {
+            const count = skill.projectileCount || 5;
+            for (let i = 0; i < count; i++) {
+              entry.model.takeDamage(damage);
+              if (!entry.model.isAlive()) { this.processKill(entry.model, []); break; }
+            }
+            break;
+          }
+        }
+        break;
+
+      case 'all_lanes_pierce':
+        for (const [, entry] of this.enemies) {
+          entry.model.takeDamage(damage);
+          if (!entry.model.isAlive()) this.processKill(entry.model, []);
+        }
+        break;
+
+      case 'all_lanes_instant':
+        for (const [, entry] of this.enemies) {
+          entry.model.takeDamage(damage);
+          if (!entry.model.isAlive()) this.processKill(entry.model, []);
+        }
+        break;
+    }
+
+    return true;
   }
 
   private processKill(enemy: EnemyModel, events: GameEvent[]): void {
