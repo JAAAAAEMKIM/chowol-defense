@@ -593,31 +593,45 @@ export class GamePhaserScene extends Phaser.Scene {
         case 'Q': this.effectSystem.showKnightQEffect(heroX, heroY, lane); break;
         case 'W': {
           this.effectSystem.showKnightWEffect(heroX, heroY);
-          // Golden aura for buff duration
+          // Create multiple layers for stronger effect
           if (this.buffAura) this.buffAura.destroy();
           this.buffAura = this.add.graphics();
           this.buffAura.setDepth(9);
-          this.buffAura.fillStyle(0xffd700, 0.3);
+
+          // Outer glow - large, semi-transparent
+          this.buffAura.fillStyle(0xffd700, 0.15);
+          this.buffAura.fillCircle(0, 0, 60);
+
+          // Middle glow
+          this.buffAura.fillStyle(0xffd700, 0.25);
           this.buffAura.fillCircle(0, 0, 40);
-          this.buffAura.setPosition(heroX, heroY);
+
+          // Inner glow - bright
+          this.buffAura.fillStyle(0xffff00, 0.4);
+          this.buffAura.fillCircle(0, 0, 20);
+
+          this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
+
+          // Strong pulsating animation
           this.tweens.add({
             targets: this.buffAura,
-            alpha: { from: 0.6, to: 0.2 },
-            scale: { from: 1.0, to: 1.3 },
-            duration: 500,
+            alpha: { from: 1.0, to: 0.4 },
+            scale: { from: 1.0, to: 1.5 },
+            duration: 400,
             yoyo: true,
-            repeat: 5,
+            repeat: 7,
             onUpdate: () => {
-              if (this.buffAura) {
-                this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
-              }
+              if (this.buffAura) this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
             },
             onComplete: () => {
-              if (this.buffAura) {
-                this.buffAura.destroy();
-                this.buffAura = null;
-              }
+              if (this.buffAura) { this.buffAura.destroy(); this.buffAura = null; }
             },
+          });
+
+          // Tint the hero sprite golden during buff
+          this.heroSprite.setTint(0xffd700);
+          this.time.delayedCall(3000, () => {
+            this.heroSprite.clearTint();
           });
           break;
         }
@@ -863,27 +877,32 @@ export class GamePhaserScene extends Phaser.Scene {
 
   private onEnemyKilled(event: { enemyId: string }): void {
     const sprite = this.enemySprites.get(event.enemyId);
-    if (sprite) {
+    if (sprite && sprite.active) {
+      // Remove from map immediately so syncEnemies doesn't interfere
+      this.enemySprites.delete(event.enemyId);
+
       // Death effect
       this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
-      // Death animation: flash red, scale down, fade out
+
+      // Death animation
       sprite.setTint(0xff0000);
       this.tweens.add({
         targets: sprite,
         alpha: 0,
-        scaleX: 0,
-        scaleY: 0,
-        angle: 45,
+        scaleX: sprite.scaleX * 0.3,
+        scaleY: sprite.scaleY * 0.3,
+        y: sprite.y + 10,
         duration: 300,
         ease: 'Power2',
         onComplete: () => {
           sprite.destroy();
-          this.enemySprites.delete(event.enemyId);
         },
       });
     } else {
       this.enemySprites.delete(event.enemyId);
     }
+
+    // Remove health bar immediately
     const healthBar = this.enemyHealthBars.get(event.enemyId);
     if (healthBar) {
       healthBar.destroy();

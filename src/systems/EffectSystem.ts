@@ -941,16 +941,17 @@ export class EffectSystem {
   }
 
   /**
-   * Knight E - 검기 (레인 전체 가로지르는 검기 빔)
+   * Knight E - 검기 (현재 레인 가로 관통 빔)
    */
   showKnightEEffect(laneY: number): void {
-    const x = 0; // Start from left edge
-    const y = laneY;
-    // 메인 검기 빔
+    const screenWidth = this.scene.cameras.main.width;
+    const heroX = 110;
+
+    // 가로 관통 빔
     const beam = this.scene.add.graphics();
     beam.setDepth(100);
     beam.fillStyle(0xffff00, 0.8);
-    beam.fillRect(x, y - 40, this.scene.cameras.main.width - x, 80);
+    beam.fillRect(heroX, laneY - 20, screenWidth - heroX, 40);
 
     this.scene.tweens.add({
       targets: beam,
@@ -960,11 +961,11 @@ export class EffectSystem {
       onComplete: () => beam.destroy(),
     });
 
-    // 검기 코어 (더 밝은 중앙선)
+    // 밝은 코어 라인
     const core = this.scene.add.graphics();
     core.setDepth(101);
     core.fillStyle(0xffffff, 0.9);
-    core.fillRect(x, y - 15, this.scene.cameras.main.width - x, 30);
+    core.fillRect(heroX, laneY - 8, screenWidth - heroX, 16);
 
     this.scene.tweens.add({
       targets: core,
@@ -974,17 +975,15 @@ export class EffectSystem {
       onComplete: () => core.destroy(),
     });
 
-    // 방향성 슬래시 잔상
+    // 슬래시 이펙트
     if (this.scene.textures.exists('directional_impact_white_0')) {
-      for (let i = 0; i < 5; i++) {
-        const offsetX = x + i * 150;
-        this.scene.time.delayedCall(i * 30, () => {
-          const slash = this.scene.add.sprite(offsetX, y, 'directional_impact_white_0');
+      for (let i = 0; i < 3; i++) {
+        const px = heroX + 200 + i * 250;
+        this.scene.time.delayedCall(i * 50, () => {
+          const slash = this.scene.add.sprite(px, laneY, 'directional_impact_white_0');
           slash.setDepth(102);
-          slash.setScale(3.5);
-          slash.setRotation(0);
+          slash.setScale(3.0);
           slash.setTint(0xffff00);
-
           if (this.scene.anims.exists('directional_impact_white_anim')) {
             slash.play('directional_impact_white_anim');
             slash.once('animationcomplete', () => slash.destroy());
@@ -995,14 +994,12 @@ export class EffectSystem {
       }
     }
 
-    // 스파크 트레일
-    for (let i = 0; i < 15; i++) {
-      const px = x + i * 60;
-      if (px < this.scene.cameras.main.width) {
-        this.scene.time.delayedCall(i * 20, () => {
-          this.showSparks(px, y, 4, { scale: 1.0, tint: 0xffff00 });
-        });
-      }
+    // 스파크 트레일 (가로)
+    for (let i = 0; i < 8; i++) {
+      const px = heroX + 100 + i * 120;
+      this.scene.time.delayedCall(i * 30, () => {
+        this.showSparks(px, laneY, 3, { scale: 0.8, tint: 0xffff00 });
+      });
     }
 
     // 화면 흔들림

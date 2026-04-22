@@ -479,8 +479,8 @@ export class GameController {
       const { model } = entry;
       if (!model.isAlive() || model.getLane() !== heroLane) continue;
 
-      const dist = model.getPosition().x - heroX;
-      if (dist > 0 && dist <= heroStats.range && dist < nearestDist) {
+      const dist = Math.abs(model.getPosition().x - heroX);
+      if (dist <= heroStats.range && dist < nearestDist) {
         nearestDist = dist;
         nearest = { id, model };
       }
@@ -711,8 +711,8 @@ export class GameController {
     switch (skill.skillType) {
       case 'all_lanes_melee':
         for (const [eid, entry] of this.enemies) {
-          const dist = entry.model.getPosition().x - (LAYOUT.wallX + LAYOUT.heroXOffset);
-          if (dist > 0 && dist <= (skill.range || heroStats.range)) {
+          const dist = Math.abs(entry.model.getPosition().x - (LAYOUT.wallX + LAYOUT.heroXOffset));
+          if (dist <= (skill.range || heroStats.range)) {
             entry.model.takeDamage(damage);
             this.totalDamageDealt += damage;
             events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
@@ -733,8 +733,9 @@ export class GameController {
         break;
 
       case 'lane_pierce':
+        // 현재 레인 전체 관통 (E 스킬 — 한 레인)
         for (const [eid, entry] of this.enemies) {
-          if (entry.model.getLane() === heroLane) {
+          if (entry.model.getLane() === heroLane && entry.model.isAlive()) {
             entry.model.takeDamage(damage);
             this.totalDamageDealt += damage;
             events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
