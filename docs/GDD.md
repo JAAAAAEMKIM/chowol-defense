@@ -87,7 +87,7 @@
 | **Crit Chance** | 10% | 15% | 궁수는 크리 특화 |
 | **Crit Damage** | 150% | 200% | 궁수 크리 빌드 잠재력 |
 | **DEF** | 8 | 0 | 기사만 방어력 보유 |
-| **Range** | 180px | 350px | 근접 vs 원거리 |
+| **Range** | 180px | 550px | 근접 vs 원거리 (맵 중간 도달) |
 
 ### 3.3 DPS 분석
 
@@ -158,10 +158,10 @@
 
 | 유형 | HP | Speed | ATK | AtkRange | XP | Score | 특수 |
 |------|:---:|:---:|:---:|:---:|:---:|:---:|------|
-| Basic | 50 | 80 | 8 | 80px | 10 | 10 | - |
-| Rush | 30 | 150 | 5 | 60px | 8 | 8 | - |
-| Tank | 250 | 40 | 18 | 100px | 25 | 30 | - |
-| Split | 80 | 65 | 10 | 70px | 15 | 15 | 사망 시 자식 2마리 |
+| Basic | 50 | 120 | 8 | 80px | 10 | 10 | - |
+| Rush | 30 | 200 | 5 | 60px | 8 | 8 | - |
+| Tank | 250 | 60 | 18 | 100px | 25 | 30 | - |
+| Split | 80 | 90 | 10 | 70px | 15 | 15 | 사망 시 자식 2마리 |
 
 **Split 자식 스탯**:
 
@@ -611,6 +611,7 @@ xpToNextLevel(level) = floor(50 × 1.12^level)
 | def | 방어력 | DEF +5 | 0% | 방어 |
 | gate_hp | 문 강화 | GateHP +200 | 0% | 방어 |
 | xp_gain | 경험치 증가 | XP 획득 +15% | 간접 | 유틸 |
+| range | 사거리 증가 | Range +30px | 0% | 유틸 |
 
 > **평균 DPS 기여**: 플레이어가 60% 공격 / 40% 방어+유틸 선택 시, 레벨당 약 **7~8% DPS 성장**
 
@@ -855,7 +856,7 @@ const HERO = {
   ARCHER: {
     HP: 350, ATK: 28, ATK_SPEED: 1.2,
     CRIT_CHANCE: 0.15, CRIT_DAMAGE: 2.0,
-    DEF: 0, RANGE: 350,
+    DEF: 0, RANGE: 550,  // 맵 중간까지 도달
     ATTACK_TYPE: 'ranged_single',
   },
 };
@@ -865,10 +866,10 @@ const HERO = {
 
 ```typescript
 const ENEMY = {
-  BASIC:  { HP: 50,  SPEED: 80,  ATK: 8,  ATK_RANGE: 80,  XP: 10, SCORE: 10 },
-  RUSH:   { HP: 30,  SPEED: 150, ATK: 5,  ATK_RANGE: 60,  XP: 8,  SCORE: 8  },
-  TANK:   { HP: 250, SPEED: 40,  ATK: 18, ATK_RANGE: 100, XP: 25, SCORE: 30 },
-  SPLIT:  { HP: 80,  SPEED: 65,  ATK: 10, ATK_RANGE: 70,  XP: 15, SCORE: 15 },
+  BASIC:  { HP: 50,  SPEED: 120, ATK: 8,  ATK_RANGE: 80,  XP: 10, SCORE: 10 },
+  RUSH:   { HP: 30,  SPEED: 200, ATK: 5,  ATK_RANGE: 60,  XP: 8,  SCORE: 8  },
+  TANK:   { HP: 250, SPEED: 60,  ATK: 18, ATK_RANGE: 100, XP: 25, SCORE: 30 },
+  SPLIT:  { HP: 80,  SPEED: 90,  ATK: 10, ATK_RANGE: 70,  XP: 15, SCORE: 15 },
   SPLIT_CHILD: { HP: 25, SPEED: 100, ATK: 4, ATK_RANGE: 60, XP: 5, SCORE: 5 },
 };
 ```
@@ -935,14 +936,14 @@ const CYCLE = {
   PHASE_COUNT: 6,
   PHASE_DURATION: 20000,       // ms (20초)
   CYCLE_DURATION: 120000,      // ms (2분)
-  SPAWN_INTERVAL_BASE: 2000,   // ms
+  SPAWN_INTERVAL_BASE: 1500,   // ms
   SPAWN_INTERVAL_DECAY: 200,   // ms per cycle
-  SPAWN_INTERVAL_MIN: 800,     // ms
+  SPAWN_INTERVAL_MIN: 500,     // ms
   PHASE_SPAWN_MODIFIER: {
     1: 1.0, 2: 1.0, 3: 1.0,   // 기본/속도/내구
     4: 0.8,                     // 혼합
-    5: 0.6,                     // 물량
-    6: 0.4,                     // 폭발
+    5: 0.4,                     // 물량
+    6: 0.25,                    // 폭발
   },
   MULTI_LANE_CHANCE: {
     5: { double: 0.2, triple: 0.0 },
@@ -982,6 +983,7 @@ const STAT_UPGRADES = [
   { id: 'def',          stat: 'def',        value: 5,    isPercent: false },
   { id: 'gate_hp',      stat: 'gateHp',     value: 200,  isPercent: false },
   { id: 'xp_gain',      stat: 'xpGain',     value: 0.15, isPercent: true  },
+  { id: 'range',        stat: 'range',      value: 30,   isPercent: false },
 ];
 ```
 
@@ -992,6 +994,7 @@ const MILESTONE_LEVELS = [5, 10, 15, 20, 25];
 const MAX_AUGMENT_SLOTS = 5;
 
 const AUGMENT_PROBABILITIES = {
+  1:  { silver: 0.70, gold: 0.25, platinum: 0.05 },  // 초기 증강
   5:  { silver: 0.80, gold: 0.20, platinum: 0.00 },
   10: { silver: 0.40, gold: 0.50, platinum: 0.10 },
   15: { silver: 0.10, gold: 0.50, platinum: 0.40 },
