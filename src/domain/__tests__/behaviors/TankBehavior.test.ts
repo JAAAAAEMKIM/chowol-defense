@@ -1,9 +1,25 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TankBehavior } from '../../behaviors/TankBehavior';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
+
+function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyActionContext, ReturnType<typeof vi.fn>> {
+  return {
+    moveEnemy: vi.fn(),
+    attackGate: vi.fn(),
+    shiftLane: vi.fn(),
+    activateBerserk: vi.fn(),
+    spawnClone: vi.fn(),
+    emitReflectStart: vi.fn(),
+    emitReflectEnd: vi.fn(),
+    createPortal: vi.fn(),
+    splitEnemy: vi.fn(),
+  } as any;
+}
 
 function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
   return {
+    enemyId: 'test-id',
     hp: 250,
     maxHp: 250,
     speed: 40,
@@ -26,45 +42,45 @@ describe('TankBehavior', () => {
   });
 
   describe('onTick', () => {
-    it('moves left when not frozen and out of attack range', () => {
+    it('calls moveEnemy when not frozen and out of attack range', () => {
       const state = makeState({ speed: 40 });
       const context = { deltaMs: 1000, gateX: 50 };
       // 500 > 50 + 100 = 150 → move
-      const actions = behavior.onTick(state, context);
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('move');
-      if (actions[0].type === 'move') {
-        expect(actions[0].dx).toBeCloseTo(-40);
-      }
+      const actions = createMockActionContext();
+      behavior.onTick(state, context, actions);
+      expect(actions.moveEnemy).toHaveBeenCalledWith('test-id', 1000);
     });
 
-    it('returns no actions when frozen', () => {
+    it('does nothing when frozen', () => {
       const state = makeState({ isFrozen: true });
-      const actions = behavior.onTick(state, { deltaMs: 1000, gateX: 50 });
-      expect(actions).toHaveLength(0);
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
+      expect(actions.moveEnemy).not.toHaveBeenCalled();
+      expect(actions.attackGate).not.toHaveBeenCalled();
     });
 
-    it('attacks gate when in range with correct atk value', () => {
+    it('calls attackGate when in range with correct atk value', () => {
       // position.x (120) <= gateX (50) + atkRange (100) = 150 → attack
       const state = makeState({ position: { x: 120, y: 300 }, atk: 18, atkRange: 100 });
-      const actions = behavior.onTick(state, { deltaMs: 1000, gateX: 50 });
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('attack_gate');
-      if (actions[0].type === 'attack_gate') {
-        expect(actions[0].damage).toBe(18);
-      }
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
+      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 18);
     });
   });
 
   describe('onDamaged', () => {
-    it('returns empty array', () => {
-      expect(behavior.onDamaged(makeState(), 20)).toEqual([]);
+    it('does nothing', () => {
+      const actions = createMockActionContext();
+      behavior.onDamaged(makeState(), 20, actions);
+      expect(actions.activateBerserk).not.toHaveBeenCalled();
     });
   });
 
   describe('onDeath', () => {
-    it('returns empty array', () => {
-      expect(behavior.onDeath(makeState({ hp: 0 }))).toEqual([]);
+    it('does nothing', () => {
+      const actions = createMockActionContext();
+      behavior.onDeath(makeState({ hp: 0 }), actions);
+      expect(actions.splitEnemy).not.toHaveBeenCalled();
     });
   });
 });

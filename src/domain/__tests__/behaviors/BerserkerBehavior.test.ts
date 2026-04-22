@@ -1,9 +1,25 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { BerserkerBehavior } from '../../behaviors/BerserkerBehavior';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
+
+function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyActionContext, ReturnType<typeof vi.fn>> {
+  return {
+    moveEnemy: vi.fn(),
+    attackGate: vi.fn(),
+    shiftLane: vi.fn(),
+    activateBerserk: vi.fn(),
+    spawnClone: vi.fn(),
+    emitReflectStart: vi.fn(),
+    emitReflectEnd: vi.fn(),
+    createPortal: vi.fn(),
+    splitEnemy: vi.fn(),
+  } as any;
+}
 
 function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
   return {
+    enemyId: 'test-id',
     hp: 200, maxHp: 200, speed: 50, baseSpeed: 50,
     atk: 15, atkRange: 90,
     position: { x: 600, y: 200 },
@@ -22,63 +38,69 @@ describe('BerserkerBehavior', () => {
   });
 
   describe('onTick', () => {
-    it('moves left like BasicBehavior when HP > 50%', () => {
+    it('calls moveEnemy like BasicBehavior when HP > 50%', () => {
       const state = makeState({ hp: 150 }); // 75%
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('move');
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
+      expect(actions.moveEnemy).toHaveBeenCalledWith('test-id', 100);
     });
 
-    it('attacks gate when in range', () => {
+    it('calls attackGate when in range', () => {
       const state = makeState({ position: { x: 100, y: 200 } });
       state.behaviorData.tickTime = 2000;
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('attack_gate');
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
+      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 15);
     });
 
-    it('returns [] when frozen', () => {
+    it('does nothing when frozen', () => {
       const state = makeState({ isFrozen: true });
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(actions).toHaveLength(0);
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
+      expect(actions.moveEnemy).not.toHaveBeenCalled();
+      expect(actions.attackGate).not.toHaveBeenCalled();
     });
   });
 
   describe('onDamaged', () => {
-    it('returns [] when HP is above 50%', () => {
+    it('does nothing when HP is above 50%', () => {
       const state = makeState({ hp: 150, maxHp: 200 }); // 75%
-      const actions = behavior.onDamaged(state, 50);
-      expect(actions).toHaveLength(0);
+      const actions = createMockActionContext();
+      behavior.onDamaged(state, 50, actions);
+      expect(actions.activateBerserk).not.toHaveBeenCalled();
     });
 
     it('activates berserk when HP drops to exactly 50%', () => {
       const state = makeState({ hp: 100, maxHp: 200 }); // exactly 50%
-      const actions = behavior.onDamaged(state, 100);
-      expect(actions).toHaveLength(1);
-      expect(actions[0]).toEqual({ type: 'berserk_activate', speedMult: 2.0, atkMult: 1.5 });
+      const actions = createMockActionContext();
+      behavior.onDamaged(state, 100, actions);
+      expect(actions.activateBerserk).toHaveBeenCalledWith('test-id', 2.0, 1.5);
     });
 
     it('activates berserk when HP drops below 50%', () => {
       const state = makeState({ hp: 90, maxHp: 200 }); // 45%
-      const actions = behavior.onDamaged(state, 110);
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('berserk_activate');
+      const actions = createMockActionContext();
+      behavior.onDamaged(state, 110, actions);
+      expect(actions.activateBerserk).toHaveBeenCalledTimes(1);
     });
 
     it('berserk activates only once — flag prevents re-activation', () => {
       const state = makeState({ hp: 90, maxHp: 200 });
-      behavior.onDamaged(state, 110); // first activation
+      const actions1 = createMockActionContext();
+      behavior.onDamaged(state, 110, actions1); // first activation
 
       state.hp = 50;
-      const actions = behavior.onDamaged(state, 40); // already berserk
-      expect(actions).toHaveLength(0);
+      const actions2 = createMockActionContext();
+      behavior.onDamaged(state, 40, actions2); // already berserk
+      expect(actions2.activateBerserk).not.toHaveBeenCalled();
     });
 
-    it('returns [] when already berserk', () => {
+    it('does nothing when already berserk', () => {
       const state = makeState({ hp: 80, maxHp: 200 });
       state.behaviorData.berserkActivated = true;
-      const actions = behavior.onDamaged(state, 30);
-      expect(actions).toHaveLength(0);
+      const actions = createMockActionContext();
+      behavior.onDamaged(state, 30, actions);
+      expect(actions.activateBerserk).not.toHaveBeenCalled();
     });
   });
 });

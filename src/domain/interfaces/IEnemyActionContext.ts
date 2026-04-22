@@ -1,0 +1,30 @@
+import type { Lane, Position, EnemyType, EnemyBaseStats } from './types';
+
+export interface CloneConfig {
+  position: Position;
+  lane: Lane;
+}
+
+export interface ChildConfig {
+  type: EnemyType;
+  stats: EnemyBaseStats;
+  lane: Lane;
+  position: Position;
+}
+
+/**
+ * Action context for Behavior strategies to execute side effects.
+ * Each method takes enemyId to identify the actor.
+ * GameController provides the concrete implementation.
+ */
+export interface IEnemyActionContext {
+  moveEnemy(enemyId: string, deltaMs: number): void;
+  attackGate(enemyId: string, damage: number): void;
+  shiftLane(enemyId: string, toLane: Lane): void;
+  activateBerserk(enemyId: string, speedMult: number, atkMult: number): void;
+  spawnClone(enemyId: string, config: CloneConfig): void;
+  emitReflectStart(enemyId: string): void;
+  emitReflectEnd(enemyId: string): void;
+  createPortal(enemyId: string, position: Position, lane: Lane): void;
+  splitEnemy(enemyId: string, children: ChildConfig[]): void;
+}

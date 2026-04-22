@@ -15,6 +15,7 @@ import { CombatPipeline } from '../combat/CombatPipeline';
 import type { DamageContext } from '../combat/IDamageModifier';
 import type { HeroType, Lane, EnemyType, Augment, Position } from '../interfaces/types';
 import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import { getSkillsForHero } from '../data/SkillData';
 import type { SkillKey } from '../data/SkillData';
 import { getSkillStrategy } from '../skills/SkillRegistry';
@@ -403,6 +404,7 @@ export class GameController {
 
       // Build behavior state
       const state: BehaviorState = {
+        enemyId: id,
         hp: model.getHp(),
         maxHp: model.getMaxHp(),
         speed: model.getSpeed(),
@@ -416,85 +418,92 @@ export class GameController {
       };
 
       const context: EnemyTickContext = { deltaMs, gateX: LAYOUT.wallX };
-      const actions = behavior.onTick(state, context);
-
-      // Process actions
-      for (const action of actions) {
-        switch (action.type) {
-          case 'move':
-            model.move(deltaMs);
-            break;
-          case 'attack_gate': {
-            const dmg = this.gate.takeDamage(action.damage, this.gateDamageReduction);
-            if (dmg > 0) {
-              events.push({ type: 'gate_damaged', damage: dmg, remainingHp: this.gate.getHp() });
-              // Gate reflect damage
-              const reflectDmg = this.augmentProcessor.processGateReflect(action.damage);
-              if (reflectDmg > 0) {
-                model.takeDamage(reflectDmg);
-                if (!model.isAlive()) {
-                  this.processKill(model, events);
-                  toRemove.push(id);
-                }
-              }
-            }
-            break;
-          }
-          case 'shift_lane': {
-            this.updateEnemyLane(id, model.getLane(), action.toLane);
-            model.setLane(action.toLane);
-            events.push({ type: 'lane_shift', enemyId: id, toLane: action.toLane });
-            break;
-          }
-          case 'berserk_activate': {
-            model.applyBerserk(action.speedMult, action.atkMult);
-            events.push({ type: 'berserk', enemyId: id });
-            break;
-          }
-          case 'spawn_clone': {
-            const cloneId = `clone_${id}_${this.elapsedMs}`;
-            const cloneConfig = {
-              id: cloneId,
-              type: 'basic' as EnemyType,
-              stats: { hp: 1, speed: model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
-              lane: model.getLane(),
-              position: { ...model.getPosition() },
-              isElite: false,
-            };
-            const cloneModel = new EnemyModel(cloneConfig);
-            const cloneBehavior = new BasicBehavior();
-            this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
-            events.push({ type: 'clone_spawned', parentId: id, cloneId });
-            break;
-          }
-          case 'reflect_start':
-            events.push({ type: 'reflect_start', enemyId: id });
-            break;
-          case 'reflect_end':
-            events.push({ type: 'reflect_end', enemyId: id });
-            break;
-          case 'create_portal':
-            events.push({ type: 'portal_created', enemyId: id, position: action.position, lane: action.lane });
-            break;
-          case 'split': {
-            const childIds: string[] = [];
-            for (const child of action.children) {
-              const wave = this.clock.getConceptualWave(this.elapsedMs);
-              const childEnemy = this.factory.createEnemy(child.type as EnemyType, wave, child.lane, false);
-              const childBehavior = new BasicBehavior();
-              this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
-              childIds.push(childEnemy.id);
-            }
-            events.push({ type: 'enemy_split', parentId: id, childIds });
-            break;
-          }
-        }
-      }
+      const actionContext = this.createActionContext(events, toRemove);
+      behavior.onTick(state, context, actionContext);
     }
 
     for (const id of toRemove) {
       this.removeEnemy(id);
     }
+  }
+
+  private createActionContext(events: GameEvent[], toRemove: string[]): IEnemyActionContext {
+    return {
+      moveEnemy: (id, deltaMs) => {
+        const entry = this.enemies.get(id);
+        if (entry) entry.model.move(deltaMs);
+      },
+      attackGate: (id, damage) => {
+        const dmg = this.gate.takeDamage(damage, this.gateDamageReduction);
+        if (dmg > 0) {
+          events.push({ type: 'gate_damaged', damage: dmg, remainingHp: this.gate.getHp() });
+          // Gate reflect damage
+          const reflectDmg = this.augmentProcessor.processGateReflect(damage);
+          if (reflectDmg > 0) {
+            const entry = this.enemies.get(id);
+            if (entry) {
+              entry.model.takeDamage(reflectDmg);
+              if (!entry.model.isAlive()) {
+                this.processKill(entry.model, events);
+                toRemove.push(id);
+              }
+            }
+          }
+        }
+      },
+      shiftLane: (id, toLane) => {
+        const entry = this.enemies.get(id);
+        if (entry) {
+          this.updateEnemyLane(id, entry.model.getLane(), toLane);
+          entry.model.setLane(toLane);
+          events.push({ type: 'lane_shift', enemyId: id, toLane });
+        }
+      },
+      activateBerserk: (id, speedMult, atkMult) => {
+        const entry = this.enemies.get(id);
+        if (entry) {
+          entry.model.applyBerserk(speedMult, atkMult);
+          events.push({ type: 'berserk', enemyId: id });
+        }
+      },
+      spawnClone: (id, config) => {
+        const parent = this.enemies.get(id);
+        if (!parent) return;
+        const cloneId = `clone_${id}_${this.elapsedMs}`;
+        const cloneConfig = {
+          id: cloneId,
+          type: 'basic' as EnemyType,
+          stats: { hp: 1, speed: parent.model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
+          lane: config.lane,
+          position: config.position,
+          isElite: false,
+        };
+        const cloneModel = new EnemyModel(cloneConfig);
+        const cloneBehavior = new BasicBehavior();
+        this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
+        events.push({ type: 'clone_spawned', parentId: id, cloneId });
+      },
+      emitReflectStart: (id) => {
+        events.push({ type: 'reflect_start', enemyId: id });
+      },
+      emitReflectEnd: (id) => {
+        events.push({ type: 'reflect_end', enemyId: id });
+      },
+      createPortal: (id, position, lane) => {
+        events.push({ type: 'portal_created', enemyId: id, position, lane });
+      },
+      splitEnemy: (parentId, children) => {
+        const childIds: string[] = [];
+        for (const child of children) {
+          const wave = this.clock.getConceptualWave(this.elapsedMs);
+          const childEnemy = this.factory.createEnemy(child.type as EnemyType, wave, child.lane, false);
+          const childBehavior = new BasicBehavior();
+          this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
+          childIds.push(childEnemy.id);
+        }
+        events.push({ type: 'enemy_split', parentId, childIds });
+      },
+    };
   }
 
   private processHeroAttack(events: GameEvent[]): void {
@@ -561,6 +570,7 @@ export class GameController {
         const entry = this.enemies.get(nearest.id);
         if (entry) {
           const deathState: BehaviorState = {
+            enemyId: nearest.id,
             hp: 0,
             maxHp: nearest.model.getMaxHp(),
             speed: 0,
@@ -572,20 +582,8 @@ export class GameController {
             isFrozen: false,
             behaviorData: entry.behaviorData,
           };
-          const deathActions = entry.behavior.onDeath(deathState);
-          for (const action of deathActions) {
-            if (action.type === 'split') {
-              const childIds: string[] = [];
-              for (const child of action.children) {
-                const wave = this.clock.getConceptualWave(this.elapsedMs);
-                const childEnemy = this.factory.createEnemy(child.type as EnemyType, wave, child.lane, false);
-                const childBehavior = new BasicBehavior();
-                this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
-                childIds.push(childEnemy.id);
-              }
-              events.push({ type: 'enemy_split', parentId: nearest.id, childIds });
-            }
-          }
+          const deathActionContext = this.createActionContext(events, []);
+          entry.behavior.onDeath(deathState, deathActionContext);
         }
 
         this.removeEnemy(nearest.id);
@@ -669,6 +667,7 @@ export class GameController {
     if (!entry) return;
 
     const dmgState: BehaviorState = {
+      enemyId: nearest.id,
       hp: nearest.model.getHp(),
       maxHp: nearest.model.getMaxHp(),
       speed: nearest.model.getSpeed(),
@@ -680,36 +679,8 @@ export class GameController {
       isFrozen: nearest.model.isFrozen(),
       behaviorData: entry.behaviorData,
     };
-    const dmgActions = entry.behavior.onDamaged(dmgState, damage);
-    for (const action of dmgActions) {
-      switch (action.type) {
-        case 'shift_lane':
-          this.updateEnemyLane(nearest.id, nearest.model.getLane(), action.toLane);
-          nearest.model.setLane(action.toLane);
-          events.push({ type: 'lane_shift', enemyId: nearest.id, toLane: action.toLane });
-          break;
-        case 'berserk_activate':
-          nearest.model.applyBerserk(action.speedMult, action.atkMult);
-          events.push({ type: 'berserk', enemyId: nearest.id });
-          break;
-        case 'spawn_clone': {
-          const cloneId = `clone_${nearest.id}_${this.elapsedMs}`;
-          const cloneConfig = {
-            id: cloneId,
-            type: 'basic' as EnemyType,
-            stats: { hp: 1, speed: nearest.model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
-            lane: nearest.model.getLane(),
-            position: { ...nearest.model.getPosition() },
-            isElite: false,
-          };
-          const cloneModel = new EnemyModel(cloneConfig);
-          const cloneBehavior = new BasicBehavior();
-          this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
-          events.push({ type: 'clone_spawned', parentId: nearest.id, cloneId });
-          break;
-        }
-      }
-    }
+    const actionContext = this.createActionContext(events, []);
+    entry.behavior.onDamaged(dmgState, damage, actionContext);
   }
 
   useSkill(key: SkillKey): GameEvent[] {

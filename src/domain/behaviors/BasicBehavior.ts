@@ -1,4 +1,5 @@
-import type { IEnemyBehavior, BehaviorState, EnemyTickContext, EnemyAction } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 
 const ATTACK_COOLDOWN_MS = 1000;
 
@@ -8,14 +9,15 @@ export interface BasicBehaviorData {
 }
 
 export class BasicBehavior implements IEnemyBehavior {
-  onTick(state: BehaviorState, context: EnemyTickContext): EnemyAction[] {
-    if (state.isFrozen) return [];
+  onTick(state: BehaviorState, context: EnemyTickContext, actions: IEnemyActionContext): void {
+    if (state.isFrozen) return;
 
     const { deltaMs, gateX } = context;
     const attackThreshold = gateX + state.atkRange;
 
     if (state.position.x > attackThreshold) {
-      return [{ type: 'move', dx: -(state.speed * deltaMs / 1000) }];
+      actions.moveEnemy(state.enemyId, deltaMs);
+      return;
     }
 
     // In attack range — accumulate elapsed time and check cooldown
@@ -27,17 +29,15 @@ export class BasicBehavior implements IEnemyBehavior {
 
     if (elapsed - lastAttackTime >= ATTACK_COOLDOWN_MS) {
       data.lastAttackTime = elapsed;
-      return [{ type: 'attack_gate', damage: state.atk }];
+      actions.attackGate(state.enemyId, state.atk);
     }
-
-    return [];
   }
 
-  onDamaged(_state: BehaviorState, _damage: number): EnemyAction[] {
-    return [];
+  onDamaged(_state: BehaviorState, _damage: number, _actions: IEnemyActionContext): void {
+    // no-op
   }
 
-  onDeath(_state: BehaviorState): EnemyAction[] {
-    return [];
+  onDeath(_state: BehaviorState, _actions: IEnemyActionContext): void {
+    // no-op
   }
 }

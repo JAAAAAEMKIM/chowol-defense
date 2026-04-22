@@ -1,4 +1,5 @@
-import type { IEnemyBehavior, BehaviorState, EnemyAction } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState } from '../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import { SPECIAL_MECHANICS } from '../constants/BalanceConstants';
 import { BasicBehavior } from './BasicBehavior';
 
@@ -8,16 +9,14 @@ export interface BerserkerBehaviorData {
 }
 
 export class BerserkerBehavior extends BasicBehavior implements IEnemyBehavior {
-  override onDamaged(state: BehaviorState, _damage: number): EnemyAction[] {
+  override onDamaged(state: BehaviorState, _damage: number, actions: IEnemyActionContext): void {
     const data = state.behaviorData as unknown as BerserkerBehaviorData;
-    if (data.berserkActivated) return [];
+    if (data.berserkActivated) return;
 
     const { berserkThreshold, berserkSpeedMult, berserkAtkMult } = SPECIAL_MECHANICS.berserker;
     if (state.hp / state.maxHp <= berserkThreshold) {
       data.berserkActivated = true;
-      return [{ type: 'berserk_activate', speedMult: berserkSpeedMult, atkMult: berserkAtkMult }];
+      actions.activateBerserk(state.enemyId, berserkSpeedMult, berserkAtkMult);
     }
-
-    return [];
   }
 }

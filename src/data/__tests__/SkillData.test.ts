@@ -35,7 +35,7 @@ describe('SkillData', () => {
       expect(skills.Q.damageMult).toBe(1.5);
       expect(skills.Q.cooldown).toBe(8000);
       expect(skills.Q.skillType).toBe('all_lanes_melee');
-      expect(skills.Q.range).toBe(200);
+      expect(skills.Q.range).toBe(500);
     });
 
     it('should return knight W skill with correct buff properties', () => {

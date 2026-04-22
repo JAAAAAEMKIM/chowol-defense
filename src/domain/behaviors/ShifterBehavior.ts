@@ -1,4 +1,5 @@
-import type { IEnemyBehavior, BehaviorState, EnemyAction } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState } from '../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import type { Lane } from '../interfaces/types';
 import { SPECIAL_MECHANICS } from '../constants/BalanceConstants';
 import { BasicBehavior } from './BasicBehavior';
@@ -10,19 +11,19 @@ export interface ShifterBehaviorData {
 }
 
 export class ShifterBehavior extends BasicBehavior implements IEnemyBehavior {
-  override onDamaged(state: BehaviorState, _damage: number): EnemyAction[] {
+  override onDamaged(state: BehaviorState, _damage: number, actions: IEnemyActionContext): void {
     const data = state.behaviorData as unknown as ShifterBehaviorData;
     const now = data.tickTime || 0;
     const cooldown = SPECIAL_MECHANICS.shifter.laneShiftCooldown;
 
     if (data.lastShiftTime !== undefined && now - data.lastShiftTime < cooldown) {
-      return [];
+      return;
     }
 
     data.lastShiftTime = now;
 
     const toLane = this._nextLane(state.lane, data);
-    return [{ type: 'shift_lane', toLane }];
+    actions.shiftLane(state.enemyId, toLane);
   }
 
   private _nextLane(currentLane: Lane, data: ShifterBehaviorData): Lane {

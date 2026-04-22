@@ -1,9 +1,25 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { RushBehavior } from '../../behaviors/RushBehavior';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
+
+function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyActionContext, ReturnType<typeof vi.fn>> {
+  return {
+    moveEnemy: vi.fn(),
+    attackGate: vi.fn(),
+    shiftLane: vi.fn(),
+    activateBerserk: vi.fn(),
+    spawnClone: vi.fn(),
+    emitReflectStart: vi.fn(),
+    emitReflectEnd: vi.fn(),
+    createPortal: vi.fn(),
+    splitEnemy: vi.fn(),
+  } as any;
+}
 
 function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
   return {
+    enemyId: 'test-id',
     hp: 30,
     maxHp: 30,
     speed: 80,
@@ -26,62 +42,59 @@ describe('RushBehavior', () => {
   });
 
   describe('onTick', () => {
-    it('moves left when not frozen and out of attack range', () => {
+    it('calls moveEnemy when not frozen and out of attack range', () => {
       const state = makeState({ speed: 80 });
       const context = { deltaMs: 1000, gateX: 50 };
-      const actions = behavior.onTick(state, context);
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('move');
-      if (actions[0].type === 'move') {
-        expect(actions[0].dx).toBeCloseTo(-80);
-      }
+      const actions = createMockActionContext();
+      behavior.onTick(state, context, actions);
+      expect(actions.moveEnemy).toHaveBeenCalledWith('test-id', 1000);
     });
 
-    it('returns no actions when frozen', () => {
+    it('does nothing when frozen', () => {
       const state = makeState({ isFrozen: true });
-      const actions = behavior.onTick(state, { deltaMs: 1000, gateX: 50 });
-      expect(actions).toHaveLength(0);
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
+      expect(actions.moveEnemy).not.toHaveBeenCalled();
+      expect(actions.attackGate).not.toHaveBeenCalled();
     });
 
-    it('attacks gate when in range', () => {
+    it('calls attackGate when in range', () => {
       const state = makeState({ position: { x: 80, y: 300 }, atkRange: 60, atk: 5 });
       // 80 <= 50 + 60 = 110 → attack
-      const actions = behavior.onTick(state, { deltaMs: 1000, gateX: 50 });
-      expect(actions).toHaveLength(1);
-      expect(actions[0].type).toBe('attack_gate');
-      if (actions[0].type === 'attack_gate') {
-        expect(actions[0].damage).toBe(5);
-      }
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
+      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 5);
     });
 
-    it('uses speed=150: dx is larger than with speed=80', () => {
+    it('uses speed correctly — moveEnemy called with same deltaMs regardless of speed', () => {
+      // speed is read from model.move() in GameController, behavior just delegates
       const slowState = makeState({ speed: 80 });
       const fastState = makeState({ speed: 150 });
       const context = { deltaMs: 1000, gateX: 50 };
 
-      const slowActions = behavior.onTick(slowState, context);
-      const fastActions = behavior.onTick(fastState, context);
+      const slowActions = createMockActionContext();
+      const fastActions = createMockActionContext();
+      behavior.onTick(slowState, context, slowActions);
+      behavior.onTick(fastState, context, fastActions);
 
-      expect(slowActions[0].type).toBe('move');
-      expect(fastActions[0].type).toBe('move');
-
-      if (slowActions[0].type === 'move' && fastActions[0].type === 'move') {
-        // dx is negative, so faster means more negative
-        expect(fastActions[0].dx).toBeLessThan(slowActions[0].dx);
-        expect(fastActions[0].dx).toBeCloseTo(-150);
-      }
+      expect(slowActions.moveEnemy).toHaveBeenCalledWith('test-id', 1000);
+      expect(fastActions.moveEnemy).toHaveBeenCalledWith('test-id', 1000);
     });
   });
 
   describe('onDamaged', () => {
-    it('returns empty array', () => {
-      expect(behavior.onDamaged(makeState(), 5)).toEqual([]);
+    it('does nothing', () => {
+      const actions = createMockActionContext();
+      behavior.onDamaged(makeState(), 5, actions);
+      expect(actions.moveEnemy).not.toHaveBeenCalled();
     });
   });
 
   describe('onDeath', () => {
-    it('returns empty array', () => {
-      expect(behavior.onDeath(makeState({ hp: 0 }))).toEqual([]);
+    it('does nothing', () => {
+      const actions = createMockActionContext();
+      behavior.onDeath(makeState({ hp: 0 }), actions);
+      expect(actions.splitEnemy).not.toHaveBeenCalled();
     });
   });
 });

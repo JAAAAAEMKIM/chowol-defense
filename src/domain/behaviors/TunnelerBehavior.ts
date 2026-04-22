@@ -1,4 +1,5 @@
-import type { IEnemyBehavior, BehaviorState, EnemyTickContext, EnemyAction } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import { SPECIAL_MECHANICS } from '../constants/BalanceConstants';
 import { BasicBehavior } from './BasicBehavior';
 
@@ -9,7 +10,7 @@ export interface TunnelerBehaviorData {
 }
 
 export class TunnelerBehavior extends BasicBehavior implements IEnemyBehavior {
-  override onTick(state: BehaviorState, context: EnemyTickContext): EnemyAction[] {
+  override onTick(state: BehaviorState, context: EnemyTickContext, actions: IEnemyActionContext): void {
     const data = state.behaviorData as unknown as TunnelerBehaviorData;
 
     // Initialize on first tick
@@ -19,30 +20,24 @@ export class TunnelerBehavior extends BasicBehavior implements IEnemyBehavior {
       data.portalCreated = false;
     }
 
-    const baseActions = super.onTick(state, context);
-    const extraActions: EnemyAction[] = [];
-
-    // Track movement distance
-    for (const action of baseActions) {
-      if (action.type === 'move') {
-        data.distanceTraveled = data.distanceTraveled + Math.abs(action.dx);
-      }
+    // Track movement distance: only if moving (not in attack range and not frozen)
+    const attackThreshold = context.gateX + state.atkRange;
+    if (!state.isFrozen && state.position.x > attackThreshold) {
+      const dx = state.speed * context.deltaMs / 1000;
+      data.distanceTraveled = data.distanceTraveled + dx;
     }
+
+    // Delegate movement/attack to BasicBehavior
+    super.onTick(state, context, actions);
 
     // Create portal once threshold is reached
     if (!data.portalCreated && data.distanceTraveled >= SPECIAL_MECHANICS.tunneler.portalDistance) {
       data.portalCreated = true;
-      extraActions.push({
-        type: 'create_portal',
-        position: { x: state.position.x, y: state.position.y },
-        lane: state.lane,
-      });
+      actions.createPortal(state.enemyId, { x: state.position.x, y: state.position.y }, state.lane);
     }
-
-    return [...extraActions, ...baseActions];
   }
 
-  override onDeath(_state: BehaviorState): EnemyAction[] {
-    return [];
+  override onDeath(_state: BehaviorState, _actions: IEnemyActionContext): void {
+    // no-op
   }
 }

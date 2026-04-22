@@ -1,4 +1,5 @@
-import type { IEnemyBehavior, BehaviorState, EnemyTickContext, EnemyAction } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import { SPECIAL_MECHANICS } from '../constants/BalanceConstants';
 import { BasicBehavior } from './BasicBehavior';
 
@@ -9,32 +10,30 @@ export interface ReflectorBehaviorData {
 }
 
 export class ReflectorBehavior extends BasicBehavior implements IEnemyBehavior {
-  override onTick(state: BehaviorState, context: EnemyTickContext): EnemyAction[] {
+  override onTick(state: BehaviorState, context: EnemyTickContext, actions: IEnemyActionContext): void {
     const data = state.behaviorData as unknown as ReflectorBehaviorData;
     data.tickTime = (data.tickTime || 0) + context.deltaMs;
     const now = data.tickTime;
     const { reflectDuration } = SPECIAL_MECHANICS.reflector;
 
-    const baseActions = super.onTick(state, context);
-    const extraActions: EnemyAction[] = [];
-
     // Initialize on first tick
     if (data.reflectActive === undefined) {
       data.reflectActive = true;
       data.reflectStartTime = now;
-      extraActions.push({ type: 'reflect_start', duration: reflectDuration });
+      actions.emitReflectStart(state.enemyId);
     }
 
     if (data.reflectActive && now >= data.reflectStartTime + reflectDuration) {
       data.reflectActive = false;
-      extraActions.push({ type: 'reflect_end' });
+      actions.emitReflectEnd(state.enemyId);
     }
 
-    return [...extraActions, ...baseActions];
+    // Delegate movement/attack to BasicBehavior
+    super.onTick(state, context, actions);
   }
 
-  override onDamaged(_state: BehaviorState, _damage: number): EnemyAction[] {
-    return [];
+  override onDamaged(_state: BehaviorState, _damage: number, _actions: IEnemyActionContext): void {
+    // no-op
   }
 
   isReflecting(behaviorData: Record<string, unknown>): boolean {

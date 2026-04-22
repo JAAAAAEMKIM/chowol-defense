@@ -1,9 +1,25 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ReflectorBehavior } from '../../behaviors/ReflectorBehavior';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
+import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
+
+function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyActionContext, ReturnType<typeof vi.fn>> {
+  return {
+    moveEnemy: vi.fn(),
+    attackGate: vi.fn(),
+    shiftLane: vi.fn(),
+    activateBerserk: vi.fn(),
+    spawnClone: vi.fn(),
+    emitReflectStart: vi.fn(),
+    emitReflectEnd: vi.fn(),
+    createPortal: vi.fn(),
+    splitEnemy: vi.fn(),
+  } as any;
+}
 
 function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
   return {
+    enemyId: 'test-id',
     hp: 60, maxHp: 60, speed: 75, baseSpeed: 75,
     atk: 6, atkRange: 70,
     position: { x: 600, y: 200 },
@@ -25,40 +41,53 @@ describe('ReflectorBehavior', () => {
     it('starts with reflectActive = true after first onTick', () => {
       const state = makeState();
       state.behaviorData.tickTime = 0;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 });
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
       expect(state.behaviorData.reflectActive).toBe(true);
     });
 
     it('sets reflectStartTime = tickTime (after deltaMs accumulation) on initialization', () => {
       const state = makeState();
       state.behaviorData.tickTime = 500;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 });
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
       // tickTime is accumulated inside onTick: 500 + 100 = 600
       expect(state.behaviorData.reflectStartTime).toBe(600);
+    });
+
+    it('emits reflect_start on first tick', () => {
+      const state = makeState();
+      state.behaviorData.tickTime = 0;
+      const actions = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
+      expect(actions.emitReflectStart).toHaveBeenCalledWith('test-id');
     });
   });
 
   describe('onTick while reflecting', () => {
-    it('returns normal movement when reflectActive and timer not expired', () => {
+    it('does not emit reflect_end when timer not expired', () => {
       const state = makeState();
       state.behaviorData.tickTime = 0;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 }); // init
+      const actions1 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions1); // init
 
       state.behaviorData.tickTime = 1000; // 1000ms < 3000ms
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      // No reflect_end, just movement
-      expect(actions.some(a => a.type === 'reflect_end')).toBe(false);
-      expect(actions.some(a => a.type === 'move')).toBe(true);
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions2);
+      expect(actions2.emitReflectEnd).not.toHaveBeenCalled();
+      expect(actions2.moveEnemy).toHaveBeenCalled();
     });
 
     it('does NOT emit reflect_end before 3000ms', () => {
       const state = makeState();
       state.behaviorData.tickTime = 0;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 }); // init
+      const actions1 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions1); // init
 
       state.behaviorData.tickTime = 2999;
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(actions.some(a => a.type === 'reflect_end')).toBe(false);
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions2);
+      expect(actions2.emitReflectEnd).not.toHaveBeenCalled();
     });
   });
 
@@ -66,42 +95,51 @@ describe('ReflectorBehavior', () => {
     it('emits reflect_end when 3000ms elapsed', () => {
       const state = makeState();
       state.behaviorData.tickTime = 0;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 }); // init at t=0
+      const actions1 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions1); // init at t=0
 
       state.behaviorData.tickTime = 3000; // exactly 3000ms
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(actions.some(a => a.type === 'reflect_end')).toBe(true);
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions2);
+      expect(actions2.emitReflectEnd).toHaveBeenCalledWith('test-id');
     });
 
     it('sets reflectActive = false after reflect_end', () => {
       const state = makeState();
       state.behaviorData.tickTime = 0;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 });
+      const actions1 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions1);
 
       state.behaviorData.tickTime = 3000;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 });
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions2);
       expect(state.behaviorData.reflectActive).toBe(false);
     });
 
     it('does not emit reflect_end again after it has been set to false', () => {
       const state = makeState();
       state.behaviorData.tickTime = 0;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 });
+      const actions1 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions1);
 
       state.behaviorData.tickTime = 3000;
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 }); // emits reflect_end
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions2); // emits reflect_end
 
       state.behaviorData.tickTime = 4000;
-      const actions = behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(actions.some(a => a.type === 'reflect_end')).toBe(false);
+      const actions3 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions3);
+      expect(actions3.emitReflectEnd).not.toHaveBeenCalled();
     });
   });
 
   describe('onDamaged', () => {
-    it('returns [] — damage reflection is handled by game controller', () => {
+    it('does nothing — damage reflection is handled by game controller', () => {
       const state = makeState();
-      const actions = behavior.onDamaged(state, 20);
-      expect(actions).toHaveLength(0);
+      const actions = createMockActionContext();
+      behavior.onDamaged(state, 20, actions);
+      expect(actions.moveEnemy).not.toHaveBeenCalled();
+      expect(actions.attackGate).not.toHaveBeenCalled();
     });
   });
 });
