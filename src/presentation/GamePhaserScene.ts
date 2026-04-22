@@ -1405,7 +1405,7 @@ export class GamePhaserScene extends Phaser.Scene {
     const bx = x - barWidth / 2;
     const sprite = this.enemySprites.get(id);
     const spriteHeight = sprite ? sprite.displayHeight : 35;
-    const by = y - spriteHeight - 5; // above sprite head (sprite is bottom-anchored)
+    const by = y - spriteHeight * 0.75 - 5; // above sprite head (origin 0.75)
 
     bar.fillStyle(0x333333, 0.8);
     bar.fillRect(bx, by, barWidth, barHeight);
