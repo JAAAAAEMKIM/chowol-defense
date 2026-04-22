@@ -48,7 +48,7 @@
 
 ### Phase B: 9.0 도전 — 중-고노력 고효과
 
-- [ ] **B1. IEnemyActionContext 인터페이스 주입 — EnemyAction 유니온 + switch 제거**
+- [x] **B1. IEnemyActionContext 인터페이스 주입 — EnemyAction 유니온 + switch 제거**
   - 파일: `IEnemyBehavior.ts`, `GameController.ts`, 9개 Behavior 파일
   - 신규: `domain/interfaces/IEnemyActionContext.ts`
   - 문제: Behavior가 `EnemyAction[]` 데이터를 반환 → GameController가 switch로 해석 (9종)
@@ -76,7 +76,7 @@
   - 참고: Unity/Unreal 게임 엔진의 표준 패턴 (Context injection)
   - 크기: M-L (9개 Behavior + 테스트 수정 포함)
 
-- [ ] **B2. IAugmentHandler 패턴으로 3중 switch 제거**
+- [x] **B2. IAugmentHandler 패턴으로 3중 switch 제거**
   - 파일: `AugmentEffectProcessor.ts` (신규: `domain/augments/IAugmentHandler.ts` + 개별 handler)
   - 문제: `addAugment`(130줄) + `rebuildPassiveState`(50줄) + `getAttackModifiers`(50줄)에서 증강 타입별 switch 3중 중복
   - 문제: 새 증강 타입 추가 시 3곳 동시 수정 필요
