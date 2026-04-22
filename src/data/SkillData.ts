@@ -14,7 +14,7 @@ const KNIGHT_SKILLS: Record<SkillKey, SkillConfig> = {
     damageMult: 1.5,
     cooldown: 8000,
     skillType: 'all_lanes_melee',
-    range: 200,
+    range: 500,  // 영웅 위치에서 500px 범위 (화면 절반)
   },
   W: {
     id: 2,

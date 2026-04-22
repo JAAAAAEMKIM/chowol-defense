@@ -812,7 +812,7 @@ export class EffectSystem {
         const beam = this.scene.add.graphics();
         beam.setDepth(100);
         beam.fillStyle(0xff8800, 0.7);
-        beam.fillRect(0, laneY - 30, this.scene.cameras.main.width, 60);
+        beam.fillRect(x - 50, laneY - 30, 550, 60); // 영웅 위치 기준 500px 범위
 
         this.scene.tweens.add({
           targets: beam,
