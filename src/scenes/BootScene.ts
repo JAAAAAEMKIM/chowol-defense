@@ -293,6 +293,57 @@ export default class BootScene extends Phaser.Scene {
       frameWidth: 320,
       frameHeight: 320,
     });
+
+    // ============================================
+    // UI Flat Theme assets
+    // ============================================
+    const uiFlatPath = 'assets/ui';
+
+    // Buttons
+    this.load.image('ui_btn_1', `${uiFlatPath}/UI_Flat_Button01a_1.png`);  // orange border
+    this.load.image('ui_btn_2', `${uiFlatPath}/UI_Flat_Button01a_2.png`);  // blue border
+    this.load.image('ui_btn_3', `${uiFlatPath}/UI_Flat_Button01a_3.png`);  // green border
+    this.load.image('ui_btn_4', `${uiFlatPath}/UI_Flat_Button01a_4.png`);  // gray border
+    this.load.image('ui_btn_sm_1', `${uiFlatPath}/UI_Flat_Button02a_1.png`);
+    this.load.image('ui_btn_sm_2', `${uiFlatPath}/UI_Flat_Button02a_2.png`);
+    this.load.image('ui_btn_arrow', `${uiFlatPath}/UI_Flat_ButtonArrow01a.png`);
+    this.load.image('ui_btn_play', `${uiFlatPath}/UI_Flat_ButtonPlay01a.png`);
+    this.load.image('ui_btn_plus', `${uiFlatPath}/UI_Flat_ButtonPlus01a.png`);
+    this.load.image('ui_btn_minus', `${uiFlatPath}/UI_Flat_ButtonMinus01a.png`);
+    this.load.image('ui_btn_check', `${uiFlatPath}/UI_Flat_ButtonCheck01a.png`);
+    this.load.image('ui_btn_cross', `${uiFlatPath}/UI_Flat_ButtonCross01a.png`);
+
+    // Bars
+    this.load.image('ui_bar_bg', `${uiFlatPath}/UI_Flat_Bar01a.png`);
+    this.load.image('ui_bar_bg2', `${uiFlatPath}/UI_Flat_Bar02a.png`);
+    this.load.image('ui_bar_fill_green', `${uiFlatPath}/UI_Flat_BarFill01a.png`);   // HP
+    this.load.image('ui_bar_fill_blue', `${uiFlatPath}/UI_Flat_BarFill01b.png`);    // XP/Mana
+    this.load.image('ui_bar_fill_red', `${uiFlatPath}/UI_Flat_BarFill01c.png`);     // Enemy HP
+    this.load.image('ui_bar_fill_orange', `${uiFlatPath}/UI_Flat_BarFill01d.png`);  // Cooldown
+    this.load.image('ui_bar_fill_purple', `${uiFlatPath}/UI_Flat_BarFill01e.png`);  // Gate HP
+    this.load.image('ui_bar_fill_yellow', `${uiFlatPath}/UI_Flat_BarFill01f.png`);  // Score
+
+    // Frames/Panels
+    this.load.image('ui_frame', `${uiFlatPath}/UI_Flat_Frame01a.png`);
+    this.load.image('ui_frame2', `${uiFlatPath}/UI_Flat_Frame02a.png`);
+    this.load.image('ui_frame3', `${uiFlatPath}/UI_Flat_Frame03a.png`);
+    this.load.image('ui_slot_1a', `${uiFlatPath}/UI_Flat_FrameSlot01a.png`);
+    this.load.image('ui_slot_2a', `${uiFlatPath}/UI_Flat_FrameSlot02a.png`);
+    this.load.image('ui_slot_3a', `${uiFlatPath}/UI_Flat_FrameSlot03a.png`);
+
+    // Banners
+    this.load.image('ui_banner1', `${uiFlatPath}/UI_Flat_Banner01a.png`);
+    this.load.image('ui_banner2', `${uiFlatPath}/UI_Flat_Banner02a.png`);
+
+    // Icons
+    this.load.image('ui_icon_arrow', `${uiFlatPath}/UI_Flat_IconArrow01a.png`);
+    this.load.image('ui_icon_check', `${uiFlatPath}/UI_Flat_IconCheck01a.png`);
+    this.load.image('ui_icon_cross', `${uiFlatPath}/UI_Flat_IconCross01a.png`);
+    this.load.image('ui_icon_play', `${uiFlatPath}/UI_Flat_IconPlay01a.png`);
+
+    // Toggles
+    this.load.image('ui_toggle_on', `${uiFlatPath}/UI_Flat_ToggleOn01a.png`);
+    this.load.image('ui_toggle_off', `${uiFlatPath}/UI_Flat_ToggleOff01a.png`);
   }
 
   private loadEffectFrames(key: string, path: string, frameCount: number): void {

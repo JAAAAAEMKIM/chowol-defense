@@ -382,15 +382,30 @@ export class GamePhaserScene extends Phaser.Scene {
     const barX = 10;
     const barY = 10;
 
-    this.wallGraphics.fillStyle(0x333333, 0.9);
-    this.wallGraphics.fillRect(barX, barY, barWidth, barHeight);
+    if (this.textures.exists('ui_bar_fill_purple')) {
+      // Image-based gate bar: create once, update via named reference
+      let gateBg = this.children.getByName('gateBarBg') as Phaser.GameObjects.Image | null;
+      let gateFill = this.children.getByName('gateBarFill') as Phaser.GameObjects.Image | null;
+      if (!gateBg) {
+        gateBg = this.add.image(barX + barWidth / 2, barY + barHeight / 2, 'ui_bar_bg');
+        gateBg.setDisplaySize(barWidth, barHeight).setOrigin(0.5, 0.5).setDepth(11).setName('gateBarBg');
+        gateFill = this.add.image(barX, barY, 'ui_bar_fill_purple');
+        gateFill.setDisplaySize(barWidth, barHeight).setOrigin(0, 0).setDepth(11).setName('gateBarFill');
+      }
+      if (gateFill) {
+        gateFill.setCrop(0, 0, gateFill.width * healthPercent, gateFill.height);
+      }
+    } else {
+      this.wallGraphics.fillStyle(0x333333, 0.9);
+      this.wallGraphics.fillRect(barX, barY, barWidth, barHeight);
 
-    const healthColor = healthPercent > 0.5 ? 0x4CAF50 : healthPercent > 0.25 ? 0xFFC107 : 0xF44336;
-    this.wallGraphics.fillStyle(healthColor, 1);
-    this.wallGraphics.fillRect(barX, barY, barWidth * healthPercent, barHeight);
+      const healthColor = healthPercent > 0.5 ? 0x4CAF50 : healthPercent > 0.25 ? 0xFFC107 : 0xF44336;
+      this.wallGraphics.fillStyle(healthColor, 1);
+      this.wallGraphics.fillRect(barX, barY, barWidth * healthPercent, barHeight);
 
-    this.wallGraphics.lineStyle(2, 0xffffff, 0.6);
-    this.wallGraphics.strokeRect(barX, barY, barWidth, barHeight);
+      this.wallGraphics.lineStyle(2, 0xffffff, 0.6);
+      this.wallGraphics.strokeRect(barX, barY, barWidth, barHeight);
+    }
 
     // HP text
     const hpText = `GATE: ${Math.ceil(gate.getHp())} / ${gate.getMaxHp()}`;
@@ -1013,11 +1028,19 @@ export class GamePhaserScene extends Phaser.Scene {
       container.setDepth(502);
       container.setName(`levelUpChoice${index}`);
 
+      // Card background: prefer ui_slot_2a image, fall back to Graphics
+      let slotImage: Phaser.GameObjects.Image | undefined;
       const bg = this.add.graphics();
-      bg.fillStyle(0x2c3e50, 1);
-      bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-      bg.lineStyle(3, 0x7f8c8d, 1);
-      bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      if (this.textures.exists('ui_slot_2a')) {
+        slotImage = this.add.image(0, 0, 'ui_slot_2a');
+        slotImage.setDisplaySize(cardWidth, cardHeight);
+        container.add(slotImage);
+      } else {
+        bg.fillStyle(0x2c3e50, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(3, 0x7f8c8d, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      }
 
       const iconBg = this.add.graphics();
       iconBg.fillStyle(0x34495e, 1);
@@ -1048,20 +1071,28 @@ export class GamePhaserScene extends Phaser.Scene {
       hitArea.setName(`levelUpChoiceHit${index}`);
 
       hitArea.on('pointerover', () => {
-        bg.clear();
-        bg.fillStyle(0x34495e, 1);
-        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        bg.lineStyle(4, 0xffd700, 1);
-        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        if (slotImage) {
+          slotImage.setTint(0xffd700);
+        } else {
+          bg.clear();
+          bg.fillStyle(0x34495e, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+          bg.lineStyle(4, 0xffd700, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        }
         container.setScale(1.02);
       });
 
       hitArea.on('pointerout', () => {
-        bg.clear();
-        bg.fillStyle(0x2c3e50, 1);
-        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        bg.lineStyle(3, 0x7f8c8d, 1);
-        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        if (slotImage) {
+          slotImage.clearTint();
+        } else {
+          bg.clear();
+          bg.fillStyle(0x2c3e50, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+          bg.lineStyle(3, 0x7f8c8d, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        }
         container.setScale(1);
       });
 
@@ -1157,11 +1188,20 @@ export class GamePhaserScene extends Phaser.Scene {
       container.setDepth(502);
       container.setName(`augmentChoice${index}`);
 
+      // Card background: prefer ui_slot_2a image, fall back to Graphics
+      let augSlotImage: Phaser.GameObjects.Image | undefined;
       const bg = this.add.graphics();
-      bg.fillStyle(0x2c3e50, 1);
-      bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-      bg.lineStyle(3, tierColor, 1);
-      bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      if (this.textures.exists('ui_slot_2a')) {
+        augSlotImage = this.add.image(0, 0, 'ui_slot_2a');
+        augSlotImage.setDisplaySize(cardWidth, cardHeight);
+        augSlotImage.setTint(tierColor);
+        container.add(augSlotImage);
+      } else {
+        bg.fillStyle(0x2c3e50, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(3, tierColor, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      }
 
       const tierBadgeBg = this.add.graphics();
       tierBadgeBg.fillStyle(tierColor, 0.3);
@@ -1207,20 +1247,28 @@ export class GamePhaserScene extends Phaser.Scene {
       hitArea.setName(`augmentChoiceHit${index}`);
 
       hitArea.on('pointerover', () => {
-        bg.clear();
-        bg.fillStyle(0x34495e, 1);
-        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        bg.lineStyle(4, tierColor, 1);
-        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        if (augSlotImage) {
+          augSlotImage.setTint(0xffd700);
+        } else {
+          bg.clear();
+          bg.fillStyle(0x34495e, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+          bg.lineStyle(4, tierColor, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        }
         container.setScale(1.02);
       });
 
       hitArea.on('pointerout', () => {
-        bg.clear();
-        bg.fillStyle(0x2c3e50, 1);
-        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        bg.lineStyle(3, tierColor, 1);
-        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        if (augSlotImage) {
+          augSlotImage.setTint(tierColor);
+        } else {
+          bg.clear();
+          bg.fillStyle(0x2c3e50, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+          bg.lineStyle(3, tierColor, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        }
         container.setScale(1);
       });
 
@@ -1373,16 +1421,32 @@ export class GamePhaserScene extends Phaser.Scene {
     const leftPadding = 20;
     const barStartY = barY + 15;
 
-    // HP Bar (graphics-based)
+    // HP Bar
+    const hpBarWidth = 200;
+    const hpBarHeight = 18;
     this.heroHpBarGraphics = this.add.graphics().setDepth(102);
+    if (this.textures.exists('ui_bar_bg') && this.textures.exists('ui_bar_fill_green')) {
+      const hpBg = this.add.image(leftPadding + hpBarWidth / 2, barStartY + hpBarHeight / 2, 'ui_bar_bg');
+      hpBg.setDisplaySize(hpBarWidth, hpBarHeight).setOrigin(0.5, 0.5).setDepth(102).setName('hpBarBg');
+      const hpFill = this.add.image(leftPadding, barStartY, 'ui_bar_fill_green');
+      hpFill.setDisplaySize(hpBarWidth, hpBarHeight).setOrigin(0, 0).setDepth(102).setName('hpBarFill');
+    }
     const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
       font: 'bold 12px Arial', color: '#ffffff',
     });
     hpLabel.setDepth(103);
 
-    // XP Bar (graphics-based)
-    this.xpBarGraphics = this.add.graphics().setDepth(102);
+    // XP Bar
     const xpBarY = barStartY + 30;
+    const xpBarWidth = 200;
+    const xpBarHeight = 18;
+    this.xpBarGraphics = this.add.graphics().setDepth(102);
+    if (this.textures.exists('ui_bar_bg') && this.textures.exists('ui_bar_fill_blue')) {
+      const xpBg = this.add.image(leftPadding + xpBarWidth / 2, xpBarY + xpBarHeight / 2, 'ui_bar_bg');
+      xpBg.setDisplaySize(xpBarWidth, xpBarHeight).setOrigin(0.5, 0.5).setDepth(102).setName('xpBarBg');
+      const xpFill = this.add.image(leftPadding, xpBarY, 'ui_bar_fill_blue');
+      xpFill.setDisplaySize(xpBarWidth, xpBarHeight).setOrigin(0, 0).setDepth(102).setName('xpBarFill');
+    }
     const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
       font: 'bold 12px Arial', color: '#ffffff',
     });
@@ -1431,12 +1495,20 @@ export class GamePhaserScene extends Phaser.Scene {
     // Augment slot indicators (Fix 7)
     const slotStartX = GAME_CONFIG.WIDTH / 2 - 60;
     const slotY = LAYOUT.BOTTOM_UI_START_Y - 25;
+    const useSlotImage = this.textures.exists('ui_slot_1a');
     for (let i = 0; i < 5; i++) {
-      const slot = this.add.graphics().setDepth(100);
-      slot.fillStyle(0x333333, 0.6);
-      slot.fillRect(slotStartX + i * 28, slotY, 24, 24);
-      slot.lineStyle(1, 0x666666);
-      slot.strokeRect(slotStartX + i * 28, slotY, 24, 24);
+      if (useSlotImage) {
+        // Place a background slot image (always visible as empty slot)
+        const slotImg = this.add.image(slotStartX + i * 28 + 12, slotY + 12, 'ui_slot_1a');
+        slotImg.setDisplaySize(24, 24).setDepth(100).setAlpha(0.5);
+      }
+      const slot = this.add.graphics().setDepth(101);
+      if (!useSlotImage) {
+        slot.fillStyle(0x333333, 0.6);
+        slot.fillRect(slotStartX + i * 28, slotY, 24, 24);
+        slot.lineStyle(1, 0x666666);
+        slot.strokeRect(slotStartX + i * 28, slotY, 24, 24);
+      }
       this.augmentSlotGraphics.push(slot);
     }
   }
@@ -1458,10 +1530,11 @@ export class GamePhaserScene extends Phaser.Scene {
       const container = this.add.container(x, y);
       container.setDepth(103);
 
-      // Background button
-      const bgTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
+      // Background button — prefer ui_btn_2 (blue), fall back to old button
+      const bgTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2'
+        : (this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT');
       const bg = this.add.image(0, 0, bgTexture);
-      bg.setScale(1.2);
+      bg.setDisplaySize(60, 50);
       bg.setInteractive({ useHandCursor: true });
 
       // Skill icon
@@ -1509,20 +1582,26 @@ export class GamePhaserScene extends Phaser.Scene {
 
       // Touch handler
       bg.on('pointerdown', () => {
-        if (this.textures.exists('btn_blue_square_pressed')) {
+        if (this.textures.exists('ui_btn_4')) {
+          bg.setTexture('ui_btn_4');
+        } else if (this.textures.exists('btn_blue_square_pressed')) {
           bg.setTexture('btn_blue_square_pressed');
         }
         this.tryUseSkill(key);
       });
 
       bg.on('pointerup', () => {
-        if (this.textures.exists('btn_blue_square')) {
+        if (this.textures.exists('ui_btn_2')) {
+          bg.setTexture('ui_btn_2');
+        } else if (this.textures.exists('btn_blue_square')) {
           bg.setTexture('btn_blue_square');
         }
       });
 
       bg.on('pointerout', () => {
-        if (this.textures.exists('btn_blue_square')) {
+        if (this.textures.exists('ui_btn_2')) {
+          bg.setTexture('ui_btn_2');
+        } else if (this.textures.exists('btn_blue_square')) {
           bg.setTexture('btn_blue_square');
         }
       });
@@ -1546,35 +1625,45 @@ export class GamePhaserScene extends Phaser.Scene {
     const container = this.add.container(x, y);
     container.setDepth(100);
 
-    const bgTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
-    const bg = this.add.image(0, 0, bgTexture);
-    bg.setScale(1.4);
+    const isDown = symbol === '▼';
+    const useArrow = this.textures.exists('ui_btn_arrow');
+
+    let bg: Phaser.GameObjects.Image;
+    if (useArrow) {
+      bg = this.add.image(0, 0, 'ui_btn_arrow');
+      bg.setDisplaySize(40, 40);
+      if (isDown) bg.setFlipY(true);
+    } else {
+      const fallbackTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
+      bg = this.add.image(0, 0, fallbackTexture);
+      bg.setScale(1.4);
+    }
     bg.setInteractive({ useHandCursor: true });
 
-    const text = this.add.text(0, 0, symbol, {
-      font: 'bold 28px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
-    });
-    text.setOrigin(0.5, 0.5);
+    const items: Phaser.GameObjects.GameObject[] = [bg];
 
-    container.add([bg, text]);
+    // Only show text label when not using the arrow image asset
+    if (!useArrow) {
+      const text = this.add.text(0, 0, symbol, {
+        font: 'bold 28px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+      });
+      text.setOrigin(0.5, 0.5);
+      items.push(text);
+    }
+
+    container.add(items);
 
     bg.on('pointerdown', () => {
-      if (this.textures.exists('btn_blue_square_pressed')) {
-        bg.setTexture('btn_blue_square_pressed');
-      }
+      bg.setAlpha(0.7);
     });
 
     bg.on('pointerup', () => {
-      if (this.textures.exists('btn_blue_square')) {
-        bg.setTexture('btn_blue_square');
-      }
+      bg.setAlpha(1);
       onClick();
     });
 
     bg.on('pointerout', () => {
-      if (this.textures.exists('btn_blue_square')) {
-        bg.setTexture('btn_blue_square');
-      }
+      bg.setAlpha(1);
     });
   }
 
@@ -1599,7 +1688,7 @@ export class GamePhaserScene extends Phaser.Scene {
     // Kill count (Fix 9: use totalKills instead of live enemy count)
     this.hudTexts.kills.setText(`Kills: ${this.totalKills}`);
 
-    // HP bar (graphics-based)
+    // HP bar
     {
       const hero = ctrl.getHero();
       const hpRatio = Math.max(0, Math.min(1, hero.getStats().hp / hero.getStats().maxHp));
@@ -1607,14 +1696,25 @@ export class GamePhaserScene extends Phaser.Scene {
       const hpBarY = LAYOUT.BOTTOM_UI_START_Y + 15;
       const barWidth = 200;
       const barHeight = 18;
-      this.heroHpBarGraphics.clear();
-      this.heroHpBarGraphics.fillStyle(0x333333, 0.8);
-      this.heroHpBarGraphics.fillRect(hpBarX, hpBarY, barWidth, barHeight);
-      this.heroHpBarGraphics.fillStyle(0x2ecc71, 1);
-      this.heroHpBarGraphics.fillRect(hpBarX, hpBarY, barWidth * hpRatio, barHeight);
+      if (this.textures.exists('ui_bar_fill_green')) {
+        // Image-based bar: update via object reference set in createHUD
+        const hpBgImg = this.children.getByName('hpBarBg') as Phaser.GameObjects.Image | null;
+        const hpFillImg = this.children.getByName('hpBarFill') as Phaser.GameObjects.Image | null;
+        if (hpFillImg) {
+          hpFillImg.setCrop(0, 0, hpFillImg.width * hpRatio, hpFillImg.height);
+        }
+        void hpBgImg; // used for presence only
+        this.heroHpBarGraphics.clear();
+      } else {
+        this.heroHpBarGraphics.clear();
+        this.heroHpBarGraphics.fillStyle(0x333333, 0.8);
+        this.heroHpBarGraphics.fillRect(hpBarX, hpBarY, barWidth, barHeight);
+        this.heroHpBarGraphics.fillStyle(0x2ecc71, 1);
+        this.heroHpBarGraphics.fillRect(hpBarX, hpBarY, barWidth * hpRatio, barHeight);
+      }
     }
 
-    // XP bar (graphics-based)
+    // XP bar
     {
       const xp = ctrl.getXP();
       const xpToNext = ctrl.getXPToNext();
@@ -1623,11 +1723,19 @@ export class GamePhaserScene extends Phaser.Scene {
       const xpBarY = LAYOUT.BOTTOM_UI_START_Y + 45;
       const barWidth = 200;
       const barHeight = 18;
-      this.xpBarGraphics.clear();
-      this.xpBarGraphics.fillStyle(0x333333, 0.8);
-      this.xpBarGraphics.fillRect(xpBarX, xpBarY, barWidth, barHeight);
-      this.xpBarGraphics.fillStyle(0x3498db, 1);
-      this.xpBarGraphics.fillRect(xpBarX, xpBarY, barWidth * xpRatio, barHeight);
+      if (this.textures.exists('ui_bar_fill_blue')) {
+        const xpFillImg = this.children.getByName('xpBarFill') as Phaser.GameObjects.Image | null;
+        if (xpFillImg) {
+          xpFillImg.setCrop(0, 0, xpFillImg.width * xpRatio, xpFillImg.height);
+        }
+        this.xpBarGraphics.clear();
+      } else {
+        this.xpBarGraphics.clear();
+        this.xpBarGraphics.fillStyle(0x333333, 0.8);
+        this.xpBarGraphics.fillRect(xpBarX, xpBarY, barWidth, barHeight);
+        this.xpBarGraphics.fillStyle(0x3498db, 1);
+        this.xpBarGraphics.fillRect(xpBarX, xpBarY, barWidth * xpRatio, barHeight);
+      }
     }
 
     // Skill cooldowns
@@ -1637,7 +1745,13 @@ export class GamePhaserScene extends Phaser.Scene {
       if (cd > 0) {
         button.cooldownText.setText(Math.ceil(cd / 1000).toString());
         button.cooldownText.setVisible(true);
-        button.background.setTint(0x666666);
+        // Switch to gray (disabled) variant when on cooldown
+        if (this.textures.exists('ui_btn_4')) {
+          button.background.setTexture('ui_btn_4');
+          button.background.clearTint();
+        } else {
+          button.background.setTint(0x666666);
+        }
 
         // Radial cooldown overlay
         const skills = getSkillsForHero(ctrl.getHeroType());
@@ -1650,7 +1764,13 @@ export class GamePhaserScene extends Phaser.Scene {
         button.cooldownOverlay.fillPath();
       } else {
         button.cooldownText.setVisible(false);
-        button.background.clearTint();
+        // Restore blue (ready) variant
+        if (this.textures.exists('ui_btn_2')) {
+          button.background.setTexture('ui_btn_2');
+          button.background.clearTint();
+        } else {
+          button.background.clearTint();
+        }
         button.cooldownOverlay.clear();
       }
     }
@@ -1659,7 +1779,12 @@ export class GamePhaserScene extends Phaser.Scene {
     const rButton = this.skillButtons.find(b => b.key === 'R');
     if (rButton) {
       if (ctrl.getLevel() < 6) {
-        rButton.background.setTint(0x444444);
+        if (this.textures.exists('ui_btn_4')) {
+          rButton.background.setTexture('ui_btn_4');
+          rButton.background.clearTint();
+        } else {
+          rButton.background.setTint(0x444444);
+        }
         if (!this.rSkillLockText) {
           const rPos = rButton.container;
           this.rSkillLockText = this.add.text(rPos.x, rPos.y + 12, 'Lv.6', {

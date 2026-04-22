@@ -391,11 +391,19 @@ export class PracticeScene extends GamePhaserScene {
     name.setOrigin(0, 0.5);
     container.add(name);
 
-    const desc = this.add.text(115, 0, this.getShortDesc(augment), {
-      font: '11px Arial', color: '#888888',
-    });
-    desc.setOrigin(1, 0.5);
-    container.add(desc);
+    // Toggle icon: prefer ui_toggle_off image, fall back to text desc
+    const useToggleImage = this.textures.exists('ui_toggle_off') && this.textures.exists('ui_toggle_on');
+    if (useToggleImage) {
+      const toggleImg = this.add.image(105, 0, 'ui_toggle_off');
+      toggleImg.setDisplaySize(28, 16).setName('toggle');
+      container.add(toggleImg);
+    } else {
+      const desc = this.add.text(115, 0, this.getShortDesc(augment), {
+        font: '11px Arial', color: '#888888',
+      });
+      desc.setOrigin(1, 0.5);
+      container.add(desc);
+    }
 
     bg.setInteractive({ useHandCursor: true });
 
@@ -424,18 +432,23 @@ export class PracticeScene extends GamePhaserScene {
   }
 
   private toggleAugment(augment: Augment, bg: Phaser.GameObjects.Rectangle, name: Phaser.GameObjects.Text): void {
+    const btn = this.augmentButtons.get(augment.id);
+    const toggleImg = btn ? (btn.getByName('toggle') as Phaser.GameObjects.Image | null) : null;
+
     if (this.activeAugments.has(augment.id)) {
       this.activeAugments.delete(augment.id);
       this.gameController.removeAugment(augment.id);
       bg.setFillStyle(0x2a2a4e);
       bg.setStrokeStyle(1, 0x444466);
       name.setColor('#ffffff');
+      if (toggleImg) toggleImg.setTexture('ui_toggle_off');
     } else {
       this.activeAugments.add(augment.id);
       this.gameController.addAugment(augment);
       bg.setFillStyle(0x4a6a4a);
       bg.setStrokeStyle(2, 0x6a8a6a);
       name.setColor('#90ff90');
+      if (toggleImg) toggleImg.setTexture('ui_toggle_on');
     }
 
     const countText = this.augmentPanel.getByName('activeCount') as Phaser.GameObjects.Text;
@@ -526,20 +539,34 @@ export class PracticeScene extends GamePhaserScene {
   private createSmallButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {
     const container = this.add.container(x, y);
 
-    const bg = this.add.rectangle(0, 0, 30, 18, 0x4a4a6a, 1);
-    bg.setStrokeStyle(1, 0x6a6a8a);
-    container.add(bg);
+    const isPlusMinus = text === '+' || text === '-';
+    const uiKey = text === '+' ? 'ui_btn_plus' : (text === '-' ? 'ui_btn_minus' : null);
+    const useImage = isPlusMinus && uiKey && this.textures.exists(uiKey);
 
-    const label = this.add.text(0, 0, text, {
-      font: 'bold 12px Arial', color: '#ffffff',
-    });
-    label.setOrigin(0.5, 0.5);
-    container.add(label);
+    if (useImage && uiKey) {
+      const img = this.add.image(0, 0, uiKey);
+      img.setDisplaySize(22, 22);
+      img.setInteractive({ useHandCursor: true });
+      img.on('pointerover', () => img.setAlpha(0.75));
+      img.on('pointerout', () => img.setAlpha(1));
+      img.on('pointerup', () => callback());
+      container.add(img);
+    } else {
+      const bg = this.add.rectangle(0, 0, 30, 18, 0x4a4a6a, 1);
+      bg.setStrokeStyle(1, 0x6a6a8a);
+      container.add(bg);
 
-    bg.setInteractive({ useHandCursor: true });
-    bg.on('pointerover', () => bg.setFillStyle(0x5a5a7a));
-    bg.on('pointerout', () => bg.setFillStyle(0x4a4a6a));
-    bg.on('pointerup', () => callback());
+      const label = this.add.text(0, 0, text, {
+        font: 'bold 12px Arial', color: '#ffffff',
+      });
+      label.setOrigin(0.5, 0.5);
+      container.add(label);
+
+      bg.setInteractive({ useHandCursor: true });
+      bg.on('pointerover', () => bg.setFillStyle(0x5a5a7a));
+      bg.on('pointerout', () => bg.setFillStyle(0x4a4a6a));
+      bg.on('pointerup', () => callback());
+    }
 
     return container;
   }
@@ -640,20 +667,36 @@ export class PracticeScene extends GamePhaserScene {
     const container = this.add.container(x, y);
     container.setDepth(100);
 
-    const bg = this.add.rectangle(0, 0, width, height, 0x4a4a6a, 1);
-    bg.setStrokeStyle(2, 0x6a6a8a);
-    container.add(bg);
+    // Pick ui flat button variant based on purpose
+    const isBack = text.includes('돌아가기') || text.includes('back');
+    const isReset = text.includes('리셋') || text.includes('reset');
+    const uiKey = isBack ? 'ui_btn_3' : (isReset ? 'ui_btn_1' : null);
+    const useImage = uiKey !== null && this.textures.exists(uiKey);
+
+    if (useImage && uiKey) {
+      const img = this.add.image(0, 0, uiKey);
+      img.setDisplaySize(width, height);
+      img.setInteractive({ useHandCursor: true });
+      img.on('pointerover', () => img.setAlpha(0.8));
+      img.on('pointerout', () => img.setAlpha(1));
+      img.on('pointerup', () => callback());
+      container.add(img);
+    } else {
+      const bg = this.add.rectangle(0, 0, width, height, 0x4a4a6a, 1);
+      bg.setStrokeStyle(2, 0x6a6a8a);
+      bg.setInteractive({ useHandCursor: true });
+      bg.on('pointerover', () => bg.setFillStyle(0x5a5a7a));
+      bg.on('pointerout', () => bg.setFillStyle(0x4a4a6a));
+      bg.on('pointerup', () => callback());
+      container.add(bg);
+    }
 
     const label = this.add.text(0, 0, text, {
       font: 'bold 14px Arial', color: '#ffffff',
+      stroke: '#000000', strokeThickness: 2,
     });
     label.setOrigin(0.5, 0.5);
     container.add(label);
-
-    bg.setInteractive({ useHandCursor: true });
-    bg.on('pointerover', () => bg.setFillStyle(0x5a5a7a));
-    bg.on('pointerout', () => bg.setFillStyle(0x4a4a6a));
-    bg.on('pointerup', () => callback());
 
     return container;
   }
@@ -805,9 +848,10 @@ export class PracticeScene extends GamePhaserScene {
       const container = this.add.container(x, y);
       container.setDepth(103);
 
-      const bgTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
+      const bgTexture = this.textures.exists('ui_btn_2') ? 'ui_btn_2'
+        : (this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT');
       const bg = this.add.image(0, 0, bgTexture);
-      bg.setScale(1.2);
+      bg.setDisplaySize(60, 50);
       bg.setInteractive({ useHandCursor: true });
 
       const keyLabel = this.add.text(-22, -22, key, {
@@ -823,20 +867,26 @@ export class PracticeScene extends GamePhaserScene {
       container.add([bg, keyLabel, nameLabel]);
 
       bg.on('pointerdown', () => {
-        if (this.textures.exists('btn_blue_square_pressed')) {
+        if (this.textures.exists('ui_btn_4')) {
+          bg.setTexture('ui_btn_4');
+        } else if (this.textures.exists('btn_blue_square_pressed')) {
           bg.setTexture('btn_blue_square_pressed');
         }
         this.tryUseSkillPractice(key);
       });
 
       bg.on('pointerup', () => {
-        if (this.textures.exists('btn_blue_square')) {
+        if (this.textures.exists('ui_btn_2')) {
+          bg.setTexture('ui_btn_2');
+        } else if (this.textures.exists('btn_blue_square')) {
           bg.setTexture('btn_blue_square');
         }
       });
 
       bg.on('pointerout', () => {
-        if (this.textures.exists('btn_blue_square')) {
+        if (this.textures.exists('ui_btn_2')) {
+          bg.setTexture('ui_btn_2');
+        } else if (this.textures.exists('btn_blue_square')) {
           bg.setTexture('btn_blue_square');
         }
       });
