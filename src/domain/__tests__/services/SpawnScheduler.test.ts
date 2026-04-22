@@ -294,4 +294,119 @@ describe('SpawnScheduler', () => {
       expect(cmd.isElite).toBe(false);
     });
   });
+
+  // ──────────────────────────────────────────────
+  // GDD §5.3 멀티 레인 동시 스폰
+  // generateSpawns 내 rng 호출 순서:
+  //   generateSingleSpawn: getSpawnLane(1회), getEnemyType(1회), isElite(1회) = 3회
+  //   이후 multiLane roll: 4번째 호출
+  // ──────────────────────────────────────────────
+  describe('GDD §5.3 멀티 레인 동시 스폰', () => {
+    it('Phase 1: multiLaneChance 없음 → 항상 1개 스폰', () => {
+      const ms = msAt(1, 1, 5000);
+      expect(scheduler.generateSpawns(ms, () => 0.0).length).toBe(1);
+      expect(scheduler.generateSpawns(ms, () => 0.99).length).toBe(1);
+    });
+
+    it('Phase 2: multiLaneChance 없음 → 항상 1개 스폰', () => {
+      const ms = msAt(1, 2, 5000);
+      expect(scheduler.generateSpawns(ms, () => 0.0).length).toBe(1);
+    });
+
+    it('Phase 3: multiLaneChance 없음 → 항상 1개 스폰', () => {
+      const ms = msAt(1, 3, 5000);
+      expect(scheduler.generateSpawns(ms, () => 0.0).length).toBe(1);
+    });
+
+    it('Phase 4: multiLaneChance 없음 → 항상 1개 스폰', () => {
+      const ms = msAt(1, 4, 5000);
+      expect(scheduler.generateSpawns(ms, () => 0.0).length).toBe(1);
+    });
+
+    it('Phase 5: 4번째 roll=0.1 (<0.2) → double (2개 스폰)', () => {
+      // rng calls: lane(0), type(0), elite(0), multiRoll(0.1)
+      const ms = msAt(1, 5, 5000);
+      let callCount = 0;
+      const rng = () => {
+        callCount++;
+        return callCount === 4 ? 0.1 : 0.0;
+      };
+      expect(scheduler.generateSpawns(ms, rng).length).toBe(2);
+    });
+
+    it('Phase 5: 4번째 roll=0.5 (>=0.2) → single (1개 스폰)', () => {
+      const ms = msAt(1, 5, 5000);
+      let callCount = 0;
+      const rng = () => {
+        callCount++;
+        return callCount === 4 ? 0.5 : 0.0;
+      };
+      expect(scheduler.generateSpawns(ms, rng).length).toBe(1);
+    });
+
+    it('Phase 5: triple=0 이므로 최대 2개 스폰', () => {
+      // roll=0 이어도 triple(0) 조건을 충족하지 못함 → double 이하
+      const ms = msAt(1, 5, 5000);
+      let callCount = 0;
+      const rng = () => {
+        callCount++;
+        return callCount === 4 ? 0.0 : 0.0;
+      };
+      // roll(0) < triple(0) 는 false → double 체크: 0 < 0+0.2 → true → 2개
+      expect(scheduler.generateSpawns(ms, rng).length).toBeLessThanOrEqual(2);
+    });
+
+    it('Phase 6: 4번째 roll=0.05 (<0.1) → triple (3개 스폰)', () => {
+      const ms = msAt(1, 6, 5000);
+      let callCount = 0;
+      const rng = () => {
+        callCount++;
+        return callCount === 4 ? 0.05 : 0.0;
+      };
+      expect(scheduler.generateSpawns(ms, rng).length).toBe(3);
+    });
+
+    it('Phase 6: 4번째 roll=0.25 (0.1<=roll<0.4) → double (2개 스폰)', () => {
+      const ms = msAt(1, 6, 5000);
+      let callCount = 0;
+      const rng = () => {
+        callCount++;
+        return callCount === 4 ? 0.25 : 0.0;
+      };
+      expect(scheduler.generateSpawns(ms, rng).length).toBe(2);
+    });
+
+    it('Phase 6: 4번째 roll=0.9 (>=0.4) → single (1개 스폰)', () => {
+      const ms = msAt(1, 6, 5000);
+      let callCount = 0;
+      const rng = () => {
+        callCount++;
+        return callCount === 4 ? 0.9 : 0.0;
+      };
+      expect(scheduler.generateSpawns(ms, rng).length).toBe(1);
+    });
+
+    it('Phase 6 분포 검증 (1000 샘플, deterministic LCG)', () => {
+      const ms = msAt(1, 6, 5000);
+      let seed = 0;
+      const lcg = () => {
+        seed = (seed * 9301 + 49297) % 233280;
+        return seed / 233280;
+      };
+
+      const counts = { single: 0, double: 0, triple: 0 };
+      for (let i = 0; i < 1000; i++) {
+        const n = scheduler.generateSpawns(ms, lcg).length;
+        if (n === 1) counts.single++;
+        else if (n === 2) counts.double++;
+        else if (n === 3) counts.triple++;
+      }
+      // 기대: triple ~10%, double ~30%, single ~60% (허용오차 ±10%)
+      expect(counts.triple / 1000).toBeGreaterThan(0.0);
+      expect(counts.triple / 1000).toBeLessThan(0.20);
+      expect(counts.double / 1000).toBeGreaterThan(0.15);
+      expect(counts.double / 1000).toBeLessThan(0.50);
+      expect(counts.single / 1000).toBeGreaterThan(0.40);
+    });
+  });
 });
