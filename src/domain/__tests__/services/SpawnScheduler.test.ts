@@ -21,43 +21,36 @@ describe('SpawnScheduler', () => {
   // getSpawnInterval
   // ──────────────────────────────────────────────
   describe('getSpawnInterval', () => {
-    it('cycle=1, phase=1: base * 1.0 = 2000ms', () => {
-      expect(scheduler.getSpawnInterval(1, 1)).toBe(2000);
+    it('cycle=1, phase=1: base * 1.0 = 1500ms', () => {
+      expect(scheduler.getSpawnInterval(1, 1)).toBe(1500);
     });
 
-    it('cycle=1, phase=4: 2000 * 0.8 = 1600ms', () => {
-      expect(scheduler.getSpawnInterval(1, 4)).toBe(1600);
+    it('cycle=1, phase=4: 1500 * 0.8 = 1200ms', () => {
+      expect(scheduler.getSpawnInterval(1, 4)).toBe(1200);
     });
 
-    it('cycle=1, phase=5: 2000 * 0.6 = 1200ms', () => {
-      expect(scheduler.getSpawnInterval(1, 5)).toBe(1200);
+    it('cycle=1, phase=5: 1500 * 0.4 = 600ms', () => {
+      expect(scheduler.getSpawnInterval(1, 5)).toBe(600);
     });
 
-    it('cycle=1, phase=6: 2000 * 0.4 = 800ms', () => {
-      expect(scheduler.getSpawnInterval(1, 6)).toBe(800);
+    it('cycle=1, phase=6: 1500 * 0.25 = 375ms', () => {
+      expect(scheduler.getSpawnInterval(1, 6)).toBe(375);
     });
 
-    it('cycle=3, phase=1: (2000 - 2*200) * 1.0 = 1600ms', () => {
-      expect(scheduler.getSpawnInterval(3, 1)).toBe(1600);
+    it('cycle=3, phase=1: (1500 - 2*200) * 1.0 = 1100ms', () => {
+      expect(scheduler.getSpawnInterval(3, 1)).toBe(1100);
     });
 
-    it('cycle=6, phase=6: max(800, 2000-5*200) * 0.4 = 800 * 0.4 = 320ms', () => {
-      // base = max(800, 2000 - 5*200) = max(800, 1000) = 1000
-      // 1000 * 0.4 = 400
-      // Actually: cycle=6 => base = max(800, 2000-5*200) = max(800,1000)=1000
-      // Wait, spawnIntervalDecay=200, so cycle=6: 2000-(6-1)*200=2000-1000=1000
-      // min(1000, 800)... no: base = Math.max(spawnIntervalMin, spawnIntervalBase - (cycle-1)*decay)
-      // = Math.max(800, 2000 - 1000) = Math.max(800, 1000) = 1000
-      // 1000 * 0.4 = 400
+    it('cycle=6, phase=6: max(500, 1500-5*200) * 0.25 = 500 * 0.25 = 125ms', () => {
+      // base = max(500, 1500 - 5*200) = max(500, 500) = 500
       // Seed event 'elite_explosion' overrides modifier to 0.3 at cycle>=6 phase 6
-      expect(scheduler.getSpawnInterval(6, 6)).toBe(300); // 1000 * 0.3
+      expect(scheduler.getSpawnInterval(6, 6)).toBe(150); // 500 * 0.3
     });
 
-    it('cycle=10, phase=6: clamped to min=800, * 0.4 = 320ms', () => {
-      // base = Math.max(800, 2000 - 9*200) = Math.max(800, 200) = 800
-      // 800 * 0.4 = 320
+    it('cycle=10, phase=6: clamped to min=500, * 0.25 = 125ms', () => {
+      // base = Math.max(500, 1500 - 9*200) = Math.max(500, -300) = 500
       // Seed event 'elite_explosion' overrides modifier to 0.3 at cycle>=6 phase 6
-      expect(scheduler.getSpawnInterval(10, 6)).toBe(240); // 800 * 0.3
+      expect(scheduler.getSpawnInterval(10, 6)).toBe(150); // 500 * 0.3
     });
   });
 
@@ -69,24 +62,24 @@ describe('SpawnScheduler', () => {
       expect(scheduler.shouldSpawn(0, 0)).toBe(false);
     });
 
-    it('elapsedMs=2000, lastSpawnMs=0: true (exactly one interval)', () => {
-      // cycle=1, phase=1, interval=2000. 2000 - 0 = 2000 >= 2000
-      expect(scheduler.shouldSpawn(2000, 0)).toBe(true);
+    it('elapsedMs=1500, lastSpawnMs=0: true (exactly one interval)', () => {
+      // cycle=1, phase=1, interval=1500. 1500 - 0 = 1500 >= 1500
+      expect(scheduler.shouldSpawn(1500, 0)).toBe(true);
     });
 
-    it('elapsedMs=1999, lastSpawnMs=0: false (one ms short)', () => {
-      expect(scheduler.shouldSpawn(1999, 0)).toBe(false);
+    it('elapsedMs=1499, lastSpawnMs=0: false (one ms short)', () => {
+      expect(scheduler.shouldSpawn(1499, 0)).toBe(false);
     });
 
     it('mid-game: uses current cycle/phase interval', () => {
-      // cycle=1, phase=5, interval=1200. elapsedMs=80000+1200, lastSpawnMs=80000
-      const elapsed = msAt(1, 5, 1200);
+      // cycle=1, phase=5, interval=600. elapsedMs=80000+600, lastSpawnMs=80000
+      const elapsed = msAt(1, 5, 600);
       const last = msAt(1, 5, 0);
       expect(scheduler.shouldSpawn(elapsed, last)).toBe(true);
     });
 
     it('mid-game: one ms short of interval', () => {
-      const elapsed = msAt(1, 5, 1199);
+      const elapsed = msAt(1, 5, 599);
       const last = msAt(1, 5, 0);
       expect(scheduler.shouldSpawn(elapsed, last)).toBe(false);
     });

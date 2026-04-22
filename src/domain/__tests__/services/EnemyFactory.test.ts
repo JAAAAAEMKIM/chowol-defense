@@ -71,9 +71,9 @@ describe('EnemyFactory', () => {
       expect(enemy.getHp()).toBe(50);
     });
 
-    it('speed = 80', () => {
+    it('speed = 120', () => {
       const enemy = factory.createEnemy('basic', 1, 'mid');
-      expect(enemy.getSpeed()).toBe(80);
+      expect(enemy.getSpeed()).toBe(120);
     });
 
     it('atk = 8', () => {
@@ -141,7 +141,7 @@ describe('EnemyFactory', () => {
       const scaledSpeed = ScalingService.scaleSpeed(base.speed, 1);
       const expectedSpeed = Math.floor(scaledSpeed * ELITE.speedMult);
       const enemy = factory.createEnemy('basic', 1, 'mid', true);
-      expect(enemy.getSpeed()).toBe(expectedSpeed); // 80 * 1.1 = 88
+      expect(enemy.getSpeed()).toBe(expectedSpeed); // 120 * 1.1 = 132
     });
 
     it('isElite = true', () => {
@@ -157,9 +157,9 @@ describe('EnemyFactory', () => {
       expect(enemy.getHp()).toBe(expected);
     });
 
-    it('tank wave=1 speed = 40', () => {
+    it('tank wave=1 speed = 60', () => {
       const enemy = factory.createEnemy('tank', 1, 'mid');
-      expect(enemy.getSpeed()).toBe(40);
+      expect(enemy.getSpeed()).toBe(60);
     });
 
     it('tank wave=1 atk = 18', () => {

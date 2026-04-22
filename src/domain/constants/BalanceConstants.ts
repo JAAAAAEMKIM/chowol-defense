@@ -27,10 +27,10 @@ export const HERO_CONFIGS: Record<string, { baseStats: HeroBaseStats; attackType
 // === 적 (기본 4종) ===
 
 export const ENEMY_BASE_STATS: Record<string, EnemyBaseStats> = {
-  basic:  { hp: 50,  speed: 80,  atk: 8,  atkRange: 80,  xp: 10, score: 10 },
-  rush:   { hp: 30,  speed: 150, atk: 5,  atkRange: 60,  xp: 8,  score: 8  },
-  tank:   { hp: 250, speed: 40,  atk: 18, atkRange: 100, xp: 25, score: 30 },
-  split:  { hp: 80,  speed: 65,  atk: 10, atkRange: 70,  xp: 15, score: 15 },
+  basic:  { hp: 50,  speed: 120, atk: 8,  atkRange: 80,  xp: 10, score: 10 },
+  rush:   { hp: 30,  speed: 200, atk: 5,  atkRange: 60,  xp: 8,  score: 8  },
+  tank:   { hp: 250, speed: 60,  atk: 18, atkRange: 100, xp: 25, score: 30 },
+  split:  { hp: 80,  speed: 90,  atk: 10, atkRange: 70,  xp: 15, score: 15 },
   split_child: { hp: 25, speed: 100, atk: 4, atkRange: 60, xp: 5, score: 5 },
 };
 
@@ -104,14 +104,14 @@ export const CYCLE = {
   phaseCount: 6,
   phaseDuration: 20000,         // ms (20초)
   cycleDuration: 120000,        // ms (2분)
-  spawnIntervalBase: 2000,      // ms
+  spawnIntervalBase: 1500,      // ms
   spawnIntervalDecay: 200,      // ms per cycle
-  spawnIntervalMin: 800,        // ms
+  spawnIntervalMin: 500,        // ms
   phaseSpawnModifier: {
     1: 1.0, 2: 1.0, 3: 1.0,    // 기본/속도/내구
     4: 0.8,                      // 혼합
-    5: 0.6,                      // 물량
-    6: 0.4,                      // 폭발
+    5: 0.4,                      // 물량
+    6: 0.25,                     // 폭발
   } as Record<number, number>,
   multiLaneChance: {
     5: { double: 0.2, triple: 0.0 },
@@ -147,6 +147,7 @@ export const STAT_UPGRADES: StatUpgrade[] = [
   { id: 'def',          name: '방어력',        description: 'DEF +5',           stat: 'def',       value: 5,    isPercent: false },
   { id: 'gate_hp',      name: '문 강화',       description: 'GateHP +200',      stat: 'gateHp',    value: 200,  isPercent: false },
   { id: 'xp_gain',      name: '경험치 증가',   description: 'XP 획득 +15%',     stat: 'xpGain',    value: 0.15, isPercent: true  },
+  { id: 'range',        name: '사거리 증가',   description: 'Range +30px',      stat: 'range',     value: 30,   isPercent: false },
 ];
 
 // === 증강 마일스톤 ===

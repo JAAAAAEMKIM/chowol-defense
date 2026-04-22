@@ -19,7 +19,7 @@ interface HeroData {
 
 export default class HeroSelectScene extends Phaser.Scene {
   // Target scene after hero selection (GameScene or PracticeScene)
-  private targetScene: string = 'GameScene';
+  private targetScene: string = 'GamePhaserScene';
 
   private readonly heroes: HeroData[] = [
     {
@@ -54,7 +54,7 @@ export default class HeroSelectScene extends Phaser.Scene {
 
   init(data?: { targetScene?: string }): void {
     // Set target scene from data passed by MenuScene
-    this.targetScene = data?.targetScene || 'GameScene';
+    this.targetScene = data?.targetScene || 'GamePhaserScene';
   }
 
   create(): void {
@@ -193,11 +193,8 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     eventManager.emit('hero:selected', { heroId });
 
-    // Resolve target: GameScene -> GamePhaserScene (new domain-backed scene)
-    const resolvedTarget = this.targetScene === 'GameScene' ? 'GamePhaserScene' : this.targetScene;
-
     // Start the target scene with selected hero
-    this.scene.start(resolvedTarget, { heroType: heroId, selectedHero: heroId });
+    this.scene.start(this.targetScene, { heroType: heroId, selectedHero: heroId });
     this.scene.launch('UIScene');
   }
 

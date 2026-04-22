@@ -7,6 +7,8 @@ import { GameController } from '../domain/services/GameController';
 import { EffectSystem } from '../systems/EffectSystem';
 import { GAME_CONFIG, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../data/AugmentData';
+import { getSkill } from '../data/SkillData';
+import type { SkillKey } from '../data/SkillData';
 import type { Augment } from '../domain/interfaces/types';
 
 export class PracticeScene extends GamePhaserScene {
@@ -80,6 +82,9 @@ export class PracticeScene extends GamePhaserScene {
 
     // Lane controls
     this.createLaneControlsPractice();
+
+    // Skill buttons (bottom area)
+    this.createSkillButtonsPractice();
 
     // Input
     this.setupInput();
@@ -770,6 +775,72 @@ export class PracticeScene extends GamePhaserScene {
         }
       }
     }
+  }
+
+  // =============================================
+  // SKILL BUTTONS (practice)
+  // =============================================
+
+  private createSkillButtonsPractice(): void {
+    const skillKeys: SkillKey[] = ['Q', 'W', 'E', 'R'];
+    const heroType = this.gameController.getHeroType();
+
+    const buttonSize = 60;
+    const spacing = 15;
+    const totalWidth = skillKeys.length * buttonSize + (skillKeys.length - 1) * spacing;
+    const panelOffset = 280;
+    const startX = panelOffset + (GAME_CONFIG.WIDTH - panelOffset - totalWidth) / 2 + buttonSize / 2;
+    const y = GAME_CONFIG.HEIGHT - 45;
+
+    // Bottom bar background
+    const bottomBar = this.add.graphics();
+    bottomBar.fillStyle(0x1a1a2e, 0.9);
+    bottomBar.fillRect(panelOffset, GAME_CONFIG.HEIGHT - 80, GAME_CONFIG.WIDTH - panelOffset, 80);
+    bottomBar.setDepth(100);
+
+    skillKeys.forEach((key, index) => {
+      const x = startX + index * (buttonSize + spacing);
+      const skill = getSkill(heroType, key);
+
+      const container = this.add.container(x, y);
+      container.setDepth(103);
+
+      const bgTexture = this.textures.exists('btn_blue_square') ? 'btn_blue_square' : '__DEFAULT';
+      const bg = this.add.image(0, 0, bgTexture);
+      bg.setScale(1.2);
+      bg.setInteractive({ useHandCursor: true });
+
+      const keyLabel = this.add.text(-22, -22, key, {
+        font: 'bold 14px Arial', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
+      });
+      keyLabel.setOrigin(0.5, 0.5);
+
+      const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
+        font: 'bold 10px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+      });
+      nameLabel.setOrigin(0.5, 0.5);
+
+      container.add([bg, keyLabel, nameLabel]);
+
+      bg.on('pointerdown', () => {
+        if (this.textures.exists('btn_blue_square_pressed')) {
+          bg.setTexture('btn_blue_square_pressed');
+        }
+        this.tryUseSkillPractice(key);
+      });
+
+      bg.on('pointerup', () => {
+        if (this.textures.exists('btn_blue_square')) {
+          bg.setTexture('btn_blue_square');
+        }
+      });
+
+      bg.on('pointerout', () => {
+        if (this.textures.exists('btn_blue_square')) {
+          bg.setTexture('btn_blue_square');
+        }
+      });
+    });
   }
 
   // =============================================

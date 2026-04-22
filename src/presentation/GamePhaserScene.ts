@@ -43,18 +43,16 @@ export class GamePhaserScene extends Phaser.Scene {
   // HUD Elements
   private hudTexts!: {
     time: Phaser.GameObjects.Text;
-    wave: Phaser.GameObjects.Text;
     level: Phaser.GameObjects.Text;
     score: Phaser.GameObjects.Text;
     kills: Phaser.GameObjects.Text;
   };
-  private hpBarFill!: Phaser.GameObjects.Image;
-  private xpBarFill!: Phaser.GameObjects.Image;
+  private heroHpBarGraphics!: Phaser.GameObjects.Graphics;
+  private xpBarGraphics!: Phaser.GameObjects.Graphics;
   private skillButtons: SkillButton[] = [];
   private bottomBar!: Phaser.GameObjects.Graphics;
 
-  // Lane indicator graphics
-  private laneIndicators: Map<Lane, Phaser.GameObjects.Graphics> = new Map();
+  // (Lane indicator graphics removed)
 
   // Augment slot graphics
   private augmentSlotGraphics: Phaser.GameObjects.Graphics[] = [];
@@ -128,6 +126,9 @@ export class GamePhaserScene extends Phaser.Scene {
 
     // Pause button
     this.createPauseButton();
+
+    // Stats button
+    this.createStatsButton();
 
     // Initial augment selection (like old GameScene)
     this.time.delayedCall(500, () => {
@@ -1372,42 +1373,20 @@ export class GamePhaserScene extends Phaser.Scene {
     const leftPadding = 20;
     const barStartY = barY + 15;
 
-    // HP Bar
-    if (this.textures.exists('bar_base') && this.textures.exists('bar_fill')) {
-      const hpBarBase = this.add.image(leftPadding, barStartY, 'bar_base');
-      hpBarBase.setOrigin(0, 0);
-      hpBarBase.setScale(0.6, 0.5);
-      hpBarBase.setDepth(101);
+    // HP Bar (graphics-based)
+    this.heroHpBarGraphics = this.add.graphics().setDepth(102);
+    const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
+      font: 'bold 12px Arial', color: '#ffffff',
+    });
+    hpLabel.setDepth(103);
 
-      this.hpBarFill = this.add.image(leftPadding, barStartY, 'bar_fill');
-      this.hpBarFill.setOrigin(0, 0);
-      this.hpBarFill.setScale(0.6, 0.5);
-      this.hpBarFill.setTint(0x2ecc71);
-      this.hpBarFill.setDepth(102);
-
-      const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
-        font: 'bold 12px Arial', color: '#ffffff',
-      });
-      hpLabel.setDepth(103);
-
-      // XP Bar
-      const xpBarY = barStartY + 30;
-      const xpBarBase = this.add.image(leftPadding, xpBarY, 'bar_base');
-      xpBarBase.setOrigin(0, 0);
-      xpBarBase.setScale(0.6, 0.5);
-      xpBarBase.setDepth(101);
-
-      this.xpBarFill = this.add.image(leftPadding, xpBarY, 'bar_fill');
-      this.xpBarFill.setOrigin(0, 0);
-      this.xpBarFill.setScale(0.6, 0.5);
-      this.xpBarFill.setTint(0x3498db);
-      this.xpBarFill.setDepth(102);
-
-      const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
-        font: 'bold 12px Arial', color: '#ffffff',
-      });
-      xpLabel.setDepth(103);
-    }
+    // XP Bar (graphics-based)
+    this.xpBarGraphics = this.add.graphics().setDepth(102);
+    const xpBarY = barStartY + 30;
+    const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
+      font: 'bold 12px Arial', color: '#ffffff',
+    });
+    xpLabel.setDepth(103);
 
     // Separator after bars
     const separator1 = this.add.graphics();
@@ -1434,9 +1413,6 @@ export class GamePhaserScene extends Phaser.Scene {
     this.hudTexts = {
       time: this.add.text(padding, topY, '00:00', {
         font: 'bold 28px Arial', color: '#ffffff',
-      }).setDepth(100),
-      wave: this.add.text(130, topY, 'C1-P1', {
-        font: 'bold 24px Arial', color: '#ff6b6b',
       }).setDepth(100),
       level: this.add.text(rightX, barY + 20, 'Lv. 1', {
         font: 'bold 24px Arial', color: '#ffd700',
@@ -1563,14 +1539,7 @@ export class GamePhaserScene extends Phaser.Scene {
     // Down button
     this.createLaneButton(x, GAME_CONFIG.HEIGHT / 2 + 80, '▼', () => this.moveHeroDown());
 
-    // Lane indicators
-    LANE_ORDER.forEach((lane) => {
-      const indicator = this.add.graphics();
-      indicator.setDepth(100);
-      this.laneIndicators.set(lane, indicator);
-    });
-
-    this.updateLaneIndicators();
+    // Lane indicators removed (no blue rectangles)
   }
 
   private createLaneButton(x: number, y: number, symbol: string, onClick: () => void): void {
@@ -1610,32 +1579,7 @@ export class GamePhaserScene extends Phaser.Scene {
   }
 
   private updateLaneIndicators(): void {
-    const currentLane = this.gameController.getHeroLane();
-    const indicatorX = 120;
-    const indicatorWidth = 80;
-    const indicatorHeight = 20;
-
-    LANE_ORDER.forEach((lane) => {
-      const indicator = this.laneIndicators.get(lane);
-      if (indicator) {
-        indicator.clear();
-        const y = LANES[lane].y;
-        const isActive = lane === currentLane;
-
-        if (isActive) {
-          indicator.fillStyle(COLORS.HERO, 0.8);
-        } else {
-          indicator.fillStyle(0x666666, 0.4);
-        }
-        indicator.fillRoundedRect(
-          indicatorX - indicatorWidth / 2,
-          y - indicatorHeight / 2,
-          indicatorWidth,
-          indicatorHeight,
-          5,
-        );
-      }
-    });
+    // Blue lane indicator rectangles removed
   }
 
   private updateHUD(): void {
@@ -1648,29 +1592,42 @@ export class GamePhaserScene extends Phaser.Scene {
     this.hudTexts.level.setText(`Lv. ${ctrl.getLevel()}`);
     this.hudTexts.score.setText(`Score: ${ctrl.getScore().toLocaleString()}`);
 
-    // Cycle/Phase
+    // Cycle/Phase (console only)
     const cycle = Math.floor(elapsed / 120000) + 1;
     const phase = Math.floor((elapsed % 120000) / 20000) + 1;
-    this.hudTexts.wave.setText(`C${cycle}-P${phase}`);
 
     // Kill count (Fix 9: use totalKills instead of live enemy count)
     this.hudTexts.kills.setText(`Kills: ${this.totalKills}`);
 
-    // HP bar (Fix 5)
-    if (this.hpBarFill && this.hpBarFill.active) {
+    // HP bar (graphics-based)
+    {
       const hero = ctrl.getHero();
       const hpRatio = Math.max(0, Math.min(1, hero.getStats().hp / hero.getStats().maxHp));
-      const hpFrame = this.hpBarFill.frame;
-      this.hpBarFill.setCrop(0, 0, hpFrame.width * hpRatio, hpFrame.height);
+      const hpBarX = 20;
+      const hpBarY = LAYOUT.BOTTOM_UI_START_Y + 15;
+      const barWidth = 200;
+      const barHeight = 18;
+      this.heroHpBarGraphics.clear();
+      this.heroHpBarGraphics.fillStyle(0x333333, 0.8);
+      this.heroHpBarGraphics.fillRect(hpBarX, hpBarY, barWidth, barHeight);
+      this.heroHpBarGraphics.fillStyle(0x2ecc71, 1);
+      this.heroHpBarGraphics.fillRect(hpBarX, hpBarY, barWidth * hpRatio, barHeight);
     }
 
-    // XP bar
-    if (this.xpBarFill) {
+    // XP bar (graphics-based)
+    {
       const xp = ctrl.getXP();
       const xpToNext = ctrl.getXPToNext();
-      const percent = Math.min(1, xp / xpToNext);
-      const frame = this.xpBarFill.frame;
-      this.xpBarFill.setCrop(0, 0, frame.width * percent, frame.height);
+      const xpRatio = Math.min(1, xp / xpToNext);
+      const xpBarX = 20;
+      const xpBarY = LAYOUT.BOTTOM_UI_START_Y + 45;
+      const barWidth = 200;
+      const barHeight = 18;
+      this.xpBarGraphics.clear();
+      this.xpBarGraphics.fillStyle(0x333333, 0.8);
+      this.xpBarGraphics.fillRect(xpBarX, xpBarY, barWidth, barHeight);
+      this.xpBarGraphics.fillStyle(0x3498db, 1);
+      this.xpBarGraphics.fillRect(xpBarX, xpBarY, barWidth * xpRatio, barHeight);
     }
 
     // Skill cooldowns
@@ -1735,10 +1692,10 @@ export class GamePhaserScene extends Phaser.Scene {
       slot.strokeRect(slotStartX + i * 28, slotY, 24, 24);
     }
 
-    // Phase announcement (Fix 10)
+    // Phase tracking (console only)
     if (phase !== this.lastPhase || cycle !== this.lastCycle) {
       if (this.lastPhase !== 0) {
-        this.showPhaseAnnouncement(cycle, phase);
+        console.log(`[Cycle ${cycle} Phase ${phase}]`);
       }
       this.lastPhase = phase;
       this.lastCycle = cycle;
@@ -1764,6 +1721,54 @@ export class GamePhaserScene extends Phaser.Scene {
     }).setDepth(200).setInteractive({ useHandCursor: true });
 
     btn.on('pointerdown', () => this.showPauseModal());
+  }
+
+  private createStatsButton(): void {
+    const btn = this.add.text(GAME_CONFIG.WIDTH - 90, 15, '\ud83d\udcca', {
+      fontSize: '24px', color: '#ffffff',
+    }).setDepth(200).setInteractive({ useHandCursor: true });
+    btn.on('pointerdown', () => this.showStatsModal());
+  }
+
+  private showStatsModal(): void {
+    this.isPaused = true;
+
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
+      400, 500, 0x000000, 0.85,
+    ).setDepth(300);
+
+    const hero = this.gameController.getHero();
+    const stats = hero.getStats();
+    const augments = this.gameController.getAugmentService().getAugments();
+
+    const lines = [
+      `${this.gameController.getHeroType() === 'knight' ? '\uae30\uc0ac' : '\uad81\uc218'} Lv.${this.gameController.getLevel()}`,
+      '',
+      `ATK: ${stats.atk.toFixed(1)}`,
+      `ATK Speed: ${stats.atkSpeed.toFixed(2)}`,
+      `Crit: ${(stats.critChance * 100).toFixed(0)}% / ${(stats.critDamage * 100).toFixed(0)}%`,
+      `DEF: ${stats.def}`,
+      `Range: ${stats.range}px`,
+      `HP: ${stats.hp}/${stats.maxHp}`,
+      '',
+      `\uc99d\uac15 (${augments.length}/5):`,
+      ...augments.map(a => `  [${a.tier}] ${a.name}`),
+    ];
+
+    const text = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 200, lines.join('\n'), {
+      fontSize: '16px', color: '#ffffff', lineSpacing: 8, align: 'center',
+    }).setOrigin(0.5, 0).setDepth(301);
+
+    const closeBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 220, '\ub2eb\uae30', {
+      fontSize: '20px', color: '#ffff00', fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(301).setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => {
+      overlay.destroy();
+      text.destroy();
+      closeBtn.destroy();
+      this.isPaused = false;
+    });
   }
 
   private showPauseModal(): void {
@@ -1821,31 +1826,6 @@ export class GamePhaserScene extends Phaser.Scene {
   // =============================================
   // ANNOUNCEMENTS (Fix 10, 11)
   // =============================================
-
-  private showPhaseAnnouncement(cycle: number, phase: number): void {
-    const text = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 60, `Cycle ${cycle} - Phase ${phase}`, {
-      font: 'bold 36px Arial', color: '#ff6b6b',
-      stroke: '#000000', strokeThickness: 3,
-    }).setOrigin(0.5).setDepth(300).setAlpha(0);
-
-    this.tweens.add({
-      targets: text,
-      alpha: 1,
-      scale: { from: 0.8, to: 1.1 },
-      duration: 300,
-      ease: 'Back.easeOut',
-      onComplete: () => {
-        this.tweens.add({
-          targets: text,
-          alpha: 0,
-          y: text.y - 40,
-          duration: 600,
-          delay: 800,
-          onComplete: () => text.destroy(),
-        });
-      },
-    });
-  }
 
   private showBreakthroughAnnouncement(): void {
     const text = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, 'BREAKTHROUGH!', {

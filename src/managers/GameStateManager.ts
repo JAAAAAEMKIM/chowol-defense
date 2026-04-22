@@ -175,6 +175,13 @@ class GameStateManager {
     return this.state.level;
   }
 
+  /**
+   * Set level directly (for practice mode)
+   */
+  setLevel(level: number): void {
+    this.state.level = Math.max(1, Math.floor(level));
+  }
+
   getXP(): number {
     return this.state.xp;
   }

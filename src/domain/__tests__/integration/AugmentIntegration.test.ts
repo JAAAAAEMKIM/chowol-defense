@@ -82,24 +82,21 @@ describe('Augment Integration', () => {
 
   describe('XP boost augments', () => {
     it('quick_learner increases XP gain by 25%', () => {
-      ctrl.addAugment(findAugment('quick_learner'));
-      // Kill enemies and check XP gain is boosted
-      // Run game for a while
-      for (let i = 0; i < 300; i++) {
-        ctrl.tick(100);
-        if (ctrl.getLevel() > 1) break;
-      }
-
-      // With XP boost, should level up faster
-      // Create a control without boost
+      // Both controllers run the same fixed number of ticks
       const ctrl2 = new GameController({ heroType: 'knight' });
-      for (let i = 0; i < 300; i++) {
-        ctrl2.tick(100);
-        if (ctrl2.getLevel() > 1) break;
+      ctrl.addAugment(findAugment('quick_learner'));
+
+      const ticks = 200;
+      for (let i = 0; i < ticks; i++) {
+        if (!ctrl.isGameOver()) ctrl.tick(50);
+        if (!ctrl2.isGameOver()) ctrl2.tick(50);
       }
 
-      // Boosted controller should be at same or higher level with more XP
-      expect(ctrl.getLevel()).toBeGreaterThanOrEqual(ctrl2.getLevel());
+      // Boosted controller should have gained at least as much total XP progress
+      // (level + fractional XP). With 25% XP boost it should be ahead.
+      const progress1 = ctrl.getLevel() + ctrl.getXP() / Math.max(1, ctrl.getXPToNext());
+      const progress2 = ctrl2.getLevel() + ctrl2.getXP() / Math.max(1, ctrl2.getXPToNext());
+      expect(progress1).toBeGreaterThanOrEqual(progress2);
     });
   });
 
