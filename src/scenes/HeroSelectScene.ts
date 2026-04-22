@@ -63,7 +63,7 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(centerX, 80, 'Select Your Hero', {
-      font: 'bold 48px Arial',
+      font: 'bold 48px NeoDGM',
       color: '#ffffff',
       stroke: '#9b59b6',
       strokeThickness: 4,
@@ -108,7 +108,7 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     // Hero name
     const nameText = this.add.text(0, -40, hero.name, {
-      font: 'bold 20px Arial',
+      font: 'bold 20px NeoDGM',
       color: '#5d4e37',
       align: 'center',
     });
@@ -116,7 +116,7 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     // Attack type
     const typeText = this.add.text(0, -10, hero.description, {
-      font: '16px Arial',
+      font: '16px NeoDGM',
       color: '#666666',
       align: 'center',
     });
@@ -134,7 +134,7 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     skillTexts.forEach((skillText, index) => {
       const text = this.add.text(0, skillsY + index * skillLineHeight, skillText, {
-        font: '14px Arial',
+        font: '14px NeoDGM',
         color: '#333333',
         align: 'center',
       });
@@ -149,7 +149,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     selectBtnBg.setInteractive({ useHandCursor: true });
 
     const selectBtnText = this.add.text(0, 160, 'Select', {
-      font: 'bold 20px Arial',
+      font: 'bold 20px NeoDGM',
       color: '#1a1a2e',
       stroke: '#000000',
       strokeThickness: 1,
@@ -207,7 +207,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     bg.setDisplaySize(220, 60);
 
     const label = this.add.text(0, 0, text, {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#1a1a2e',
       stroke: '#000000',
       strokeThickness: 1,

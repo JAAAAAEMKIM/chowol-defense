@@ -21,13 +21,13 @@ export default class BootScene extends Phaser.Scene {
     progressBox.fillRect(width / 2 - 160, height / 2 - 25, 320, 50);
 
     const loadingText = this.add.text(width / 2, height / 2 - 50, '로딩 중...', {
-      font: '20px Arial',
+      font: '20px NeoDGM',
       color: '#ffffff',
     });
     loadingText.setOrigin(0.5, 0.5);
 
     const percentText = this.add.text(width / 2, height / 2, '0%', {
-      font: '18px Arial',
+      font: '18px NeoDGM',
       color: '#ffffff',
     });
     percentText.setOrigin(0.5, 0.5);

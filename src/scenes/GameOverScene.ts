@@ -29,7 +29,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(centerX, 60, 'Game Over', {
-      font: 'bold 48px Arial',
+      font: 'bold 48px NeoDGM',
       color: '#e74c3c',
     });
     title.setOrigin(0.5, 0.5);
@@ -90,13 +90,13 @@ export default class GameOverScene extends Phaser.Scene {
       const y = startY + index * lineHeight;
 
       const labelText = this.add.text(centerX - 100, y, stat.label, {
-        font: '22px Arial',
+        font: '22px NeoDGM',
         color: '#aaaaaa',
       });
       labelText.setOrigin(1, 0.5);
 
       const valueText = this.add.text(centerX + 100, y, stat.value, {
-        font: 'bold 24px Arial',
+        font: 'bold 24px NeoDGM',
         color: stat.color,
       });
       valueText.setOrigin(0, 0.5);
@@ -113,7 +113,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     const breakdownText = killTypes.map(k => `${k.type}: ${k.count}`).join('  |  ');
     const breakdown = this.add.text(centerX, breakdownY, breakdownText, {
-      font: '16px Arial',
+      font: '16px NeoDGM',
       color: '#888888',
     });
     breakdown.setOrigin(0.5, 0.5);
@@ -122,7 +122,7 @@ export default class GameOverScene extends Phaser.Scene {
     breakdownY += 30;
     const augmentText = `Augments: 🥈${this.augmentCounts.silver} 🥇${this.augmentCounts.gold} 💎${this.augmentCounts.platinum}`;
     const augmentDisplay = this.add.text(centerX, breakdownY, augmentText, {
-      font: '18px Arial',
+      font: '18px NeoDGM',
       color: '#9b59b6',
     });
     augmentDisplay.setOrigin(0.5, 0.5);
@@ -130,13 +130,13 @@ export default class GameOverScene extends Phaser.Scene {
     // Final score (big)
     const scoreY = breakdownY + 60;
     const scoreLabel = this.add.text(centerX, scoreY, 'Final Score', {
-      font: '24px Arial',
+      font: '24px NeoDGM',
       color: '#ffffff',
     });
     scoreLabel.setOrigin(0.5, 0.5);
 
     const scoreValue = this.add.text(centerX, scoreY + 50, this.stats.finalScore.toLocaleString(), {
-      font: 'bold 56px Arial',
+      font: 'bold 56px NeoDGM',
       color: '#ffd700',
       stroke: '#000000',
       strokeThickness: 3,
@@ -146,7 +146,7 @@ export default class GameOverScene extends Phaser.Scene {
     // Breakthrough bonus indicator
     if (isBreakthrough) {
       const bonusText = this.add.text(centerX, scoreY + 95, `+${SCORE_CONFIG.BREAKTHROUGH_BONUS.toLocaleString()} 돌파 보너스!`, {
-        font: '18px Arial',
+        font: '18px NeoDGM',
         color: '#ffd700',
       });
       bonusText.setOrigin(0.5, 0.5);
@@ -157,7 +157,7 @@ export default class GameOverScene extends Phaser.Scene {
     const startY = 450;
 
     const title = this.add.text(centerX, startY, '🏆 Leaderboard', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ffffff',
     });
     title.setOrigin(0.5, 0.5);
@@ -167,7 +167,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     if (leaderboard.length === 0) {
       const emptyText = this.add.text(centerX, startY + 50, '아직 기록이 없습니다', {
-        font: '18px Arial',
+        font: '18px NeoDGM',
         color: '#666666',
       });
       emptyText.setOrigin(0.5, 0.5);
@@ -185,7 +185,7 @@ export default class GameOverScene extends Phaser.Scene {
         const timeText = this.formatTime(entry.surviveTime);
 
         const line = this.add.text(centerX, y, `${rankText} ${nameText.padEnd(12)} ${scoreText.padStart(10)} (${timeText})`, {
-          font: '18px monospace',
+          font: '18px NeoDGM',
           color,
         });
         line.setOrigin(0.5, 0.5);
@@ -218,7 +218,7 @@ export default class GameOverScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
 
     const label = this.add.text(0, 0, text, {
-      font: 'bold 20px Arial',
+      font: 'bold 20px NeoDGM',
       color: '#1a1a2e',
       fontStyle: 'bold',
     });

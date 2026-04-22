@@ -21,7 +21,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(centerX, centerY - 150, '지켜라! 초월', {
-      font: 'bold 64px Arial',
+      font: 'bold 64px NeoDGM',
       color: '#ffffff',
       stroke: '#9b59b6',
       strokeThickness: 4,
@@ -30,7 +30,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // Subtitle
     const subtitle = this.add.text(centerX, centerY - 80, 'Defend the Transcendence', {
-      font: '24px Arial',
+      font: '24px NeoDGM',
       color: '#aaaaaa',
     });
     subtitle.setOrigin(0.5, 0.5);
@@ -72,7 +72,7 @@ export default class MenuScene extends Phaser.Scene {
     bg.setDisplaySize(280, 60);
 
     const label = this.add.text(0, 0, text, {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#1a1a2e',
       stroke: '#000000',
       strokeThickness: 1,
@@ -124,7 +124,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // Title (no ribbon - it's a complex spritesheet)
     const title = this.add.text(0, -200, '게임 방법', {
-      font: 'bold 32px Arial',
+      font: 'bold 32px NeoDGM',
       color: '#5d4e37',
       stroke: '#ffffff',
       strokeThickness: 2,
@@ -151,7 +151,7 @@ export default class MenuScene extends Phaser.Scene {
     ];
 
     const instructionText = this.add.text(0, 20, instructions.join('\n'), {
-      font: '16px Arial',
+      font: '16px NeoDGM',
       color: '#333333',
       lineSpacing: 5,
       align: 'left',
@@ -165,7 +165,7 @@ export default class MenuScene extends Phaser.Scene {
     closeBtnBg.setInteractive({ useHandCursor: true });
 
     const closeBtnText = this.add.text(0, 200, 'Close', {
-      font: 'bold 20px Arial',
+      font: 'bold 20px NeoDGM',
       color: '#1a1a2e',
       stroke: '#000000',
       strokeThickness: 1,

@@ -111,13 +111,13 @@ export default class UIScene extends Phaser.Scene {
 
     // Time
     this.timeText = this.add.text(padding, y, '00:00', {
-      font: 'bold 28px Arial',
+      font: 'bold 28px NeoDGM',
       color: '#ffffff',
     });
 
     // Wave
     this.waveText = this.add.text(130, y, 'Wave 1', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ff6b6b',
     });
   }
@@ -149,7 +149,7 @@ export default class UIScene extends Phaser.Scene {
     this.hpBarFill.setDepth(102);
 
     const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
-      font: 'bold 12px Arial',
+      font: 'bold 12px NeoDGM',
       color: '#ffffff',
     });
     hpLabel.setDepth(103);
@@ -168,7 +168,7 @@ export default class UIScene extends Phaser.Scene {
     this.xpBarFill.setDepth(102);
 
     const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
-      font: 'bold 12px Arial',
+      font: 'bold 12px NeoDGM',
       color: '#ffffff',
     });
     xpLabel.setDepth(103);
@@ -191,13 +191,13 @@ export default class UIScene extends Phaser.Scene {
     // Right section: Level and Score
     const rightX = GAME_CONFIG.WIDTH - 250;
     this.levelText = this.add.text(rightX, barY + 20, 'Lv. 1', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ffd700',
     });
     this.levelText.setDepth(103);
 
     this.scoreText = this.add.text(rightX, barY + 50, 'Score: 0', {
-      font: '20px Arial',
+      font: '20px NeoDGM',
       color: '#ffffff',
     });
     this.scoreText.setDepth(103);
@@ -253,7 +253,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Key label (Q/W/E/R)
     const keyLabel = this.add.text(-22, -22, key, {
-      font: 'bold 14px Arial',
+      font: 'bold 14px NeoDGM',
       color: '#ffd700',
       stroke: '#000000',
       strokeThickness: 3,
@@ -262,7 +262,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Skill name (abbreviated)
     const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
-      font: 'bold 10px Arial',
+      font: 'bold 10px NeoDGM',
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 2,
@@ -274,7 +274,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Cooldown text
     const cooldownText = this.add.text(0, 0, '', {
-      font: 'bold 20px Arial',
+      font: 'bold 20px NeoDGM',
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 3,
@@ -398,7 +398,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Empty slot indicator
     const emptyText = this.add.text(0, 0, '?', {
-      font: '24px Arial',
+      font: '24px NeoDGM',
       color: '#666666',
     });
     emptyText.setOrigin(0.5, 0.5);
@@ -421,7 +421,7 @@ export default class UIScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
 
     const icon = this.add.text(0, 0, '⏸', {
-      font: '20px Arial',
+      font: '20px NeoDGM',
       color: '#ffffff',
     });
     icon.setOrigin(0.5, 0.5);
@@ -457,7 +457,7 @@ export default class UIScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
 
     const icon = this.add.text(0, 0, '📊', {
-      font: '18px Arial',
+      font: '18px NeoDGM',
       color: '#ffffff',
     });
     icon.setOrigin(0.5, 0.5);
@@ -514,7 +514,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(modalX, modalY - 200, '현재 상태', {
-      font: 'bold 36px Arial',
+      font: 'bold 36px NeoDGM',
       color: '#3498db',
       stroke: '#000000',
       strokeThickness: 2,
@@ -534,7 +534,7 @@ export default class UIScene extends Phaser.Scene {
     const rightX = modalX + 50;
 
     const statsHeader = this.add.text(leftX, statsStartY, `영웅 스탯 (Lv.${level})`, {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ffd700',
     });
     statsHeader.setDepth(502);
@@ -551,7 +551,7 @@ export default class UIScene extends Phaser.Scene {
 
     statLines.forEach((line, i) => {
       const text = this.add.text(leftX, statsStartY + 40 + i * 30, line, {
-        font: '20px Arial',
+        font: '20px NeoDGM',
         color: '#ffffff',
       });
       text.setDepth(502);
@@ -560,7 +560,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Augments Section
     const augHeader = this.add.text(rightX, statsStartY, '보유 증강', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#e5e4e2',
     });
     augHeader.setDepth(502);
@@ -568,7 +568,7 @@ export default class UIScene extends Phaser.Scene {
 
     if (augments.length === 0) {
       const noAug = this.add.text(rightX, statsStartY + 40, '증강 없음', {
-        font: '18px Arial',
+        font: '18px NeoDGM',
         color: '#888888',
       });
       noAug.setDepth(502);
@@ -583,14 +583,14 @@ export default class UIScene extends Phaser.Scene {
       augments.forEach((aug, i) => {
         const color = tierColors[aug.tier] || '#ffffff';
         const text = this.add.text(rightX, statsStartY + 40 + i * 50, aug.name, {
-          font: 'bold 18px Arial',
+          font: 'bold 18px NeoDGM',
           color: color,
         });
         text.setDepth(502);
         text.setName(`augName${i}`);
 
         const desc = this.add.text(rightX, statsStartY + 60 + i * 50, aug.description, {
-          font: '14px Arial',
+          font: '14px NeoDGM',
           color: '#aaaaaa',
           wordWrap: { width: 280 },
         });
@@ -601,7 +601,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Close button
     const closeBtn = this.add.text(modalX, modalY + 200, '[ 닫기 ]', {
-      font: 'bold 28px Arial',
+      font: 'bold 28px NeoDGM',
       color: '#3498db',
     });
     closeBtn.setOrigin(0.5, 0.5);
@@ -722,7 +722,7 @@ export default class UIScene extends Phaser.Scene {
     const centerY = GAME_CONFIG.HEIGHT / 2 - 100;
 
     const text = this.add.text(centerX, centerY, `WAVE ${wave}`, {
-      font: 'bold 64px Arial',
+      font: 'bold 64px NeoDGM',
       color: '#ff6b6b',
       stroke: '#000000',
       strokeThickness: 4,
@@ -822,7 +822,7 @@ export default class UIScene extends Phaser.Scene {
 
       // Augment icon (first letter)
       const icon = this.add.text(0, 0, name.charAt(0), {
-        font: 'bold 24px Arial',
+        font: 'bold 24px NeoDGM',
         color: '#ffffff',
       });
       icon.setOrigin(0.5, 0.5);
@@ -837,7 +837,7 @@ export default class UIScene extends Phaser.Scene {
     const centerY = GAME_CONFIG.HEIGHT / 2;
 
     const text = this.add.text(centerX, centerY, '🌟 초월 달성 - 한계 돌파! 🌟', {
-      font: 'bold 48px Arial',
+      font: 'bold 48px NeoDGM',
       color: '#ffd700',
       stroke: '#000000',
       strokeThickness: 4,
@@ -891,7 +891,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Title text
     const pauseText = this.add.text(modalX, modalY - 140, '일시정지', {
-      font: 'bold 36px Arial',
+      font: 'bold 36px NeoDGM',
       color: '#5d4e37',
       stroke: '#ffffff',
       strokeThickness: 2,
@@ -906,7 +906,7 @@ export default class UIScene extends Phaser.Scene {
     // Music toggle button
     const isMuted = audioManager.isSoundMuted();
     const musicToggleBtn = this.add.text(modalX - 80, controlsY, isMuted ? '🔇' : '🔊', {
-      font: '32px Arial',
+      font: '32px NeoDGM',
     });
     musicToggleBtn.setOrigin(0.5, 0.5);
     musicToggleBtn.setDepth(503);
@@ -914,7 +914,7 @@ export default class UIScene extends Phaser.Scene {
     musicToggleBtn.setInteractive({ useHandCursor: true });
 
     const musicLabel = this.add.text(modalX - 20, controlsY, isMuted ? '음악 OFF' : '음악 ON', {
-      font: '20px Arial',
+      font: '20px NeoDGM',
       color: '#5d4e37',
     });
     musicLabel.setOrigin(0, 0.5);
@@ -934,7 +934,7 @@ export default class UIScene extends Phaser.Scene {
     const sliderHeight = 12;
 
     const volumeLabel = this.add.text(sliderX - sliderWidth / 2, sliderY - 30, '볼륨', {
-      font: '20px Arial',
+      font: '20px NeoDGM',
       color: '#5d4e37',
     });
     volumeLabel.setOrigin(0, 0.5);
@@ -943,7 +943,7 @@ export default class UIScene extends Phaser.Scene {
 
     const currentVolume = audioManager.getVolume();
     const volumePercent = this.add.text(sliderX + sliderWidth / 2, sliderY - 30, `${Math.round(currentVolume * 100)}%`, {
-      font: '20px Arial',
+      font: '20px NeoDGM',
       color: '#5d4e37',
     });
     volumePercent.setOrigin(1, 0.5);
@@ -1011,7 +1011,7 @@ export default class UIScene extends Phaser.Scene {
     resumeBtn.setName('resumeBtn');
 
     const resumeText = this.add.text(btnX, btnY, '계속하기', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 2,
@@ -1139,7 +1139,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'LEVEL UP!', {
-      font: 'bold 56px Arial',
+      font: 'bold 56px NeoDGM',
       color: '#ffd700',
       stroke: '#000000',
       strokeThickness: 4,
@@ -1150,7 +1150,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Subtitle
     const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, '스탯 강화를 선택하세요', {
-      font: '24px Arial',
+      font: '24px NeoDGM',
       color: '#ffffff',
     });
     subtitle.setOrigin(0.5, 0.5);
@@ -1210,20 +1210,20 @@ export default class UIScene extends Phaser.Scene {
       xpGain: '✨',
     };
     const icon = this.add.text(0, -height / 2 + 80, statIcons[upgrade.stat] || '📈', {
-      font: '48px Arial',
+      font: '48px NeoDGM',
     });
     icon.setOrigin(0.5, 0.5);
 
     // Name
     const nameText = this.add.text(0, -height / 2 + 180, upgrade.name, {
-      font: 'bold 28px Arial',
+      font: 'bold 28px NeoDGM',
       color: '#ffffff',
     });
     nameText.setOrigin(0.5, 0.5);
 
     // Description
     const descText = this.add.text(0, -height / 2 + 230, upgrade.description, {
-      font: '22px Arial',
+      font: '22px NeoDGM',
       color: '#3498db',
     });
     descText.setOrigin(0.5, 0.5);
@@ -1234,7 +1234,7 @@ export default class UIScene extends Phaser.Scene {
     btnBg.fillRoundedRect(-80, height / 2 - 80, 160, 50, 10);
 
     const btnText = this.add.text(0, height / 2 - 55, '선택', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ffffff',
     });
     btnText.setOrigin(0.5, 0.5);
@@ -1364,7 +1364,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, '증강 선택!', {
-      font: 'bold 56px Arial',
+      font: 'bold 56px NeoDGM',
       color: '#e5e4e2',
       stroke: '#000000',
       strokeThickness: 4,
@@ -1375,7 +1375,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Subtitle
     const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `레벨 ${level} 달성 - 증강을 선택하세요`, {
-      font: '24px Arial',
+      font: '24px NeoDGM',
       color: '#ffffff',
     });
     subtitle.setOrigin(0.5, 0.5);
@@ -1463,7 +1463,7 @@ export default class UIScene extends Phaser.Scene {
     // Tier text
     const tierLabel = augment.tier === 'platinum' ? '플래티넘' : augment.tier === 'gold' ? '골드' : '실버';
     const tierText = this.add.text(0, -height / 2 + 45, tierLabel.toUpperCase(), {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#ffffff',
     });
     tierText.setOrigin(0.5, 0.5);
@@ -1475,20 +1475,20 @@ export default class UIScene extends Phaser.Scene {
 
     // Augment icon (first character or emoji)
     const icon = this.add.text(0, -height / 2 + 140, '⚡', {
-      font: '48px Arial',
+      font: '48px NeoDGM',
     });
     icon.setOrigin(0.5, 0.5);
 
     // Name
     const nameText = this.add.text(0, -height / 2 + 220, augment.name, {
-      font: 'bold 26px Arial',
+      font: 'bold 26px NeoDGM',
       color: '#ffffff',
     });
     nameText.setOrigin(0.5, 0.5);
 
     // Description
     const descText = this.add.text(0, -height / 2 + 280, augment.description, {
-      font: '18px Arial',
+      font: '18px NeoDGM',
       color: '#bdc3c7',
       wordWrap: { width: width - 40 },
       align: 'center',
@@ -1501,7 +1501,7 @@ export default class UIScene extends Phaser.Scene {
     btnBg.fillRoundedRect(-80, height / 2 - 80, 160, 50, 10);
 
     const btnText = this.add.text(0, height / 2 - 55, '선택', {
-      font: 'bold 24px Arial',
+      font: 'bold 24px NeoDGM',
       color: '#000000',
     });
     btnText.setOrigin(0.5, 0.5);
@@ -1615,7 +1615,7 @@ export default class UIScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
 
     const text = this.add.text(0, 0, symbol, {
-      font: 'bold 28px Arial',
+      font: 'bold 28px NeoDGM',
       color: '#ffffff',
       stroke: '#000000',
       strokeThickness: 2,

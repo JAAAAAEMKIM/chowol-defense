@@ -297,7 +297,7 @@ export class GamePhaserScene extends Phaser.Scene {
     LANE_ORDER.forEach((lane, index) => {
       const y = LANES[lane].y;
       const label = this.add.text(GAME_CONFIG.WIDTH - 50, y, laneNames[index], {
-        font: 'bold 14px Arial',
+        font: 'bold 14px NeoDGM',
         color: '#888888',
       });
       label.setOrigin(0.5, 0.5);
@@ -414,7 +414,7 @@ export class GamePhaserScene extends Phaser.Scene {
       existingText.setText(hpText);
     } else {
       const text = this.add.text(barX + barWidth + 10, barY + barHeight / 2, hpText, {
-        font: 'bold 14px Arial',
+        font: 'bold 14px NeoDGM',
         color: '#ffffff',
         stroke: '#000000',
         strokeThickness: 2,
@@ -942,7 +942,7 @@ export class GamePhaserScene extends Phaser.Scene {
     const centerX = GAME_CONFIG.WIDTH / 2;
     const centerY = GAME_CONFIG.HEIGHT / 2 - 100;
     const text = this.add.text(centerX, centerY, `LEVEL ${newLevel}!`, {
-      font: 'bold 48px Arial',
+      font: 'bold 48px NeoDGM',
       color: '#ffd700',
       stroke: '#000000',
       strokeThickness: 4,
@@ -995,7 +995,7 @@ export class GamePhaserScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'LEVEL UP!', {
-      font: 'bold 56px Arial',
+      font: 'bold 56px NeoDGM',
       color: '#ffd700',
       stroke: '#000000',
       strokeThickness: 4,
@@ -1005,7 +1005,7 @@ export class GamePhaserScene extends Phaser.Scene {
     title.setName('levelUpTitle');
 
     const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, 'Choose a stat upgrade', {
-      font: '24px Arial', color: '#ffffff',
+      font: '24px NeoDGM', color: '#ffffff',
     });
     subtitle.setOrigin(0.5, 0.5);
     subtitle.setDepth(502);
@@ -1048,13 +1048,13 @@ export class GamePhaserScene extends Phaser.Scene {
       iconBg.fillStyle(0x34495e, 1);
       iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 120, 12);
 
-      const icon = this.add.text(0, -cardHeight / 2 + 80, statIcons[choice.stat] || '📈', { font: '48px Arial' });
+      const icon = this.add.text(0, -cardHeight / 2 + 80, statIcons[choice.stat] || '📈', { font: '48px NeoDGM' });
       icon.setOrigin(0.5, 0.5);
 
-      const nameText = this.add.text(0, -cardHeight / 2 + 180, choice.name, { font: 'bold 28px Arial', color: '#ffffff' });
+      const nameText = this.add.text(0, -cardHeight / 2 + 180, choice.name, { font: 'bold 28px NeoDGM', color: '#ffffff' });
       nameText.setOrigin(0.5, 0.5);
 
-      const descText = this.add.text(0, -cardHeight / 2 + 230, choice.description, { font: '22px Arial', color: '#3498db' });
+      const descText = this.add.text(0, -cardHeight / 2 + 230, choice.description, { font: '22px NeoDGM', color: '#3498db' });
       descText.setOrigin(0.5, 0.5);
 
       // Selection button: prefer ui_btn_2, fall back to graphics
@@ -1068,7 +1068,7 @@ export class GamePhaserScene extends Phaser.Scene {
         btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
       }
 
-      const btnText = this.add.text(0, cardHeight / 2 - 55, 'Select', { font: 'bold 24px Arial', color: '#1a1a2e' });
+      const btnText = this.add.text(0, cardHeight / 2 - 55, 'Select', { font: 'bold 24px NeoDGM', color: '#1a1a2e' });
       btnText.setOrigin(0.5, 0.5);
 
       const lvlContainerItems: Phaser.GameObjects.GameObject[] = [bg, iconBg, icon, nameText, descText, btnBg, btnText];
@@ -1169,14 +1169,14 @@ export class GamePhaserScene extends Phaser.Scene {
     overlay.setName('augmentOverlay');
 
     const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'Augment Select!', {
-      font: 'bold 56px Arial', color: '#e5e4e2', stroke: '#000000', strokeThickness: 4,
+      font: 'bold 56px NeoDGM', color: '#e5e4e2', stroke: '#000000', strokeThickness: 4,
     });
     title.setOrigin(0.5, 0.5);
     title.setDepth(502);
     title.setName('augmentTitle');
 
     const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `Level ${level} reached - Choose an augment`, {
-      font: '24px Arial', color: '#ffffff',
+      font: '24px NeoDGM', color: '#ffffff',
     });
     subtitle.setOrigin(0.5, 0.5);
     subtitle.setDepth(502);
@@ -1219,7 +1219,7 @@ export class GamePhaserScene extends Phaser.Scene {
 
       const tierLabel = augment.tier === 'platinum' ? 'PLATINUM' : augment.tier === 'gold' ? 'GOLD' : 'SILVER';
       const tierText = this.add.text(0, -cardHeight / 2 + 45, tierLabel, {
-        font: 'bold 24px Arial', color: '#ffffff',
+        font: 'bold 24px NeoDGM', color: '#ffffff',
       });
       tierText.setOrigin(0.5, 0.5);
 
@@ -1227,16 +1227,16 @@ export class GamePhaserScene extends Phaser.Scene {
       iconBg.fillStyle(0x34495e, 1);
       iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 90, cardWidth - 40, 100, 12);
 
-      const icon = this.add.text(0, -cardHeight / 2 + 140, '⚡', { font: '48px Arial' });
+      const icon = this.add.text(0, -cardHeight / 2 + 140, '⚡', { font: '48px NeoDGM' });
       icon.setOrigin(0.5, 0.5);
 
       const nameText = this.add.text(0, -cardHeight / 2 + 220, augment.name, {
-        font: 'bold 26px Arial', color: '#ffffff',
+        font: 'bold 26px NeoDGM', color: '#ffffff',
       });
       nameText.setOrigin(0.5, 0.5);
 
       const descText = this.add.text(0, -cardHeight / 2 + 280, augment.description, {
-        font: '18px Arial', color: '#bdc3c7', wordWrap: { width: cardWidth - 40 }, align: 'center',
+        font: '18px NeoDGM', color: '#bdc3c7', wordWrap: { width: cardWidth - 40 }, align: 'center',
       });
       descText.setOrigin(0.5, 0);
 
@@ -1252,7 +1252,7 @@ export class GamePhaserScene extends Phaser.Scene {
       }
 
       const btnText = this.add.text(0, cardHeight / 2 - 55, 'Select', {
-        font: 'bold 24px Arial', color: '#1a1a2e',
+        font: 'bold 24px NeoDGM', color: '#1a1a2e',
       });
       btnText.setOrigin(0.5, 0.5);
 
@@ -1455,7 +1455,7 @@ export class GamePhaserScene extends Phaser.Scene {
       hpFill.setDisplaySize(hpBarWidth, hpBarHeight).setOrigin(0, 0).setDepth(102).setName('hpBarFill');
     }
     const hpLabel = this.add.text(leftPadding + 5, barStartY + 2, 'HP', {
-      font: 'bold 12px Arial', color: '#ffffff',
+      font: 'bold 12px NeoDGM', color: '#ffffff',
     });
     hpLabel.setDepth(103);
 
@@ -1471,7 +1471,7 @@ export class GamePhaserScene extends Phaser.Scene {
       xpFill.setDisplaySize(xpBarWidth, xpBarHeight).setOrigin(0, 0).setDepth(102).setName('xpBarFill');
     }
     const xpLabel = this.add.text(leftPadding + 5, xpBarY + 2, 'XP', {
-      font: 'bold 12px Arial', color: '#ffffff',
+      font: 'bold 12px NeoDGM', color: '#ffffff',
     });
     xpLabel.setDepth(103);
 
@@ -1499,16 +1499,16 @@ export class GamePhaserScene extends Phaser.Scene {
 
     this.hudTexts = {
       time: this.add.text(padding, topY, '00:00', {
-        font: 'bold 28px Arial', color: '#ffffff',
+        font: 'bold 28px NeoDGM', color: '#ffffff',
       }).setDepth(100),
       level: this.add.text(rightX, barY + 20, 'Lv. 1', {
-        font: 'bold 24px Arial', color: '#ffd700',
+        font: 'bold 24px NeoDGM', color: '#ffd700',
       }).setDepth(103),
       score: this.add.text(rightX, barY + 50, 'Score: 0', {
-        font: '20px Arial', color: '#ffffff',
+        font: '20px NeoDGM', color: '#ffffff',
       }).setDepth(103),
       kills: this.add.text(rightX + 180, barY + 20, 'Kills: 0', {
-        font: '16px Arial', color: '#aaaaaa',
+        font: '16px NeoDGM', color: '#aaaaaa',
       }).setDepth(103),
     };
 
@@ -1570,13 +1570,13 @@ export class GamePhaserScene extends Phaser.Scene {
 
       // Key label (Q/W/E/R) - top of button
       const keyLabel = this.add.text(0, -18, key, {
-        font: 'bold 14px Arial', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
+        font: 'bold 14px NeoDGM', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
       });
       keyLabel.setOrigin(0.5, 0.5);
 
       // Skill name - bottom of button
       const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
-        font: 'bold 9px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+        font: 'bold 9px NeoDGM', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
       });
       nameLabel.setOrigin(0.5, 0.5);
 
@@ -1585,7 +1585,7 @@ export class GamePhaserScene extends Phaser.Scene {
 
       // Cooldown text - center
       const cooldownText = this.add.text(0, 0, '', {
-        font: 'bold 16px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 3,
+        font: 'bold 16px NeoDGM', color: '#ffffff', stroke: '#000000', strokeThickness: 3,
       });
       cooldownText.setOrigin(0.5, 0.5);
       cooldownText.setVisible(false);
@@ -1669,7 +1669,7 @@ export class GamePhaserScene extends Phaser.Scene {
     // Only show text label when not using the arrow image asset
     if (!useArrow) {
       const text = this.add.text(0, 0, symbol, {
-        font: 'bold 28px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+        font: 'bold 28px NeoDGM', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
       });
       text.setOrigin(0.5, 0.5);
       items.push(text);
@@ -1932,7 +1932,7 @@ export class GamePhaserScene extends Phaser.Scene {
     this.pauseModalElements.push(overlay);
 
     const title = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, 'Paused', {
-      font: 'bold 48px Arial', color: '#ffffff',
+      font: 'bold 48px NeoDGM', color: '#ffffff',
       stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(601);
     this.pauseModalElements.push(title);
@@ -1952,7 +1952,7 @@ export class GamePhaserScene extends Phaser.Scene {
     }
 
     const resumeBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 15, 'Resume', {
-      font: 'bold 24px Arial', color: '#1a1a2e',
+      font: 'bold 24px NeoDGM', color: '#1a1a2e',
     }).setOrigin(0.5).setDepth(602).setInteractive({ useHandCursor: true });
     resumeBtn.on('pointerdown', () => this.resumeGame());
     this.pauseModalElements.push(resumeBtn);
@@ -1975,7 +1975,7 @@ export class GamePhaserScene extends Phaser.Scene {
     }
 
     const menuBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 85, 'Menu', {
-      font: 'bold 24px Arial', color: '#1a1a2e',
+      font: 'bold 24px NeoDGM', color: '#1a1a2e',
     }).setOrigin(0.5).setDepth(602).setInteractive({ useHandCursor: true });
     menuBtn.on('pointerdown', () => {
       audioManager.stopAll();
@@ -1997,12 +1997,12 @@ export class GamePhaserScene extends Phaser.Scene {
 
   private showBreakthroughAnnouncement(): void {
     const text = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, 'BREAKTHROUGH!', {
-      font: 'bold 56px Arial', color: '#ffd700',
+      font: 'bold 56px NeoDGM', color: '#ffd700',
       stroke: '#000000', strokeThickness: 5,
     }).setOrigin(0.5).setDepth(300).setAlpha(0);
 
     const sub = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 30, '10분 돌파! 난이도가 급격히 상승합니다!', {
-      font: '24px Arial', color: '#ffffff',
+      font: '24px NeoDGM', color: '#ffffff',
       stroke: '#000000', strokeThickness: 2,
     }).setOrigin(0.5).setDepth(300).setAlpha(0);
 

@@ -274,14 +274,14 @@ export class PracticeScene extends GamePhaserScene {
 
       // "Invincible" label
       const invLabel = this.add.text(dummyX, y - 62, 'Invincible', {
-        font: '10px Arial', color: '#ffff00',
+        font: '10px NeoDGM', color: '#ffff00',
       });
       invLabel.setOrigin(0.5, 0.5);
       invLabel.setDepth(7);
 
       // Damage text
       const damageText = this.add.text(dummyX, y + 50, 'DMG: 0', {
-        font: 'bold 14px Arial', color: '#ffffff',
+        font: 'bold 14px NeoDGM', color: '#ffffff',
         stroke: '#000000', strokeThickness: 2,
       });
       damageText.setOrigin(0.5, 0);
@@ -316,14 +316,14 @@ export class PracticeScene extends GamePhaserScene {
     const heroType = this.gameController.getHeroType();
     const heroName = heroType === 'knight' ? 'Knight' : 'Archer';
     const title = this.add.text(140, 15, `Practice Mode (${heroName})`, {
-      font: 'bold 18px Arial', color: '#ffffff',
+      font: 'bold 18px NeoDGM', color: '#ffffff',
     });
     title.setOrigin(0.5, 0);
     this.augmentPanel.add(title);
 
     // Active count
     const activeCount = this.add.text(140, 40, 'Active: 0', {
-      font: '12px Arial', color: '#aaaaaa',
+      font: '12px NeoDGM', color: '#aaaaaa',
     });
     activeCount.setOrigin(0.5, 0);
     activeCount.setName('activeCount');
@@ -361,7 +361,7 @@ export class PracticeScene extends GamePhaserScene {
     let y = startY;
 
     const header = this.add.text(140, y, `${tierName} (${augments.length})`, {
-      font: 'bold 16px Arial',
+      font: 'bold 16px NeoDGM',
       color: `#${color.toString(16).padStart(6, '0')}`,
     });
     header.setOrigin(0.5, 0);
@@ -387,7 +387,7 @@ export class PracticeScene extends GamePhaserScene {
     container.add(bg);
 
     const name = this.add.text(-115, 0, augment.name, {
-      font: '13px Arial', color: '#ffffff',
+      font: '13px NeoDGM', color: '#ffffff',
     });
     name.setOrigin(0, 0.5);
     container.add(name);
@@ -400,7 +400,7 @@ export class PracticeScene extends GamePhaserScene {
       container.add(toggleImg);
     } else {
       const desc = this.add.text(115, 0, this.getShortDesc(augment), {
-        font: '11px Arial', color: '#888888',
+        font: '11px NeoDGM', color: '#888888',
       });
       desc.setOrigin(1, 0.5);
       container.add(desc);
@@ -460,7 +460,7 @@ export class PracticeScene extends GamePhaserScene {
 
   private createScrollIndicators(): void {
     const upArrow = this.add.text(265, this.augmentListStartY + 5, '▲', {
-      font: '16px Arial', color: '#666666',
+      font: '16px NeoDGM', color: '#666666',
     });
     upArrow.setOrigin(0.5, 0);
     upArrow.setInteractive({ useHandCursor: true });
@@ -468,7 +468,7 @@ export class PracticeScene extends GamePhaserScene {
     this.augmentPanel.add(upArrow);
 
     const downArrow = this.add.text(265, GAME_CONFIG.HEIGHT - 65, '▼', {
-      font: '16px Arial', color: '#666666',
+      font: '16px NeoDGM', color: '#666666',
     });
     downArrow.setOrigin(0.5, 0);
     downArrow.setInteractive({ useHandCursor: true });
@@ -489,7 +489,7 @@ export class PracticeScene extends GamePhaserScene {
     let y = startY;
 
     const sectionTitle = this.add.text(140, y, 'Stat Adjustment', {
-      font: 'bold 14px Arial', color: '#ffcc66',
+      font: 'bold 14px NeoDGM', color: '#ffcc66',
     });
     sectionTitle.setOrigin(0.5, 0);
     this.augmentListContainer.add(sectionTitle);
@@ -509,7 +509,7 @@ export class PracticeScene extends GamePhaserScene {
     this.augmentListContainer.add(container);
 
     const statLabel = this.add.text(20, 0, label, {
-      font: '11px Arial', color: '#cccccc',
+      font: '11px NeoDGM', color: '#cccccc',
     });
     statLabel.setOrigin(0, 0.5);
     container.add(statLabel);
@@ -517,7 +517,7 @@ export class PracticeScene extends GamePhaserScene {
     const currentValue = this.getStatValue(stat);
     const displayValue = this.formatStatValue(stat, currentValue);
     const valueText = this.add.text(140, 0, displayValue, {
-      font: 'bold 11px Arial', color: '#ffffff',
+      font: 'bold 11px NeoDGM', color: '#ffffff',
     });
     valueText.setOrigin(0.5, 0.5);
     container.add(valueText);
@@ -558,7 +558,7 @@ export class PracticeScene extends GamePhaserScene {
       container.add(bg);
 
       const label = this.add.text(0, 0, text, {
-        font: 'bold 12px Arial', color: '#ffffff',
+        font: 'bold 12px NeoDGM', color: '#ffffff',
       });
       label.setOrigin(0.5, 0.5);
       container.add(label);
@@ -623,19 +623,19 @@ export class PracticeScene extends GamePhaserScene {
     const statsX = GAME_CONFIG.WIDTH - 150;
 
     this.dpsText = this.add.text(statsX, 20, 'DPS: 0', {
-      font: 'bold 18px Arial', color: '#ff6666',
+      font: 'bold 18px NeoDGM', color: '#ff6666',
     });
     this.dpsText.setOrigin(0.5, 0);
     this.dpsText.setDepth(100);
 
     this.totalDamageText = this.add.text(statsX, 45, 'Total DMG: 0', {
-      font: '14px Arial', color: '#ffffff',
+      font: '14px NeoDGM', color: '#ffffff',
     });
     this.totalDamageText.setOrigin(0.5, 0);
     this.totalDamageText.setDepth(100);
 
     this.hitCountText = this.add.text(statsX, 68, 'Hits: 0', {
-      font: '14px Arial', color: '#aaaaaa',
+      font: '14px NeoDGM', color: '#aaaaaa',
     });
     this.hitCountText.setOrigin(0.5, 0);
     this.hitCountText.setDepth(100);
@@ -693,7 +693,7 @@ export class PracticeScene extends GamePhaserScene {
     }
 
     const label = this.add.text(0, 0, text, {
-      font: 'bold 14px Arial', color: '#ffffff',
+      font: 'bold 14px NeoDGM', color: '#ffffff',
       stroke: '#000000', strokeThickness: 2,
     });
     label.setOrigin(0.5, 0.5);
@@ -856,12 +856,12 @@ export class PracticeScene extends GamePhaserScene {
       bg.setInteractive({ useHandCursor: true });
 
       const keyLabel = this.add.text(-22, -22, key, {
-        font: 'bold 14px Arial', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
+        font: 'bold 14px NeoDGM', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
       });
       keyLabel.setOrigin(0.5, 0.5);
 
       const nameLabel = this.add.text(0, 20, skill.name.substring(0, 2), {
-        font: 'bold 10px Arial', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
+        font: 'bold 10px NeoDGM', color: '#ffffff', stroke: '#000000', strokeThickness: 2,
       });
       nameLabel.setOrigin(0.5, 0.5);
 
