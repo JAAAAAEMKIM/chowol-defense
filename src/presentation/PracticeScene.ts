@@ -225,6 +225,7 @@ export class PracticeScene extends GamePhaserScene {
     this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
     this.heroSprite.setDepth(10);
     this.heroSprite.setScale(0.75);
+    this.heroSprite.setOrigin(0.5, 1.0); // feet at lane Y position
 
     const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
     if (this.anims.exists(idleAnimKey)) {
@@ -272,14 +273,14 @@ export class PracticeScene extends GamePhaserScene {
       this.drawDummyHealthBar(healthBar, dummyX, y - 50);
 
       // "Invincible" label
-      const invLabel = this.add.text(dummyX, y - 62, '무적', {
+      const invLabel = this.add.text(dummyX, y - 62, 'Invincible', {
         font: '10px Arial', color: '#ffff00',
       });
       invLabel.setOrigin(0.5, 0.5);
       invLabel.setDepth(7);
 
       // Damage text
-      const damageText = this.add.text(dummyX, y + 50, '피해: 0', {
+      const damageText = this.add.text(dummyX, y + 50, 'DMG: 0', {
         font: 'bold 14px Arial', color: '#ffffff',
         stroke: '#000000', strokeThickness: 2,
       });
@@ -313,15 +314,15 @@ export class PracticeScene extends GamePhaserScene {
 
     // Title
     const heroType = this.gameController.getHeroType();
-    const heroName = heroType === 'knight' ? '검사' : '궁수';
-    const title = this.add.text(140, 15, `연습 모드 (${heroName})`, {
+    const heroName = heroType === 'knight' ? 'Knight' : 'Archer';
+    const title = this.add.text(140, 15, `Practice Mode (${heroName})`, {
       font: 'bold 18px Arial', color: '#ffffff',
     });
     title.setOrigin(0.5, 0);
     this.augmentPanel.add(title);
 
     // Active count
-    const activeCount = this.add.text(140, 40, '적용 중: 0개', {
+    const activeCount = this.add.text(140, 40, 'Active: 0', {
       font: '12px Arial', color: '#aaaaaa',
     });
     activeCount.setOrigin(0.5, 0);
@@ -453,7 +454,7 @@ export class PracticeScene extends GamePhaserScene {
 
     const countText = this.augmentPanel.getByName('activeCount') as Phaser.GameObjects.Text;
     if (countText) {
-      countText.setText(`적용 중: ${this.activeAugments.size}개`);
+      countText.setText(`Active: ${this.activeAugments.size}`);
     }
   }
 
@@ -487,7 +488,7 @@ export class PracticeScene extends GamePhaserScene {
   private createStatAdjustmentUI(startY: number): number {
     let y = startY;
 
-    const sectionTitle = this.add.text(140, y, '능력치 조절', {
+    const sectionTitle = this.add.text(140, y, 'Stat Adjustment', {
       font: 'bold 14px Arial', color: '#ffcc66',
     });
     sectionTitle.setOrigin(0.5, 0);
@@ -627,13 +628,13 @@ export class PracticeScene extends GamePhaserScene {
     this.dpsText.setOrigin(0.5, 0);
     this.dpsText.setDepth(100);
 
-    this.totalDamageText = this.add.text(statsX, 45, '총 피해: 0', {
+    this.totalDamageText = this.add.text(statsX, 45, 'Total DMG: 0', {
       font: '14px Arial', color: '#ffffff',
     });
     this.totalDamageText.setOrigin(0.5, 0);
     this.totalDamageText.setDepth(100);
 
-    this.hitCountText = this.add.text(statsX, 68, '타격: 0회', {
+    this.hitCountText = this.add.text(statsX, 68, 'Hits: 0', {
       font: '14px Arial', color: '#aaaaaa',
     });
     this.hitCountText.setOrigin(0.5, 0);
@@ -648,17 +649,17 @@ export class PracticeScene extends GamePhaserScene {
     const centerX = 280 + (GAME_CONFIG.WIDTH - 280) / 2;
 
     // Back button
-    this.createButtonPractice(340, 30, '← 돌아가기', () => {
+    this.createButtonPractice(340, 30, '← Back', () => {
       this.scene.start('MenuScene');
     }, 120, 40);
 
     // Reset button
-    this.createButtonPractice(centerX, 30, '리셋', () => {
+    this.createButtonPractice(centerX, 30, 'Reset', () => {
       this.resetStats();
     }, 80, 40);
 
     // Clear all augments button
-    this.createButtonPractice(centerX + 100, 30, '전체 해제', () => {
+    this.createButtonPractice(centerX + 100, 30, 'Clear All', () => {
       this.clearAllAugments();
     }, 100, 40);
   }
@@ -668,8 +669,8 @@ export class PracticeScene extends GamePhaserScene {
     container.setDepth(100);
 
     // Pick ui flat button variant based on purpose
-    const isBack = text.includes('돌아가기') || text.includes('back');
-    const isReset = text.includes('리셋') || text.includes('reset');
+    const isBack = text.includes('Back') || text.includes('back');
+    const isReset = text.includes('Reset') || text.includes('reset');
     const uiKey = isBack ? 'ui_btn_3' : (isReset ? 'ui_btn_1' : null);
     const useImage = uiKey !== null && this.textures.exists(uiKey);
 
@@ -735,10 +736,10 @@ export class PracticeScene extends GamePhaserScene {
     this.gameController.resetDummies();
     this.gameController.resetDamageTracking();
 
-    this.dummyLabels.forEach(label => label.setText('피해: 0'));
+    this.dummyLabels.forEach(label => label.setText('DMG: 0'));
     this.dpsText?.setText('DPS: 0');
-    this.totalDamageText?.setText('총 피해: 0');
-    this.hitCountText?.setText('타격: 0회');
+    this.totalDamageText?.setText('Total DMG: 0');
+    this.hitCountText?.setText('Hits: 0');
   }
 
   private clearAllAugments(): void {
@@ -759,7 +760,7 @@ export class PracticeScene extends GamePhaserScene {
 
     const countText = this.augmentPanel.getByName('activeCount') as Phaser.GameObjects.Text;
     if (countText) {
-      countText.setText('적용 중: 0개');
+      countText.setText('Active: 0');
     }
   }
 
@@ -923,7 +924,7 @@ export class PracticeScene extends GamePhaserScene {
         const label = this.dummyLabels.get(lane);
         if (label) {
           const current = parseInt(label.text.replace(/[^0-9]/g, '') || '0', 10);
-          label.setText(`피해: ${this.formatNumber(current + event.damage)}`);
+          label.setText(`DMG: ${this.formatNumber(current + event.damage)}`);
         }
       }
 
@@ -974,8 +975,8 @@ export class PracticeScene extends GamePhaserScene {
     const dps = Math.floor(totalRecent / 5);
 
     this.dpsText?.setText(`DPS: ${this.formatNumber(dps)}`);
-    this.totalDamageText?.setText(`총 피해: ${this.formatNumber(this.totalDamage)}`);
-    this.hitCountText?.setText(`타격: ${this.hitCount}회`);
+    this.totalDamageText?.setText(`Total DMG: ${this.formatNumber(this.totalDamage)}`);
+    this.hitCountText?.setText(`Hits: ${this.hitCount}`);
   }
 
   private formatNumber(num: number): string {

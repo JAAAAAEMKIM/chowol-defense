@@ -437,6 +437,7 @@ export class GamePhaserScene extends Phaser.Scene {
     this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
     this.heroSprite.setDepth(10);
     this.heroSprite.setScale(0.75);
+    this.heroSprite.setOrigin(0.5, 1.0); // feet at lane Y position
 
     const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
     if (this.anims.exists(idleAnimKey)) {
@@ -662,6 +663,7 @@ export class GamePhaserScene extends Phaser.Scene {
     const sprite = this.add.sprite(event.x, event.y, textureKey);
     sprite.setDepth(5);
     sprite.setFlipX(true);
+    sprite.setOrigin(0.5, 1.0); // feet at lane Y position
 
     // Scale: 1.575 for animated sprites, 4.5 for fallback (3x bigger)
     const useAnimated = this.textures.exists(runKey);
@@ -1002,7 +1004,7 @@ export class GamePhaserScene extends Phaser.Scene {
     title.setDepth(502);
     title.setName('levelUpTitle');
 
-    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, '스탯 강화를 선택하세요', {
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, 'Choose a stat upgrade', {
       font: '24px Arial', color: '#ffffff',
     });
     subtitle.setOrigin(0.5, 0.5);
@@ -1066,7 +1068,7 @@ export class GamePhaserScene extends Phaser.Scene {
         btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
       }
 
-      const btnText = this.add.text(0, cardHeight / 2 - 55, '선택', { font: 'bold 24px Arial', color: '#ffffff' });
+      const btnText = this.add.text(0, cardHeight / 2 - 55, 'Select', { font: 'bold 24px Arial', color: '#1a1a2e' });
       btnText.setOrigin(0.5, 0.5);
 
       const lvlContainerItems: Phaser.GameObjects.GameObject[] = [bg, iconBg, icon, nameText, descText, btnBg, btnText];
@@ -1166,14 +1168,14 @@ export class GamePhaserScene extends Phaser.Scene {
     overlay.setDepth(500);
     overlay.setName('augmentOverlay');
 
-    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, '증강 선택!', {
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'Augment Select!', {
       font: 'bold 56px Arial', color: '#e5e4e2', stroke: '#000000', strokeThickness: 4,
     });
     title.setOrigin(0.5, 0.5);
     title.setDepth(502);
     title.setName('augmentTitle');
 
-    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `레벨 ${level} 달성 - 증강을 선택하세요`, {
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `Level ${level} reached - Choose an augment`, {
       font: '24px Arial', color: '#ffffff',
     });
     subtitle.setOrigin(0.5, 0.5);
@@ -1249,8 +1251,8 @@ export class GamePhaserScene extends Phaser.Scene {
         btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
       }
 
-      const btnText = this.add.text(0, cardHeight / 2 - 55, '선택', {
-        font: 'bold 24px Arial', color: '#ffffff',
+      const btnText = this.add.text(0, cardHeight / 2 - 55, 'Select', {
+        font: 'bold 24px Arial', color: '#1a1a2e',
       });
       btnText.setOrigin(0.5, 0.5);
 
@@ -1401,7 +1403,9 @@ export class GamePhaserScene extends Phaser.Scene {
     const barWidth = 40;
     const barHeight = 5;
     const bx = x - barWidth / 2;
-    const by = y - 35;
+    const sprite = this.enemySprites.get(id);
+    const spriteHeight = sprite ? sprite.displayHeight : 35;
+    const by = y - spriteHeight - 5; // above sprite head (sprite is bottom-anchored)
 
     bar.fillStyle(0x333333, 0.8);
     bar.fillRect(bx, by, barWidth, barHeight);
@@ -1927,7 +1931,7 @@ export class GamePhaserScene extends Phaser.Scene {
     ).setDepth(600);
     this.pauseModalElements.push(overlay);
 
-    const title = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, '일시정지', {
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, 'Paused', {
       font: 'bold 48px Arial', color: '#ffffff',
       stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(601);
@@ -1947,8 +1951,8 @@ export class GamePhaserScene extends Phaser.Scene {
       this.pauseModalElements.push(resumeBg);
     }
 
-    const resumeBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 15, '계속하기', {
-      font: 'bold 24px Arial', color: '#ffffff',
+    const resumeBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 15, 'Resume', {
+      font: 'bold 24px Arial', color: '#1a1a2e',
     }).setOrigin(0.5).setDepth(602).setInteractive({ useHandCursor: true });
     resumeBtn.on('pointerdown', () => this.resumeGame());
     this.pauseModalElements.push(resumeBtn);
@@ -1970,8 +1974,8 @@ export class GamePhaserScene extends Phaser.Scene {
       this.pauseModalElements.push(menuBg);
     }
 
-    const menuBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 85, '메뉴로', {
-      font: 'bold 24px Arial', color: '#ffffff',
+    const menuBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 85, 'Menu', {
+      font: 'bold 24px Arial', color: '#1a1a2e',
     }).setOrigin(0.5).setDepth(602).setInteractive({ useHandCursor: true });
     menuBtn.on('pointerdown', () => {
       audioManager.stopAll();

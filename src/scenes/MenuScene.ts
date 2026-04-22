@@ -36,17 +36,17 @@ export default class MenuScene extends Phaser.Scene {
     subtitle.setOrigin(0.5, 0.5);
 
     // Start Button
-    this.createButton(centerX, centerY + 20, '게임 시작', () => {
+    this.createButton(centerX, centerY + 20, 'Play', () => {
       this.startGame();
     });
 
     // How to Play Button
-    this.createButton(centerX, centerY + 100, '게임 방법', () => {
+    this.createButton(centerX, centerY + 100, 'How to Play', () => {
       this.showHowToPlay();
     });
 
     // Practice Mode Button
-    this.createButton(centerX, centerY + 180, '연습 모드', () => {
+    this.createButton(centerX, centerY + 180, 'Practice', () => {
       this.scene.start('HeroSelectScene', { targetScene: 'PracticeScene' });
     });
 
@@ -73,9 +73,9 @@ export default class MenuScene extends Phaser.Scene {
 
     const label = this.add.text(0, 0, text, {
       font: 'bold 24px Arial',
-      color: '#ffffff',
+      color: '#1a1a2e',
       stroke: '#000000',
-      strokeThickness: 2,
+      strokeThickness: 1,
     });
     label.setOrigin(0.5, 0.5);
 
@@ -164,11 +164,11 @@ export default class MenuScene extends Phaser.Scene {
     closeBtnBg.setDisplaySize(160, 50);
     closeBtnBg.setInteractive({ useHandCursor: true });
 
-    const closeBtnText = this.add.text(0, 200, '닫기', {
+    const closeBtnText = this.add.text(0, 200, 'Close', {
       font: 'bold 20px Arial',
-      color: '#ffffff',
+      color: '#1a1a2e',
       stroke: '#000000',
-      strokeThickness: 2,
+      strokeThickness: 1,
     });
     closeBtnText.setOrigin(0.5, 0.5);
 

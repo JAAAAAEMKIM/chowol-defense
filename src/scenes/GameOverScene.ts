@@ -28,7 +28,7 @@ export default class GameOverScene extends Phaser.Scene {
     this.add.rectangle(centerX, GAME_CONFIG.HEIGHT / 2, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x1a1a2e, 1);
 
     // Title
-    const title = this.add.text(centerX, 60, '게임 오버', {
+    const title = this.add.text(centerX, 60, 'Game Over', {
       font: 'bold 48px Arial',
       color: '#e74c3c',
     });
@@ -81,9 +81,9 @@ export default class GameOverScene extends Phaser.Scene {
     const isBreakthrough = this.stats.timeSurvived >= 600000; // 10 minutes
 
     const statsLines = [
-      { label: '생존 시간', value: timeSurvivedFormatted, color: isBreakthrough ? '#ffd700' : '#ffffff' },
-      { label: '최종 레벨', value: `Lv. ${this.stats.finalLevel}`, color: '#00ff88' },
-      { label: '총 처치', value: totalKills.toLocaleString(), color: '#ff6b6b' },
+      { label: 'Survival Time', value: timeSurvivedFormatted, color: isBreakthrough ? '#ffd700' : '#ffffff' },
+      { label: 'Final Level', value: `Lv. ${this.stats.finalLevel}`, color: '#00ff88' },
+      { label: 'Total Kills', value: totalKills.toLocaleString(), color: '#ff6b6b' },
     ];
 
     statsLines.forEach((stat, index) => {
@@ -105,10 +105,10 @@ export default class GameOverScene extends Phaser.Scene {
     // Kill breakdown
     let breakdownY = startY + statsLines.length * lineHeight + 20;
     const killTypes = [
-      { type: '기본', count: this.stats.killsByType.basic },
-      { type: '질주', count: this.stats.killsByType.rush },
-      { type: '탱커', count: this.stats.killsByType.tank },
-      { type: '분열', count: this.stats.killsByType.split },
+      { type: 'Basic', count: this.stats.killsByType.basic },
+      { type: 'Rush', count: this.stats.killsByType.rush },
+      { type: 'Tank', count: this.stats.killsByType.tank },
+      { type: 'Split', count: this.stats.killsByType.split },
     ];
 
     const breakdownText = killTypes.map(k => `${k.type}: ${k.count}`).join('  |  ');
@@ -120,7 +120,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     // Augments collected
     breakdownY += 30;
-    const augmentText = `증강: 🥈${this.augmentCounts.silver} 🥇${this.augmentCounts.gold} 💎${this.augmentCounts.platinum}`;
+    const augmentText = `Augments: 🥈${this.augmentCounts.silver} 🥇${this.augmentCounts.gold} 💎${this.augmentCounts.platinum}`;
     const augmentDisplay = this.add.text(centerX, breakdownY, augmentText, {
       font: '18px Arial',
       color: '#9b59b6',
@@ -129,7 +129,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     // Final score (big)
     const scoreY = breakdownY + 60;
-    const scoreLabel = this.add.text(centerX, scoreY, '최종 점수', {
+    const scoreLabel = this.add.text(centerX, scoreY, 'Final Score', {
       font: '24px Arial',
       color: '#ffffff',
     });
@@ -156,7 +156,7 @@ export default class GameOverScene extends Phaser.Scene {
   private createLeaderboard(centerX: number): void {
     const startY = 450;
 
-    const title = this.add.text(centerX, startY, '🏆 리더보드', {
+    const title = this.add.text(centerX, startY, '🏆 Leaderboard', {
       font: 'bold 24px Arial',
       color: '#ffffff',
     });
@@ -197,13 +197,13 @@ export default class GameOverScene extends Phaser.Scene {
     const y = GAME_CONFIG.HEIGHT - 60;
 
     // Retry button
-    this.createButton(centerX - 120, y, '다시 하기', () => {
+    this.createButton(centerX - 120, y, 'Retry', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('HeroSelectScene', { targetScene: 'GamePhaserScene' });
     });
 
     // Menu button
-    this.createButton(centerX + 120, y, '메뉴로', () => {
+    this.createButton(centerX + 120, y, 'Menu', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('MenuScene');
     });
@@ -219,7 +219,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     const label = this.add.text(0, 0, text, {
       font: 'bold 20px Arial',
-      color: '#ffffff',
+      color: '#1a1a2e',
       fontStyle: 'bold',
     });
     label.setOrigin(0.5, 0.5);

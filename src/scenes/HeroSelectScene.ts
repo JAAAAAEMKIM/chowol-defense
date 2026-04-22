@@ -62,7 +62,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     const centerY = GAME_CONFIG.HEIGHT / 2;
 
     // Title
-    const title = this.add.text(centerX, 80, '영웅을 선택하세요', {
+    const title = this.add.text(centerX, 80, 'Select Your Hero', {
       font: 'bold 48px Arial',
       color: '#ffffff',
       stroke: '#9b59b6',
@@ -80,7 +80,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     });
 
     // Back button
-    this.createButton(centerX, GAME_CONFIG.HEIGHT - 80, '돌아가기', () => {
+    this.createButton(centerX, GAME_CONFIG.HEIGHT - 80, 'Back', () => {
       this.scene.start('MenuScene');
     });
   }
@@ -148,11 +148,11 @@ export default class HeroSelectScene extends Phaser.Scene {
     selectBtnBg.setDisplaySize(180, 50);
     selectBtnBg.setInteractive({ useHandCursor: true });
 
-    const selectBtnText = this.add.text(0, 160, '선택', {
+    const selectBtnText = this.add.text(0, 160, 'Select', {
       font: 'bold 20px Arial',
-      color: '#ffffff',
+      color: '#1a1a2e',
       stroke: '#000000',
-      strokeThickness: 2,
+      strokeThickness: 1,
     });
     selectBtnText.setOrigin(0.5, 0.5);
 
@@ -208,9 +208,9 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     const label = this.add.text(0, 0, text, {
       font: 'bold 24px Arial',
-      color: '#ffffff',
+      color: '#1a1a2e',
       stroke: '#000000',
-      strokeThickness: 2,
+      strokeThickness: 1,
     });
     label.setOrigin(0.5, 0.5);
 
