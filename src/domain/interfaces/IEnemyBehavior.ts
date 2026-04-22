@@ -23,6 +23,8 @@ export interface IEnemyBehavior {
   onDamaged(state: BehaviorState, damage: number): EnemyAction[];
   /** Called when enemy dies */
   onDeath(state: BehaviorState): EnemyAction[];
+  /** Optional: returns true if this enemy currently reflects damage back to gate */
+  isReflecting?(behaviorData: Record<string, unknown>): boolean;
 }
 
 export interface BehaviorState {

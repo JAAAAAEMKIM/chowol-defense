@@ -8,7 +8,7 @@ import { GAME_CONFIG, LANE_DIVIDER_Y, LAYOUT } from '../config/Constants';
 import { STAT_UPGRADES, AUGMENT_CONFIG } from '../domain/constants/BalanceConstants';
 import { audioManager } from '../managers/AudioManager';
 import { getSkill, getSkillsForHero } from '../domain/data/SkillData';
-import { getAugmentsByTier } from '../data/AugmentData';
+import { getAugmentsByTier } from '../domain/data/AugmentData';
 import type { SkillKey } from '../domain/data/SkillData';
 import type { Lane, AugmentTier, StatUpgrade, Augment } from '../domain/interfaces/types';
 import { getHeroRenderConfig } from '../domain/constants/HeroRenderConfig';
@@ -762,7 +762,7 @@ export class GameWorld extends BaseGameWorld {
       const tierAugments = getAugmentsByTier(tier).filter(a => !existingIds.has(a.id));
       if (tierAugments.length > 0) {
         const augment = tierAugments[Math.floor(Math.random() * tierAugments.length)];
-        choices.push(augment as any);
+        choices.push(augment);
         existingIds.add(augment.id);
       }
     }
@@ -771,7 +771,7 @@ export class GameWorld extends BaseGameWorld {
   }
 
   private selectAugment(augment: Augment): void {
-    this.gameController.addAugment(augment as any);
+    this.gameController.addAugment(augment);
     this.closeAugmentModal();
     this.isPaused = false;
   }

@@ -6,7 +6,7 @@ import type { Lane, StatUpgrade, AugmentTier } from '../types/GameTypes';
 import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
 import { audioManager } from '../managers/AudioManager';
-import { getAugmentsByTier } from '../data/AugmentData';
+import { getAugmentsByTier } from '../domain/data/AugmentData';
 import { getSkill, getSkillUnlockLevel, type SkillKey } from '../domain/data/SkillData';
 import type { HeroType } from '../types/GameTypes';
 

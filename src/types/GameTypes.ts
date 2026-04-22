@@ -120,7 +120,7 @@ export interface Augment {
 
 export type AugmentEffect =
   // 기본 효과
-  | { type: 'stat_boost'; stat: keyof HeroStats; value: number; isPercent: boolean; cooldownReduction?: number }
+  | { type: 'stat_boost'; stat: string; value: number; isPercent: boolean; cooldownReduction?: number }
   | { type: 'gate_boost'; value: number; damageReduction?: number }
   | { type: 'xp_boost'; value: number }
   | { type: 'cooldown_reduction'; value: number }

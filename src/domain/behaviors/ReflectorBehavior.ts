@@ -11,28 +11,33 @@ export interface ReflectorBehaviorData {
 export class ReflectorBehavior extends BasicBehavior implements IEnemyBehavior {
   override onTick(state: BehaviorState, context: EnemyTickContext): EnemyAction[] {
     const data = state.behaviorData as unknown as ReflectorBehaviorData;
-    const now = data.tickTime || 0;
+    data.tickTime = (data.tickTime || 0) + context.deltaMs;
+    const now = data.tickTime;
     const { reflectDuration } = SPECIAL_MECHANICS.reflector;
+
+    const baseActions = super.onTick(state, context);
+    const extraActions: EnemyAction[] = [];
 
     // Initialize on first tick
     if (data.reflectActive === undefined) {
       data.reflectActive = true;
       data.reflectStartTime = now;
+      extraActions.push({ type: 'reflect_start', duration: reflectDuration });
     }
 
-    const baseActions = super.onTick(state, context);
-
-    if (data.reflectActive) {
-      if (now >= data.reflectStartTime + reflectDuration) {
-        data.reflectActive = false;
-        return [{ type: 'reflect_end' }, ...baseActions];
-      }
+    if (data.reflectActive && now >= data.reflectStartTime + reflectDuration) {
+      data.reflectActive = false;
+      extraActions.push({ type: 'reflect_end' });
     }
 
-    return baseActions;
+    return [...extraActions, ...baseActions];
   }
 
   override onDamaged(_state: BehaviorState, _damage: number): EnemyAction[] {
     return [];
+  }
+
+  isReflecting(behaviorData: Record<string, unknown>): boolean {
+    return (behaviorData as unknown as ReflectorBehaviorData).reflectActive === true;
   }
 }

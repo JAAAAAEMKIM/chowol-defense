@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import GameStateManager from '../../managers/GameStateManager';
-import { ALL_AUGMENTS, SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../data/AugmentData';
+import { ALL_AUGMENTS, SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../domain/data/AugmentData';
 import type { Augment, AugmentEffect } from '../../types/GameTypes';
 import { HERO_STATS } from '../../config/Constants';
 

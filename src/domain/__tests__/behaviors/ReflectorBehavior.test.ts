@@ -29,11 +29,12 @@ describe('ReflectorBehavior', () => {
       expect(state.behaviorData.reflectActive).toBe(true);
     });
 
-    it('sets reflectStartTime = tickTime on initialization', () => {
+    it('sets reflectStartTime = tickTime (after deltaMs accumulation) on initialization', () => {
       const state = makeState();
       state.behaviorData.tickTime = 500;
       behavior.onTick(state, { deltaMs: 100, gateX: 50 });
-      expect(state.behaviorData.reflectStartTime).toBe(500);
+      // tickTime is accumulated inside onTick: 500 + 100 = 600
+      expect(state.behaviorData.reflectStartTime).toBe(600);
     });
   });
 

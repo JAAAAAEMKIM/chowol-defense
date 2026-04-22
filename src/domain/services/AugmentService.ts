@@ -1,7 +1,7 @@
 import { AUGMENT_CONFIG } from '../constants/BalanceConstants';
 import { MILESTONE_LEVELS } from '../interfaces/types';
 import type { Augment, AugmentTier } from '../interfaces/types';
-import { getAugmentsByTier } from '../../data/AugmentData';
+import { getAugmentsByTier } from '../data/AugmentData';
 
 export class AugmentService {
   private augments: Augment[] = [];

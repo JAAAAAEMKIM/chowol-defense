@@ -1,6 +1,6 @@
 // Augmentation Data - All 39 augmentations (12 Silver, 15 Gold, 12 Platinum)
 
-import type { Augment, AugmentTier } from '../types/GameTypes';
+import type { Augment, AugmentTier } from '../interfaces/types';
 
 // Silver Tier (12종) - Available at levels 5, 10
 export const SILVER_AUGMENTS: Augment[] = [

@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import { GameController } from '../domain/services/GameController';
 import { GAME_CONFIG, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
-import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../data/AugmentData';
+import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../domain/data/AugmentData';
 import { getSkill } from '../domain/data/SkillData';
 import type { SkillKey } from '../domain/data/SkillData';
 import type { Augment } from '../domain/interfaces/types';

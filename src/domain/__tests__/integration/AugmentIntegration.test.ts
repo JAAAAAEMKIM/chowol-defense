@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { GameController } from '../../services/GameController';
-import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../../data/AugmentData';
+import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../data/AugmentData';
 import type { Augment } from '../../interfaces/types';
 
 // Helper to find augment by id

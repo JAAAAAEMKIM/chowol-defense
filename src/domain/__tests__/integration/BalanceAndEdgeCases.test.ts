@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { GameController } from '../../services/GameController';
 import { XPLevelService } from '../../services/XPLevelService';
 import { SpawnScheduler } from '../../services/SpawnScheduler';
-import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../../data/AugmentData';
+import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../data/AugmentData';
 import type { Augment } from '../../interfaces/types';
 
 function createGame(heroType: 'knight' | 'archer' = 'knight', practiceMode = false) {

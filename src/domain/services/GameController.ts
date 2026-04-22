@@ -15,7 +15,6 @@ import { CombatPipeline } from '../combat/CombatPipeline';
 import type { DamageContext } from '../combat/IDamageModifier';
 import type { HeroType, Lane, EnemyType, Augment, Position } from '../interfaces/types';
 import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
-import type { ReflectorBehaviorData } from '../behaviors/ReflectorBehavior';
 import { getSkillsForHero } from '../data/SkillData';
 import type { SkillKey } from '../data/SkillData';
 import { getSkillStrategy } from '../skills/SkillRegistry';
@@ -416,8 +415,6 @@ export class GameController {
         behaviorData,
       };
 
-      (behaviorData as unknown as ReflectorBehaviorData).tickTime = ((behaviorData as unknown as ReflectorBehaviorData).tickTime || 0) + deltaMs;
-
       const context: EnemyTickContext = { deltaMs, gateX: LAYOUT.wallX };
       const actions = behavior.onTick(state, context);
 
@@ -471,11 +468,9 @@ export class GameController {
             break;
           }
           case 'reflect_start':
-            (behaviorData as unknown as ReflectorBehaviorData).reflectActive = true;
             events.push({ type: 'reflect_start', enemyId: id });
             break;
           case 'reflect_end':
-            (behaviorData as unknown as ReflectorBehaviorData).reflectActive = false;
             events.push({ type: 'reflect_end', enemyId: id });
             break;
           case 'create_portal':
@@ -623,7 +618,7 @@ export class GameController {
     events: GameEvent[],
   ): boolean {
     const entry = this.enemies.get(nearest.id);
-    if (entry && (entry.behaviorData as unknown as ReflectorBehaviorData).reflectActive === true) {
+    if (entry && entry.behavior.isReflecting?.(entry.behaviorData) === true) {
       // Forward damage to gate instead
       const gateDmg = this.gate.takeDamage(damage);
       events.push({ type: 'gate_damaged', damage: gateDmg, remainingHp: this.gate.getHp() });

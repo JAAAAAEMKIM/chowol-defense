@@ -6,8 +6,8 @@ import {
   ALL_AUGMENTS,
   getAugmentsByTier,
   getRandomAugments,
-} from '../AugmentData';
-import { AUGMENT_PROBABILITIES } from '../../config/Constants';
+} from '../../data/AugmentData';
+import { AUGMENT_PROBABILITIES } from '../../../config/Constants';
 
 describe('AugmentData', () => {
   describe('Data Integrity', () => {

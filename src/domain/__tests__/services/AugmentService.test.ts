@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { AugmentService } from '../../services/AugmentService';
-import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../../data/AugmentData';
+import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../../data/AugmentData';
 
 describe('AugmentService', () => {
   let svc: AugmentService;

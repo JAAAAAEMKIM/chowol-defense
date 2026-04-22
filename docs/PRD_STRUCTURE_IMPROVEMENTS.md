@@ -22,7 +22,7 @@
 
 ### Phase A: 8.5 달성 — 저노력 고효과 (즉시)
 
-- [ ] **A1. Reflector 상태 접근을 행동 인터페이스로 캡슐화**
+- [x] **A1. Reflector 상태 접근을 행동 인터페이스로 캡슐화**
   - 파일: `IEnemyBehavior.ts`, `ReflectorBehavior.ts`, `GameController.ts`
   - 문제: GameController에서 `(behaviorData as unknown as ReflectorBehaviorData).reflectActive` 캐스트 5곳
   - 문제: `GameController.ts:419`에서 **모든 적**에 reflector 전용 tickTime 업데이트 (불필요한 연산)
@@ -33,14 +33,14 @@
     - GameController의 `ReflectorBehaviorData` import + 캐스트 5곳 제거
   - 크기: S-M
 
-- [ ] **A2. AugmentData를 domain/data/로 이동**
+- [x] **A2. AugmentData를 domain/data/로 이동**
   - 파일: `src/data/AugmentData.ts` → `src/domain/data/AugmentData.ts`
   - 문제: 도메인이 도메인 밖 `src/data/`에 의존, `GameWorld.ts:765,774`에 `as any` 캐스트
   - 수정: G1(SkillData 이동)과 동일 패턴. 파일 이동 + 모든 import 경로 업데이트
   - 후속: `as any` 캐스트 제거 (타입 일치 보장)
   - 크기: S
 
-- [ ] **A3. HeroType 이중 선언 통합**
+- [x] **A3. HeroType 이중 선언 통합**
   - 파일: `src/domain/data/SkillData.ts:6`, `src/domain/interfaces/types.ts`
   - 문제: `HeroType`이 두 파일에서 독립 정의 → 3번째 영웅 추가 시 한 곳만 수정하면 런타임 버그
   - 수정: `SkillData.ts`에서 `HeroType` 재선언 제거, `interfaces/types.ts`에서 import

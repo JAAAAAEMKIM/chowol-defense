@@ -1,9 +1,9 @@
 // Skill Data - Hero-specific skill definitions
 
 import type { SkillConfig } from '../../types/GameTypes';
+import type { HeroType, SkillKey } from '../interfaces/types';
 
-export type HeroType = 'knight' | 'archer';
-export type SkillKey = 'Q' | 'W' | 'E' | 'R';
+export type { HeroType, SkillKey };
 
 // Knight Skills
 const KNIGHT_SKILLS: Record<SkillKey, SkillConfig> = {
