@@ -9,6 +9,7 @@ import { LAYOUT as DOMAIN_LAYOUT, STAT_UPGRADES, AUGMENT_CONFIG } from '../domai
 import { EffectSystem } from '../systems/EffectSystem';
 import { audioManager } from '../managers/AudioManager';
 import { getSkill, getSkillsForHero } from '../data/SkillData';
+import { getSkillStrategy } from '../domain/skills/SkillRegistry';
 import { getAugmentsByTier } from '../data/AugmentData';
 import type { SkillKey } from '../data/SkillData';
 import type { Lane, AugmentTier, StatUpgrade, Augment } from '../domain/interfaces/types';
@@ -577,70 +578,64 @@ export class GamePhaserScene extends Phaser.Scene {
     }
   }
 
-  private showSkillEffect(key: SkillKey): void {
+  protected showSkillEffect(key: SkillKey): void {
     const heroType = this.gameController.getHeroType();
     const heroX = this.heroSprite.x;
     const heroY = this.heroSprite.y;
     const lane = this.gameController.getHeroLane();
+    const strategy = getSkillStrategy(heroType, key);
 
-    if (heroType === 'knight') {
-      switch (key) {
-        case 'Q': this.effectSystem.showKnightQEffect(heroX, heroY, lane); break;
-        case 'W': {
-          this.effectSystem.showKnightWEffect(heroX, heroY);
-          // Create multiple layers for stronger effect
-          if (this.buffAura) this.buffAura.destroy();
-          this.buffAura = this.add.graphics();
-          this.buffAura.setDepth(9);
+    const effectMap: Record<string, () => void> = {
+      'knight_q': () => this.effectSystem.showKnightQEffect(heroX, heroY, lane),
+      'knight_w': () => {
+        this.effectSystem.showKnightWEffect(heroX, heroY);
+        this.showBuffAura();
+      },
+      'knight_e': () => this.effectSystem.showKnightEEffect(heroY),
+      'knight_r': () => this.effectSystem.showKnightREffect(),
+      'archer_q': () => this.effectSystem.showArcherQEffect(heroX, heroY),
+      'archer_w': () => this.effectSystem.showArcherWEffect(heroX, heroY),
+      'archer_e': () => this.effectSystem.showArcherEEffect(),
+      'archer_r': () => this.effectSystem.showArcherREffect(),
+    };
 
-          // Outer glow - large, semi-transparent
-          this.buffAura.fillStyle(0xffd700, 0.15);
-          this.buffAura.fillCircle(0, 0, 60);
+    const effectFn = effectMap[strategy.effectKey];
+    if (effectFn) effectFn();
+  }
 
-          // Middle glow
-          this.buffAura.fillStyle(0xffd700, 0.25);
-          this.buffAura.fillCircle(0, 0, 40);
+  private showBuffAura(): void {
+    if (this.buffAura) this.buffAura.destroy();
+    this.buffAura = this.add.graphics();
+    this.buffAura.setDepth(9);
 
-          // Inner glow - bright
-          this.buffAura.fillStyle(0xffff00, 0.4);
-          this.buffAura.fillCircle(0, 0, 20);
+    this.buffAura.fillStyle(0xffd700, 0.15);
+    this.buffAura.fillCircle(0, 0, 60);
+    this.buffAura.fillStyle(0xffd700, 0.25);
+    this.buffAura.fillCircle(0, 0, 40);
+    this.buffAura.fillStyle(0xffff00, 0.4);
+    this.buffAura.fillCircle(0, 0, 20);
 
-          this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
+    this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
 
-          // Strong pulsating animation
-          this.tweens.add({
-            targets: this.buffAura,
-            alpha: { from: 1.0, to: 0.4 },
-            scale: { from: 1.0, to: 1.5 },
-            duration: 400,
-            yoyo: true,
-            repeat: 7,
-            onUpdate: () => {
-              if (this.buffAura) this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
-            },
-            onComplete: () => {
-              if (this.buffAura) { this.buffAura.destroy(); this.buffAura = null; }
-            },
-          });
+    this.tweens.add({
+      targets: this.buffAura,
+      alpha: { from: 1.0, to: 0.4 },
+      scale: { from: 1.0, to: 1.5 },
+      duration: 400,
+      yoyo: true,
+      repeat: 7,
+      onUpdate: () => {
+        if (this.buffAura) this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
+      },
+      onComplete: () => {
+        if (this.buffAura) { this.buffAura.destroy(); this.buffAura = null; }
+      },
+    });
 
-          // Tint the hero sprite golden during buff
-          this.heroSprite.setTint(0xffd700);
-          this.time.delayedCall(3000, () => {
-            this.heroSprite.clearTint();
-          });
-          break;
-        }
-        case 'E': this.effectSystem.showKnightEEffect(heroY); break;
-        case 'R': this.effectSystem.showKnightREffect(); break;
-      }
-    } else {
-      switch (key) {
-        case 'Q': this.effectSystem.showArcherQEffect(heroX, heroY); break;
-        case 'W': this.effectSystem.showArcherWEffect(heroX, heroY); break;
-        case 'E': this.effectSystem.showArcherEEffect(); break;
-        case 'R': this.effectSystem.showArcherREffect(); break;
-      }
-    }
+    this.heroSprite.setTint(0xffd700);
+    this.time.delayedCall(3000, () => {
+      this.heroSprite.clearTint();
+    });
   }
 
   // =============================================

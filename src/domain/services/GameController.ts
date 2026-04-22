@@ -14,6 +14,7 @@ import type { HeroType, Lane, EnemyType, Augment } from '../interfaces/types';
 import type { BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
 import { getSkillsForHero } from '../../data/SkillData';
 import type { SkillKey } from '../../data/SkillData';
+import { getSkillStrategy } from '../skills/SkillRegistry';
 
 // Behavior imports
 import { BasicBehavior } from '../behaviors/BasicBehavior';
@@ -706,89 +707,22 @@ export class GameController {
     this.hero.startCooldown(key, Math.floor(skill.cooldown * cdMult));
 
     const damage = Math.floor(heroAtk * skill.damageMult);
-    const events: GameEvent[] = [];
 
-    switch (skill.skillType) {
-      case 'all_lanes_melee':
-        for (const [eid, entry] of this.enemies) {
-          const dist = Math.abs(entry.model.getPosition().x - (LAYOUT.wallX + LAYOUT.heroXOffset));
-          if (dist <= (skill.range || heroStats.range)) {
-            entry.model.takeDamage(damage);
-            this.totalDamageDealt += damage;
-            events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
-            if (!entry.model.isAlive()) this.processKill(entry.model, events);
-          }
-        }
-        break;
+    const strategy = getSkillStrategy(this.hero.heroType, key);
+    const result = strategy.execute({
+      heroAtk,
+      heroLane,
+      heroX: LAYOUT.wallX + LAYOUT.heroXOffset,
+      hero: this.hero,
+      enemies: this.enemies,
+      damage,
+      elapsedMs: this.elapsedMs,
+      heroRange: heroStats.range,
+      onKill: (model, events) => this.processKill(model, events),
+    });
 
-      case 'self_buff':
-        this.hero.addBuff({
-          id: `skill_${key}_${this.elapsedMs}`,
-          remainingMs: skill.duration || 3000,
-          effects: [
-            ...(skill.atkSpeedBonus ? [{ stat: 'atkSpeed', value: skill.atkSpeedBonus, isMultiplier: true }] : []),
-            ...(skill.atkBonus ? [{ stat: 'atk', value: skill.atkBonus, isMultiplier: true }] : []),
-          ],
-        });
-        break;
-
-      case 'lane_pierce':
-        // 현재 레인 전체 관통 (E 스킬 — 한 레인)
-        for (const [eid, entry] of this.enemies) {
-          if (entry.model.getLane() === heroLane && entry.model.isAlive()) {
-            entry.model.takeDamage(damage);
-            this.totalDamageDealt += damage;
-            events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
-            if (!entry.model.isAlive()) this.processKill(entry.model, events);
-          }
-        }
-        break;
-
-      case 'field_dot':
-        for (const [eid, entry] of this.enemies) {
-          const dot = Math.floor(damage / 6);
-          entry.model.takeDamage(dot);
-          this.totalDamageDealt += dot;
-          events.push({ type: 'enemy_damaged', enemyId: eid, damage: dot, isCrit: false, remainingHp: entry.model.getHp() });
-          if (!entry.model.isAlive()) this.processKill(entry.model, events);
-        }
-        break;
-
-      case 'multi_shot':
-        for (const [eid, entry] of this.enemies) {
-          if (entry.model.getLane() === heroLane && entry.model.isAlive()) {
-            const count = skill.projectileCount || 5;
-            for (let i = 0; i < count; i++) {
-              entry.model.takeDamage(damage);
-              this.totalDamageDealt += damage;
-              events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
-              if (!entry.model.isAlive()) { this.processKill(entry.model, events); break; }
-            }
-            break;
-          }
-        }
-        break;
-
-      case 'all_lanes_pierce':
-        for (const [eid, entry] of this.enemies) {
-          entry.model.takeDamage(damage);
-          this.totalDamageDealt += damage;
-          events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
-          if (!entry.model.isAlive()) this.processKill(entry.model, events);
-        }
-        break;
-
-      case 'all_lanes_instant':
-        for (const [eid, entry] of this.enemies) {
-          entry.model.takeDamage(damage);
-          this.totalDamageDealt += damage;
-          events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
-          if (!entry.model.isAlive()) this.processKill(entry.model, events);
-        }
-        break;
-    }
-
-    return events;
+    this.totalDamageDealt += result.totalDamage;
+    return result.events;
   }
 
   private processKill(enemy: EnemyModel, events: GameEvent[]): void {

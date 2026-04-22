@@ -801,28 +801,8 @@ export class PracticeScene extends GamePhaserScene {
     if (!hero.isSkillReady(key)) return;
 
     const events = this.gameController.useSkill(key);
-    {
-      if (events.length > 0) this.processEvents(events);
-      const heroType = this.gameController.getHeroType();
-      const heroX = this.heroSprite.x;
-      const heroY = this.heroSprite.y;
-
-      if (heroType === 'knight') {
-        switch (key) {
-          case 'Q': this.effectSystem.showKnightQEffect(heroX, heroY, this.gameController.getHeroLane()); break;
-          case 'W': this.effectSystem.showKnightWEffect(heroX, heroY); break;
-          case 'E': this.effectSystem.showKnightEEffect(heroY); break;
-          case 'R': this.effectSystem.showKnightREffect(); break;
-        }
-      } else {
-        switch (key) {
-          case 'Q': this.effectSystem.showArcherQEffect(heroX, heroY); break;
-          case 'W': this.effectSystem.showArcherWEffect(heroX, heroY); break;
-          case 'E': this.effectSystem.showArcherEEffect(); break;
-          case 'R': this.effectSystem.showArcherREffect(); break;
-        }
-      }
-    }
+    if (events.length > 0) this.processEvents(events);
+    this.showSkillEffect(key);
   }
 
   // =============================================
