@@ -53,7 +53,8 @@ export type GameEvent =
   | { type: 'enemy_projectile_expired'; projectileId: string }
   | { type: 'enemy_projectile_hit_gate'; projectileId: string; damage: number }
   | { type: 'hero_projectile_spawned'; projectileId: string; targetId: string; x: number; y: number; speed: number; damage: number; lane: Lane }
-  | { type: 'hero_projectile_hit'; projectileId: string; targetId: string; x: number; y: number };
+  | { type: 'hero_projectile_hit'; projectileId: string; targetId: string; x: number; y: number }
+  | { type: 'hero_attack_windup'; targetId: string; windupMs: number; kind: 'melee' | 'ranged' };
 
 // §4.6: Lightweight enemy-side projectile. Flies toward the gate and applies damage
 // on contact with wallX (or despawns offscreen).
@@ -223,7 +224,8 @@ export class GameController {
   resetDamageTracking(): void { this.totalDamageDealt = 0; }
 
   spawnDummy(lane: Lane): string {
-    const dummyId = `dummy_${lane}_${this.elapsedMs}`;
+    // Unique id (counter-based) — multiple calls within the same tick must not collide.
+    const dummyId = `dummy_${lane}_${this.elapsedMs}_${this.nextProjectileId++}`;
     const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
     const dummyConfig = {
       id: dummyId,
@@ -737,15 +739,22 @@ export class GameController {
     const attackType = HERO_CONFIGS[this.hero.heroType].attackType;
     const kind: 'melee' | 'ranged' = attackType === 'ranged_single' ? 'ranged' : 'melee';
 
+    // Dynamic windup: scales with current attack interval so faster atkSpeed = faster anim.
+    const windupMs = Math.max(
+      HERO_ATTACK.windupMinMs,
+      Math.min(HERO_ATTACK.windupMaxMs, Math.floor(attackInterval * HERO_ATTACK.windupRatio)),
+    );
+
     this.pendingHeroAttack = {
       targetId: nearest.id,
       damage: result.damage,
       isCrit: result.isCrit,
-      applyAtMs: this.elapsedMs + HERO_ATTACK.windupMs,
+      applyAtMs: this.elapsedMs + windupMs,
       kind,
       lane: heroLane,
     };
-    // Emit attack event at windup START — presentation plays the attack animation.
+    // Emit windup event (dynamic anim timing) AND legacy hero_attack (backward-compat trigger).
+    events.push({ type: 'hero_attack_windup', targetId: nearest.id, windupMs, kind });
     events.push({ type: 'hero_attack', targetId: nearest.id });
   }
 
@@ -759,13 +768,14 @@ export class GameController {
     if (!entry || !entry.model.isTargetable()) return;
 
     if (p.kind === 'ranged') {
-      // Spawn a homing projectile from hero position; damage applies on hit.
+      // Spawn a homing projectile from the hero's HAND (not feet).
       const heroX = LAYOUT.wallX + LAYOUT.heroXOffset;
       const LANE_Y: Record<Lane, number> = { top: 300, mid: 468, bottom: 636 };
+      const spawnY = LANE_Y[p.lane] + HERO_ATTACK.handOffsetY;
       const pid = `hproj_${this.nextProjectileId++}`;
       this.heroProjectiles.set(pid, {
         id: pid,
-        x: heroX, y: LANE_Y[p.lane],
+        x: heroX, y: spawnY,
         speed: HERO_ATTACK.rangedProjectileSpeed,
         damage: p.damage,
         isCrit: p.isCrit,
@@ -774,7 +784,7 @@ export class GameController {
       });
       events.push({
         type: 'hero_projectile_spawned', projectileId: pid, targetId: p.targetId,
-        x: heroX, y: LANE_Y[p.lane], speed: HERO_ATTACK.rangedProjectileSpeed,
+        x: heroX, y: spawnY, speed: HERO_ATTACK.rangedProjectileSpeed,
         damage: p.damage, lane: p.lane,
       });
       return;

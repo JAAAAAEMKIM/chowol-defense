@@ -220,11 +220,14 @@ export const ANIM = {
   defaultAnimFrames: 4,
 } as const;
 
-// === 영웅 공격 windup — 적 상태 시스템과 parity (400ms 애니 끝에 데미지/투사체) ===
+// === 영웅 공격 windup — 공속이 빨라지면 windup도 비례해서 짧아짐 ===
 
 export const HERO_ATTACK = {
-  windupMs: 300,                  // 공격 애니 지속시간 (damage/projectile 지연)
+  windupRatio: 0.35,              // windup = 공격 간격 × 이 비율. 애니가 공속 따라 스케일.
+  windupMinMs: 120,               // 바닥값 — 너무 짧으면 애니가 스킵 수준이 되어버림
+  windupMaxMs: 500,               // 상한 — 공속 매우 느릴 때도 500ms 이상은 답답
   rangedProjectileSpeed: 700,     // 신부 투사체 속도 (px/s), 적보다 빠름
+  handOffsetY: -40,               // 캐릭터 발(lane center)에서 위로 — 손 높이 근사
 } as const;
 
 // === 적 상태 시스템 — GDD §4.7 ===

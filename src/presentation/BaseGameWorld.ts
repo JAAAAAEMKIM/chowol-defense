@@ -468,11 +468,16 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   // HERO ATTACK
   // =============================================
 
-  protected playHeroAttack(targetId: string): void {
+  protected playHeroAttack(targetId: string, windupMs?: number): void {
     const renderConfig = getHeroRenderConfig(this.gameController.getHeroType());
 
     if (this.anims.exists(renderConfig.attackTexture)) {
-      this.heroSprite.play(renderConfig.attackTexture);
+      const anim = this.anims.get(renderConfig.attackTexture);
+      // Scale frame rate so the animation completes within windupMs (공속과 연동).
+      const frameRate = windupMs && anim && anim.frames.length > 0
+        ? (anim.frames.length * 1000) / windupMs
+        : 12;
+      this.heroSprite.play({ key: renderConfig.attackTexture, frameRate });
       this.heroSprite.once('animationcomplete', () => {
         if (this.anims.exists(renderConfig.idleTexture)) {
           this.heroSprite.play(renderConfig.idleTexture);
@@ -562,7 +567,11 @@ export abstract class BaseGameWorld extends Phaser.Scene {
           this.onGateDamaged();
           break;
         case 'hero_attack':
-          this.playHeroAttack(event.targetId);
+          // Legacy event — animation is now triggered by hero_attack_windup (scaled to
+          // current attack speed). This branch is a no-op to avoid double-play.
+          break;
+        case 'hero_attack_windup':
+          this.playHeroAttack(event.targetId, event.windupMs);
           break;
         case 'enemy_split':
           break;
@@ -792,10 +801,8 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       });
     }
 
-    // Ranged hero projectile trail
-    if (getHeroRenderConfig(this.gameController.getHeroType()).isRanged) {
-      this.showProjectileTrail(sprite.x, sprite.y);
-    }
+    // Ranged hero no longer needs the legacy projectile trail — freeze_ball is
+    // now a real projectile sprite (see onHeroProjectileSpawned/Hit).
   }
 
   private restoreEnemyTint(enemyId: string): void {

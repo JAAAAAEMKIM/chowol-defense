@@ -27,9 +27,14 @@ describe('Enemy state machine integration', () => {
     return model;
   }
 
-  // Knight: 1250ms attack interval + HERO_ATTACK.windupMs for damage to actually apply.
-  const FIRST_HIT_MS = 1300;                                // starts hero windup
-  const WINDUP_RESOLVE_MS = HERO_ATTACK.windupMs + 50;      // resolves the windup
+  // Knight: 1250ms attack interval; windup = interval × ratio (clamped).
+  const KNIGHT_INTERVAL = 1250;
+  const KNIGHT_WINDUP = Math.max(
+    HERO_ATTACK.windupMinMs,
+    Math.min(HERO_ATTACK.windupMaxMs, Math.floor(KNIGHT_INTERVAL * HERO_ATTACK.windupRatio)),
+  );
+  const FIRST_HIT_MS = 1300;                          // starts hero windup
+  const WINDUP_RESOLVE_MS = KNIGHT_WINDUP + 50;       // resolves the windup
 
   /** Trigger one full hero hit (windup start + resolve). */
   function triggerHeroHit() {
@@ -116,15 +121,20 @@ describe('Enemy state machine integration', () => {
     });
 
     it('cancels pending damage when enemy is hit during windup', () => {
-      // Position within hero range so hero auto-attack triggers.
+      // Bypass hero timing — directly damage enemy mid-windup via enterAttacked
+      // to isolate the state-machine cancellation logic.
       const m = injectMeleeEnemy('e1', 5000, 120, 10);
       const gate = controller.getGate();
       const hpBefore = gate.getHp();
 
-      // Hero windup starts + resolves; during resolve, enemy gets hit and its
-      // own attacking-state pending damage is cancelled.
-      triggerHeroHit();
+      // Let enemy begin its windup.
+      controller.tick(10);
+      expect(m.getAnimState()).toBe('attacking');
+
+      // Force enter 'attacked' mid-windup — this must cancel the pending gate damage.
+      m.enterAttacked(50);
       expect(m.getAnimState()).toBe('attacked');
+
       // Advance past where enemy's windup would have ended — no gate damage.
       controller.tick(ENEMY_STATE.attackWindupMs + 500);
       expect(gate.getHp()).toBe(hpBefore);

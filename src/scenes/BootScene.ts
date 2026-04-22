@@ -70,19 +70,19 @@ export default class BootScene extends Phaser.Scene {
     const uiPath = 'assets/ui';
     const projectilesPath = 'assets/projectiles';
 
-    // Hero — Groom (melee) + Bride (ranged), both 142×145 per frame
+    // Hero — Groom (melee, 111×139) + Bride (ranged, 112×145)
     const heroesPath = 'assets/sprites/heroes';
     this.load.spritesheet('hero_idle', `${heroesPath}/groom_idle.png`, {
-      frameWidth: 142, frameHeight: 145,
+      frameWidth: 111, frameHeight: 139,
     });
     this.load.spritesheet('hero_attack', `${heroesPath}/groom_attack.png`, {
-      frameWidth: 142, frameHeight: 145,
+      frameWidth: 111, frameHeight: 139,
     });
     this.load.spritesheet('archer_idle', `${heroesPath}/bride_idle.png`, {
-      frameWidth: 142, frameHeight: 145,
+      frameWidth: 112, frameHeight: 145,
     });
     this.load.spritesheet('archer_shoot', `${heroesPath}/bride_attack.png`, {
-      frameWidth: 142, frameHeight: 145,
+      frameWidth: 112, frameHeight: 145,
     });
 
     // Enemies
