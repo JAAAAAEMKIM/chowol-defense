@@ -64,6 +64,63 @@ describe('Enemy state machine integration', () => {
     });
   });
 
+  describe('melee attack windup (§4.7)', () => {
+    function injectMeleeEnemy(id: string, hp: number, x: number, atk: number): EnemyModel {
+      const model = new EnemyModel({
+        id,
+        type: 'basic',
+        stats: { hp, speed: 0, atk, atkRange: 80, xp: 10, score: 10 },
+        lane: 'mid',
+        position: { x, y: 360 },
+        isElite: false,
+      });
+      controller.injectEnemyForTest(id, model, new BasicBehavior());
+      return model;
+    }
+
+    it('enters attacking state without instant gate damage', () => {
+      // Enemy well within attack range of gate (wallX + atkRange = 50 + 80 = 130).
+      const m = injectMeleeEnemy('e1', 99999, 120, 10);
+      const gate = controller.getGate();
+      const hpBefore = gate.getHp();
+
+      // One small tick → enemy begins attack (enters attacking state, no damage yet).
+      controller.tick(10);
+      expect(m.getAnimState()).toBe('attacking');
+      expect(gate.getHp()).toBe(hpBefore);
+    });
+
+    it('applies gate damage on windup end', () => {
+      const m = injectMeleeEnemy('e1', 99999, 120, 10);
+      const gate = controller.getGate();
+      const hpBefore = gate.getHp();
+
+      // Initial tick starts the attack.
+      controller.tick(10);
+      expect(m.getAnimState()).toBe('attacking');
+
+      // Advance past windup (400ms + margin) — gate takes damage exactly once.
+      controller.tick(ENEMY_STATE.attackWindupMs + 20);
+      expect(gate.getHp()).toBeLessThan(hpBefore);
+      expect(gate.getHp()).toBe(hpBefore - 10);
+      expect(m.getAnimState()).toBe('walking');
+    });
+
+    it('cancels pending damage when enemy is hit during windup', () => {
+      // Position within hero range so hero auto-attack triggers.
+      const m = injectMeleeEnemy('e1', 5000, 120, 10);
+      const gate = controller.getGate();
+      const hpBefore = gate.getHp();
+
+      // First hero auto-attack (1300ms) — enemy is hit during its windup, attack cancels.
+      controller.tick(1300);
+      expect(m.getAnimState()).toBe('attacked');
+      // Advance past where windup would have ended — no gate damage should occur.
+      controller.tick(ENEMY_STATE.attackWindupMs + 500);
+      expect(gate.getHp()).toBe(hpBefore);
+    });
+  });
+
   describe('attacked knockback', () => {
     it('enters attacked state on damage', () => {
       const m = injectEnemy('e1', 5000, 200);  // high HP so it survives the hit

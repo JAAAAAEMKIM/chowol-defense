@@ -431,9 +431,19 @@ export class GameController {
         }
       }
 
-      // Advance knockback interpolation + state expiration BEFORE AI tick.
+      // Advance knockback interpolation (only affects 'attacked' state) BEFORE AI tick.
       model.tickKnockback(this.elapsedMs);
-      model.maybeExpireState(this.elapsedMs);
+
+      // Resolve state expiration — for 'attacking' this also fires the pending damage.
+      if (model.hasStateExpired(this.elapsedMs)) {
+        if (model.getAnimState() === 'attacking') {
+          const pending = model.consumePendingAttack();
+          if (pending?.kind === 'melee_gate') {
+            this.applyGateDamage(id, pending.damage, events);
+          }
+        }
+        model.transitionToWalking();
+      }
 
       // Only tick AI while in 'walking' state (attacking/attacked/dying pauses AI).
       if (model.getAnimState() !== 'walking') continue;
@@ -461,6 +471,25 @@ export class GameController {
 
     for (const id of toRemove) {
       this.removeEnemy(id);
+    }
+  }
+
+  /**
+   * Apply melee attack damage to the gate (fired at the last windup frame).
+   * Extracted so the windup-resolution path and legacy attackGate share it.
+   */
+  private applyGateDamage(enemyId: string, damage: number, events: GameEvent[]): void {
+    const dmg = this.gate.takeDamage(damage, this.gateDamageReduction);
+    if (dmg <= 0) return;
+    events.push({ type: 'gate_damaged', damage: dmg, remainingHp: this.gate.getHp() });
+    const reflectDmg = this.augmentProcessor.processGateReflect(damage);
+    if (reflectDmg <= 0) return;
+    const entry = this.enemies.get(enemyId);
+    if (!entry) return;
+    entry.model.takeDamage(reflectDmg);
+    if (!entry.model.isAlive()) {
+      this.processKill(entry.model, events);
+      this.beginDyingFor(enemyId, events);
     }
   }
 
@@ -502,22 +531,13 @@ export class GameController {
         if (entry) entry.model.move(deltaMs);
       },
       attackGate: (id, damage) => {
-        const dmg = this.gate.takeDamage(damage, this.gateDamageReduction);
-        if (dmg > 0) {
-          events.push({ type: 'gate_damaged', damage: dmg, remainingHp: this.gate.getHp() });
-          // Gate reflect damage
-          const reflectDmg = this.augmentProcessor.processGateReflect(damage);
-          if (reflectDmg > 0) {
-            const entry = this.enemies.get(id);
-            if (entry) {
-              entry.model.takeDamage(reflectDmg);
-              if (!entry.model.isAlive()) {
-                this.processKill(entry.model, events);
-                this.beginDyingFor(id, events);
-              }
-            }
-          }
-        }
+        // Legacy instant-attack path (still used by dummies/special triggers).
+        this.applyGateDamage(id, damage, events);
+      },
+      beginMeleeAttack: (id, damage) => {
+        const entry = this.enemies.get(id);
+        if (!entry) return;
+        entry.model.beginMeleeAttack(this.elapsedMs, damage);
       },
       shiftLane: (id, toLane) => {
         const entry = this.enemies.get(id);

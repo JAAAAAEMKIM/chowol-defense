@@ -12,6 +12,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),
@@ -63,15 +64,15 @@ describe('SplitBehavior', () => {
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
 
-    it('calls attackGate when in range', () => {
+    it('calls beginMeleeAttack when in range', () => {
       const state = makeState({ position: { x: 100, y: 300 }, atk: 10, atkRange: 70 });
       // 100 <= 50 + 70 = 120 → attack
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
-      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 10);
+      expect(actions.beginMeleeAttack).toHaveBeenCalledWith('test-id', 10);
     });
   });
 

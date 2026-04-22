@@ -12,6 +12,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),

@@ -11,6 +11,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),
@@ -62,15 +63,15 @@ describe('TankBehavior', () => {
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
 
-    it('calls attackGate when in range with correct atk value', () => {
+    it('calls beginMeleeAttack when in range with correct atk value', () => {
       // position.x (120) <= gateX (50) + atkRange (100) = 150 → attack
       const state = makeState({ position: { x: 120, y: 300 }, atk: 18, atkRange: 100 });
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
-      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 18);
+      expect(actions.beginMeleeAttack).toHaveBeenCalledWith('test-id', 18);
     });
   });
 

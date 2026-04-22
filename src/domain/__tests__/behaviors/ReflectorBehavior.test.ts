@@ -12,6 +12,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),
@@ -139,7 +140,7 @@ describe('ReflectorBehavior', () => {
       const actions = createMockActionContext();
       behavior.onDamaged(state, 20, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
   });
 

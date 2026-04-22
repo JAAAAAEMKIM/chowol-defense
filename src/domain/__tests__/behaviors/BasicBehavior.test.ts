@@ -15,6 +15,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),
@@ -59,7 +60,7 @@ describe('BasicBehavior', () => {
       // position.x (500) > gateX (50) + atkRange (80) = 130 → should move
       behavior.onTick(state, context, actions);
       expect(actions.moveEnemy).toHaveBeenCalledWith('test-id', 1000);
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
 
     it('does nothing when frozen', () => {
@@ -68,16 +69,16 @@ describe('BasicBehavior', () => {
       const actions = createMockActionContext();
       behavior.onTick(state, context, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
 
-    it('calls attackGate when in attack range', () => {
+    it('calls beginMeleeAttack when in attack range', () => {
       // position.x <= gateX + atkRange: 100 <= 50 + 80 = 130 → attack
       const state = makeState({ position: { x: 100, y: 300 }, atk: 8, atkRange: 80 });
       const context = { deltaMs: 1000, gateX: 50 };
       const actions = createMockActionContext();
       behavior.onTick(state, context, actions);
-      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 8);
+      expect(actions.beginMeleeAttack).toHaveBeenCalledWith('test-id', 8);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
     });
 
@@ -90,12 +91,12 @@ describe('BasicBehavior', () => {
       const ctx = { deltaMs: 16, gateX: 50 };
       const actions = createMockActionContext();
       behavior.onTick(freshState, ctx, actions);
-      expect(actions.attackGate).toHaveBeenCalledTimes(1);
+      expect(actions.beginMeleeAttack).toHaveBeenCalledTimes(1);
 
       // Immediately after, within 1000ms
       const actions2 = createMockActionContext();
       behavior.onTick(freshState, { deltaMs: 500, gateX: 50 }, actions2);
-      expect(actions2.attackGate).not.toHaveBeenCalled();
+      expect(actions2.beginMeleeAttack).not.toHaveBeenCalled();
     });
 
     it('allows attack again after cooldown expires', () => {
@@ -110,7 +111,7 @@ describe('BasicBehavior', () => {
       // Advance 1001ms to expire cooldown
       const actions2 = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1001, gateX: 50 }, actions2);
-      expect(actions2.attackGate).toHaveBeenCalledWith('test-id', 8);
+      expect(actions2.beginMeleeAttack).toHaveBeenCalledWith('test-id', 8);
     });
   });
 
@@ -120,7 +121,7 @@ describe('BasicBehavior', () => {
       const actions = createMockActionContext();
       behavior.onDamaged(state, 10, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
   });
 

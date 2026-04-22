@@ -1,11 +1,14 @@
 import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
+import { ENEMY_STATE } from '../constants/BalanceConstants';
 
-const ATTACK_COOLDOWN_MS = 1000;
+// GDD §4.7: total cooldown = windup (400ms in attacking state) + this recovery (walking).
+// onTick only runs during walking, so this constant measures walking-time from attack start.
+const ATTACK_RECOVERY_MS = ENEMY_STATE.meleeAttackCooldownMs - ENEMY_STATE.attackWindupMs; // 600ms
 
 export class BasicBehavior implements IEnemyBehavior {
   protected elapsedTime = 0;
-  protected lastAttackTime = -ATTACK_COOLDOWN_MS;
+  protected lastAttackTime = -ATTACK_RECOVERY_MS;
 
   onTick(state: BehaviorState, context: EnemyTickContext, actions: IEnemyActionContext): void {
     if (state.isFrozen) return;
@@ -18,12 +21,13 @@ export class BasicBehavior implements IEnemyBehavior {
       return;
     }
 
-    // In attack range — accumulate elapsed time and check cooldown
+    // In attack range — accumulate walking-time and check recovery cooldown.
     this.elapsedTime += deltaMs;
 
-    if (this.elapsedTime - this.lastAttackTime >= ATTACK_COOLDOWN_MS) {
+    if (this.elapsedTime - this.lastAttackTime >= ATTACK_RECOVERY_MS) {
       this.lastAttackTime = this.elapsedTime;
-      actions.attackGate(state.enemyId, state.atk);
+      // GDD §4.7: windup-based attack. Damage lands on last windup frame (400ms later).
+      actions.beginMeleeAttack(state.enemyId, state.atk);
     }
   }
 

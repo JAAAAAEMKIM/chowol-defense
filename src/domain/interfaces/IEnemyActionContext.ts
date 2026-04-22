@@ -19,7 +19,11 @@ export interface ChildConfig {
  */
 export interface IEnemyActionContext {
   moveEnemy(enemyId: string, deltaMs: number): void;
+  /** Instant gate damage (legacy / internal). For windup-based attacks use beginMeleeAttack. */
   attackGate(enemyId: string, damage: number): void;
+  /** GDD §4.7: Start a melee attack with windup. Enemy enters 'attacking' state,
+   *  gate damage is applied on the last frame (windup end). Cancelled if enemy is hit. */
+  beginMeleeAttack(enemyId: string, damage: number): void;
   shiftLane(enemyId: string, toLane: Lane): void;
   activateBerserk(enemyId: string, speedMult: number, atkMult: number): void;
   spawnClone(enemyId: string, config: CloneConfig): void;

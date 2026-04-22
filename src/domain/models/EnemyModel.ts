@@ -36,6 +36,9 @@ export class EnemyModel {
   private knockbackEndX: number = 0;
   private knockbackDurationMs: number = 0;
 
+  // Pending attack resolved at windup end (melee: gate damage; ranged: projectile spawn)
+  private pendingAttack: { kind: 'melee_gate'; damage: number } | null = null;
+
   constructor(config: EnemyConfig) {
     this.id = config.id;
     this.type = config.type;
@@ -147,7 +150,7 @@ export class EnemyModel {
     return this.animState === 'walking';
   }
 
-  /** Enter attacked state (knockback + stagger). */
+  /** Enter attacked state (knockback + stagger). Cancels any in-flight melee windup. */
   enterAttacked(nowMs: number): void {
     // Don't override dying state
     if (this.animState === 'dying') return;
@@ -158,6 +161,37 @@ export class EnemyModel {
     this.knockbackStartX = this.position.x;
     this.knockbackEndX = this.position.x + ENEMY_STATE.knockbackDistance;
     this.knockbackDurationMs = ENEMY_STATE.knockbackDurationMs;
+    // §4.7: in-flight melee windup is cancelled on hit.
+    this.pendingAttack = null;
+  }
+
+  /** Enter attacking state with a pending melee attack resolved on windup end. */
+  beginMeleeAttack(nowMs: number, damage: number): void {
+    if (this.animState !== 'walking') return;
+    this.animState = 'attacking';
+    this.stateStartMs = nowMs;
+    this.stateDurationMs = ENEMY_STATE.attackWindupMs;
+    this.pendingAttack = { kind: 'melee_gate', damage };
+  }
+
+  /** Consume the pending attack — called by GameController when windup ends. */
+  consumePendingAttack(): { kind: 'melee_gate'; damage: number } | null {
+    const p = this.pendingAttack;
+    this.pendingAttack = null;
+    return p;
+  }
+
+  /** True if the current non-walking, non-dying state has run its full duration. */
+  hasStateExpired(nowMs: number): boolean {
+    if (this.animState === 'walking' || this.animState === 'dying') return false;
+    return (nowMs - this.stateStartMs) >= this.stateDurationMs;
+  }
+
+  /** Force transition back to walking (clears pending attack, resets state timer). */
+  transitionToWalking(): void {
+    this.animState = 'walking';
+    this.stateDurationMs = 0;
+    this.pendingAttack = null;
   }
 
   /** Enter dying state — fixed 2000ms despawn delay (§4.7). */

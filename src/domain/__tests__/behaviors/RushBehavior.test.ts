@@ -11,6 +11,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),
@@ -61,15 +62,15 @@ describe('RushBehavior', () => {
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
 
-    it('calls attackGate when in range', () => {
+    it('calls beginMeleeAttack when in range', () => {
       const state = makeState({ position: { x: 80, y: 300 }, atkRange: 60, atk: 5 });
       // 80 <= 50 + 60 = 110 → attack
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions);
-      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 5);
+      expect(actions.beginMeleeAttack).toHaveBeenCalledWith('test-id', 5);
     });
 
     it('uses speed correctly — moveEnemy called with same deltaMs regardless of speed', () => {

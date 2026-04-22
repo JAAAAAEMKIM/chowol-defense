@@ -11,6 +11,7 @@ function createMockActionContext(): MockedActionContext {
   const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
+    beginMeleeAttack: vi.fn(),
     shiftLane: vi.fn(),
     activateBerserk: vi.fn(),
     spawnClone: vi.fn(),
@@ -51,12 +52,12 @@ describe('ShifterBehavior', () => {
       expect(actions.moveEnemy).toHaveBeenCalledWith('test-id', 100);
     });
 
-    it('calls attackGate when in range', () => {
+    it('calls beginMeleeAttack when in range', () => {
       const state = makeState({ position: { x: 100, y: 200 } });
       // First tick: attacks immediately (elapsedTime starts at 0, lastAttackTime at -1000)
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
-      expect(actions.attackGate).toHaveBeenCalledWith('test-id', 7);
+      expect(actions.beginMeleeAttack).toHaveBeenCalledWith('test-id', 7);
     });
 
     it('does nothing when frozen', () => {
@@ -64,7 +65,7 @@ describe('ShifterBehavior', () => {
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
       expect(actions.moveEnemy).not.toHaveBeenCalled();
-      expect(actions.attackGate).not.toHaveBeenCalled();
+      expect(actions.beginMeleeAttack).not.toHaveBeenCalled();
     });
   });
 
