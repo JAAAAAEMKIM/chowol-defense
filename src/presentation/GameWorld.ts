@@ -11,6 +11,7 @@ import { getSkill, getSkillsForHero } from '../data/SkillData';
 import { getAugmentsByTier } from '../data/AugmentData';
 import type { SkillKey } from '../data/SkillData';
 import type { Lane, AugmentTier, StatUpgrade, Augment } from '../domain/interfaces/types';
+import { getHeroRenderConfig } from '../domain/constants/HeroRenderConfig';
 import { BaseGameWorld } from './BaseGameWorld';
 
 // ==============================
@@ -1058,7 +1059,7 @@ export class GameWorld extends BaseGameWorld {
     const augments = this.gameController.getAugmentService().getAugments();
 
     const lines = [
-      `${this.gameController.getHeroType() === 'knight' ? '\uae30\uc0ac' : '\uad81\uc218'} Lv.${this.gameController.getLevel()}`,
+      `${getHeroRenderConfig(this.gameController.getHeroType()).displayName} Lv.${this.gameController.getLevel()}`,
       '',
       `ATK: ${stats.atk.toFixed(1)}`,
       `ATK Speed: ${stats.atkSpeed.toFixed(2)}`,

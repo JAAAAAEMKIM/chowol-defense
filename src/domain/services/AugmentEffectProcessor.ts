@@ -1,5 +1,7 @@
 import type { Augment, Position, Lane } from '../interfaces/types';
 import type { ProjectileConfig } from '../models/ProjectileModel';
+import type { HeroModel } from '../models/HeroModel';
+import type { GateModel } from '../models/GateModel';
 import { TurretModel } from '../models/TurretModel';
 import { AuraModel } from '../models/AuraModel';
 import { GroundEffectModel, GroundEffectConfig } from '../models/GroundEffectModel';
@@ -38,7 +40,7 @@ export class AugmentEffectProcessor {
   private gateHpBonus: number = 0;
   private gateDamageReduction: number = 0;
 
-  addAugment(augment: Augment, heroPosition: Position, gatePosition: Position, _heroAtk: number): void {
+  addAugment(augment: Augment, heroPosition: Position, gatePosition: Position, _heroAtk: number, hero?: HeroModel, gate?: GateModel): void {
     this.augments.push(augment);
     const effect = augment.effect;
 
@@ -152,12 +154,20 @@ export class AugmentEffectProcessor {
         if (effect.cooldownReduction) {
           this.cooldownMultiplier = Math.max(0, this.cooldownMultiplier - effect.cooldownReduction);
         }
+        // Apply stat boost directly to hero if provided
+        if (hero) {
+          hero.applyStat(effect.stat, effect.value, effect.isPercent);
+        }
         break;
 
       case 'gate_boost':
         this.gateHpBonus += effect.value;
         if (effect.damageReduction) {
           this.gateDamageReduction = Math.min(0.9, this.gateDamageReduction + effect.damageReduction);
+        }
+        // Apply gate boost directly if gate provided
+        if (gate) {
+          gate.addMaxHp(effect.value);
         }
         break;
 

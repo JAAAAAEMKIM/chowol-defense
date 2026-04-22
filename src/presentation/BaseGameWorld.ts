@@ -8,6 +8,7 @@ import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Consta
 import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
 import { EffectSystem } from '../systems/EffectSystem';
 import { getSkillStrategy } from '../domain/skills/SkillRegistry';
+import { getHeroRenderConfig, getEnemyRenderConfig } from '../domain/constants/HeroRenderConfig';
 import type { SkillKey } from '../data/SkillData';
 import type { Lane } from '../domain/interfaces/types';
 
@@ -362,17 +363,16 @@ export abstract class BaseGameWorld extends Phaser.Scene {
 
   protected createHero(): void {
     const heroType = this.gameController.getHeroType();
-    const heroTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    const renderConfig = getHeroRenderConfig(heroType);
     const heroX = DOMAIN_LAYOUT.wallX + DOMAIN_LAYOUT.heroXOffset;
 
-    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
+    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, renderConfig.idleTexture);
     this.heroSprite.setDepth(10);
-    this.heroSprite.setScale(0.75);
+    this.heroSprite.setScale(renderConfig.scale);
     this.heroSprite.setOrigin(0.5, 0.75); // lower-body at lane center
 
-    const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-    if (this.anims.exists(idleAnimKey)) {
-      this.heroSprite.play(idleAnimKey);
+    if (this.anims.exists(renderConfig.idleTexture)) {
+      this.heroSprite.play(renderConfig.idleTexture);
     }
   }
 
@@ -465,21 +465,19 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   // =============================================
 
   protected playHeroAttack(targetId: string): void {
-    const heroType = this.gameController.getHeroType();
-    const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
-    const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    const renderConfig = getHeroRenderConfig(this.gameController.getHeroType());
 
-    if (this.anims.exists(attackAnim)) {
-      this.heroSprite.play(attackAnim);
+    if (this.anims.exists(renderConfig.attackTexture)) {
+      this.heroSprite.play(renderConfig.attackTexture);
       this.heroSprite.once('animationcomplete', () => {
-        if (this.anims.exists(idleAnim)) {
-          this.heroSprite.play(idleAnim);
+        if (this.anims.exists(renderConfig.idleTexture)) {
+          this.heroSprite.play(renderConfig.idleTexture);
         }
       });
     }
 
-    // Knight slash effect
-    if (heroType === 'knight') {
+    // Melee slash effect (non-ranged heroes)
+    if (!renderConfig.isRanged) {
       const targetSprite = this.enemySprites.get(targetId);
       if (targetSprite) {
         this.effectSystem.showSlash(
@@ -598,20 +596,8 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   // =============================================
 
   protected onEnemySpawned(event: { enemyId: string; enemyType: string; isElite: boolean; x: number; y: number }): void {
-    const runKeyMap: Record<string, string> = {
-      basic: 'enemy_basic_run',
-      rush: 'enemy_rush_run',
-      tank: 'enemy_tank_run',
-      split: 'enemy_split_run',
-      split_child: 'enemy_basic_run',
-      shifter: 'enemy_basic_run',
-      berserker: 'enemy_tank_run',
-      phantom: 'enemy_split_run',
-      reflector: 'enemy_rush_run',
-      tunneler: 'enemy_tank_run',
-    };
-
-    const runKey = runKeyMap[event.enemyType] || 'enemy_basic_run';
+    const enemyConfig = getEnemyRenderConfig(event.enemyType);
+    const runKey = enemyConfig.runTexture;
     const fallbackKey = `enemy_${event.enemyType}`;
     const textureKey = this.textures.exists(runKey) ? runKey : (this.textures.exists(fallbackKey) ? fallbackKey : 'enemy_basic_run');
 
@@ -620,9 +606,9 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     sprite.setFlipX(true);
     sprite.setOrigin(0.5, 0.75);
 
-    // Scale: 1.575 for animated sprites, 4.5 for fallback (3x bigger)
+    // Use config scale for animated sprites, 3x for fallback
     const useAnimated = this.textures.exists(runKey);
-    const baseScale = useAnimated ? 1.575 : 4.5;
+    const baseScale = useAnimated ? enemyConfig.scale : 4.5;
 
     if (event.isElite) {
       sprite.setTint(COLORS.ELITE_TINT);
@@ -683,8 +669,8 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       });
     }
 
-    // Archer projectile trail
-    if (this.gameController.getHeroType() === 'archer') {
+    // Ranged hero projectile trail
+    if (getHeroRenderConfig(this.gameController.getHeroType()).isRanged) {
       this.showProjectileTrail(sprite.x, sprite.y);
     }
   }

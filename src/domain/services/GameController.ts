@@ -11,7 +11,7 @@ import { AugmentService } from './AugmentService';
 import { AugmentEffectProcessor } from './AugmentEffectProcessor';
 import { GATE, LAYOUT } from '../constants/BalanceConstants';
 import type { HeroType, Lane, EnemyType, Augment } from '../interfaces/types';
-import type { BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
 import { getSkillsForHero } from '../../data/SkillData';
 import type { SkillKey } from '../../data/SkillData';
 import { getSkillStrategy } from '../skills/SkillRegistry';
@@ -54,7 +54,7 @@ export interface GameControllerConfig {
   practiceMode?: boolean;
 }
 
-const BEHAVIORS: Record<string, new () => any> = {
+const BEHAVIORS: Record<string, new () => IEnemyBehavior> = {
   basic: BasicBehavior,
   rush: RushBehavior,
   tank: TankBehavior,
@@ -69,7 +69,7 @@ const BEHAVIORS: Record<string, new () => any> = {
 
 interface EnemyEntry {
   model: EnemyModel;
-  behavior: any;
+  behavior: IEnemyBehavior;
   behaviorData: Record<string, unknown>;
 }
 
@@ -172,19 +172,11 @@ export class GameController {
 
     const heroPos = { x: LAYOUT.wallX + LAYOUT.heroXOffset, y: 360 };
     const gatePos = { x: LAYOUT.wallX, y: 360 };
-    this.augmentProcessor.addAugment(augment, heroPos, gatePos, this.hero.getEffectiveAtk());
+    this.augmentProcessor.addAugment(augment, heroPos, gatePos, this.hero.getEffectiveAtk(), this.hero, this.gate);
 
-    // Apply stat boosts to hero
-    if (augment.effect.type === 'stat_boost') {
-      this.hero.applyStat(augment.effect.stat, augment.effect.value, augment.effect.isPercent);
-    }
-
-    // Apply gate boosts
-    if (augment.effect.type === 'gate_boost') {
-      this.gate.addMaxHp(augment.effect.value);
-      if (augment.effect.damageReduction) {
-        this.gateDamageReduction = this.augmentProcessor.getGateDamageReduction();
-      }
+    // Sync gate damage reduction from processor
+    if (augment.effect.type === 'gate_boost' && augment.effect.damageReduction) {
+      this.gateDamageReduction = this.augmentProcessor.getGateDamageReduction();
     }
 
     return true;

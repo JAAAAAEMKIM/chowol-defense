@@ -8,6 +8,7 @@ import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../data/Augme
 import { getSkill } from '../data/SkillData';
 import type { SkillKey } from '../data/SkillData';
 import type { Augment } from '../domain/interfaces/types';
+import { getHeroRenderConfig } from '../domain/constants/HeroRenderConfig';
 import { BaseGameWorld } from './BaseGameWorld';
 
 export class PracticeWorld extends BaseGameWorld {
@@ -184,18 +185,16 @@ export class PracticeWorld extends BaseGameWorld {
   }
 
   protected createHero(): void {
-    const heroType = this.gameController.getHeroType();
-    const heroTexture = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
+    const renderConfig = getHeroRenderConfig(this.gameController.getHeroType());
     const heroX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.15;
 
-    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
+    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, renderConfig.idleTexture);
     this.heroSprite.setDepth(10);
-    this.heroSprite.setScale(0.75);
+    this.heroSprite.setScale(renderConfig.scale);
     this.heroSprite.setOrigin(0.5, 0.75);
 
-    const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-    if (this.anims.exists(idleAnimKey)) {
-      this.heroSprite.play(idleAnimKey);
+    if (this.anims.exists(renderConfig.idleTexture)) {
+      this.heroSprite.play(renderConfig.idleTexture);
     }
   }
 
@@ -234,26 +233,13 @@ export class PracticeWorld extends BaseGameWorld {
   // =============================================
 
   protected setupInput(): void {
-    // Lane movement (keyboard)
-    this.input.keyboard?.on('keydown-UP', () => {
-      this.gameController.moveHeroUp();
-      this.animateHeroMovePractice();
-    });
-    this.input.keyboard?.on('keydown-DOWN', () => {
-      this.gameController.moveHeroDown();
-      this.animateHeroMovePractice();
-    });
+    // Inherit base input (lane movement with animation guard, skill keys)
+    super.setupInput();
 
-    // Skills (keyboard)
-    this.input.keyboard?.on('keydown-Q', () => this.tryUseSkill('Q'));
-    this.input.keyboard?.on('keydown-W', () => this.tryUseSkill('W'));
-    this.input.keyboard?.on('keydown-E', () => this.tryUseSkill('E'));
-    this.input.keyboard?.on('keydown-R', () => this.tryUseSkill('R'));
-
-    // ESC to menu
+    // Practice-specific: ESC to menu
     this.input.keyboard?.on('keydown-ESC', () => this.scene.start('MenuScene'));
 
-    // Mouse wheel for augment panel
+    // Practice-specific: Mouse wheel for augment panel
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _gameObjects: unknown[], _deltaX: number, deltaY: number) => {
       if (_pointer.x < 280) {
         this.scroll(deltaY > 0 ? 50 : -50);
@@ -261,88 +247,35 @@ export class PracticeWorld extends BaseGameWorld {
     });
   }
 
-  private animateHeroMovePractice(): void {
-    const lane = this.gameController.getHeroLane();
-    const targetY = LANES[lane].y;
-
-    this.tweens.add({
-      targets: this.heroSprite,
-      y: targetY,
-      duration: 150,
-      ease: 'Power2',
-    });
-  }
-
   // =============================================
-  // UPDATE LOOP
+  // UPDATE LOOP - delegates to base, adds DPS tracking
   // =============================================
+
+  private lastUpdateTime: number = 0;
 
   update(time: number, delta: number) {
-    if (!this.gameController || this.gameController.isGameOver()) return;
+    this.lastUpdateTime = time;
+    super.update(time, delta);
+  }
 
-    const result = this.gameController.tick(delta);
+  // Override event processing to track practice-specific damage stats
+  protected onEnemyDamaged(event: { enemyId: string; damage: number; isCrit: boolean }): void {
+    super.onEnemyDamaged(event);
 
-    // Process events
-    for (const event of result.events) {
-      if (event.type === 'enemy_damaged') {
-        this.totalDamage += event.damage;
-        this.hitCount++;
-        this.damageHistory.push({ time, damage: event.damage });
-        if (this.damageHistory.length > 1000) {
-          this.damageHistory = this.damageHistory.slice(-500);
-        }
-
-        // Show damage number
-        const lane = this.gameController.getHeroLane();
-        const laneY = LANES[lane].y;
-        const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
-        this.effectSystem.showDamageNumber(dummyX, laneY - 30, event.damage, event.isCrit);
-
-        // Update per-lane damage label
-        const label = this.dummyLabels.get(lane);
-        if (label) {
-          const current = parseInt(label.text.replace(/[^0-9]/g, '') || '0', 10);
-          label.setText(`DMG: ${this.formatNumber(current + event.damage)}`);
-        }
-      }
-
-      if (event.type === 'hero_attack') {
-        // Play attack animation
-        const heroType = this.gameController.getHeroType();
-        const attackAnim = heroType === 'archer' ? 'archer_shoot' : 'hero_attack';
-        const idleAnim = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
-
-        if (this.anims.exists(attackAnim)) {
-          this.heroSprite.play(attackAnim);
-          this.heroSprite.once('animationcomplete', () => {
-            if (this.anims.exists(idleAnim)) {
-              this.heroSprite.play(idleAnim);
-            }
-          });
-        }
-
-        // Knight slash effect
-        if (heroType === 'knight') {
-          const lane = this.gameController.getHeroLane();
-          const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
-          const laneY = LANES[lane].y;
-          this.effectSystem.showSlash(
-            { x: this.heroSprite.x, y: this.heroSprite.y },
-            { x: dummyX, y: laneY },
-          );
-        }
-      }
+    this.totalDamage += event.damage;
+    this.hitCount++;
+    this.damageHistory.push({ time: this.lastUpdateTime, damage: event.damage });
+    if (this.damageHistory.length > 1000) {
+      this.damageHistory = this.damageHistory.slice(-500);
     }
 
-    // Sync hero Y
+    // Update per-lane damage label
     const lane = this.gameController.getHeroLane();
-    const targetY = LANES[lane].y;
-    if (Math.abs(this.heroSprite.y - targetY) > 1 && !this.tweens.isTweening(this.heroSprite)) {
-      this.heroSprite.y = targetY;
+    const label = this.dummyLabels.get(lane);
+    if (label) {
+      const current = parseInt(label.text.replace(/[^0-9]/g, '') || '0', 10);
+      label.setText(`DMG: ${this.formatNumber(current + event.damage)}`);
     }
-
-    // Update DPS
-    this.updateDPS(time);
   }
 
   // =============================================
@@ -355,7 +288,7 @@ export class PracticeWorld extends BaseGameWorld {
   }
 
   protected updateHUD(): void {
-    // Practice HUD is updated in the custom update loop (updateDPS)
+    this.updateDPS(this.lastUpdateTime);
   }
 
   private createStatsDisplay(): void {
@@ -471,9 +404,8 @@ export class PracticeWorld extends BaseGameWorld {
     this.augmentPanel = this.add.container(0, 0);
     this.augmentPanel.setDepth(100);
 
-    const heroType = this.gameController.getHeroType();
-    const heroName = heroType === 'knight' ? 'Knight' : 'Archer';
-    const title = this.add.text(140, 15, `Practice Mode (${heroName})`, {
+    const renderConfig = getHeroRenderConfig(this.gameController.getHeroType());
+    const title = this.add.text(140, 15, `Practice Mode (${renderConfig.displayName})`, {
       font: 'bold 18px NeoDGM', color: '#ffffff',
     });
     title.setOrigin(0.5, 0);
@@ -828,12 +760,12 @@ export class PracticeWorld extends BaseGameWorld {
 
     this.createButtonPractice(x, LANES['top'].y, '\u25b2', () => {
       this.gameController.moveHeroUp();
-      this.animateHeroMovePractice();
+      this.animateHeroMove();
     }, 50, 50);
 
     this.createButtonPractice(x, LANES['bottom'].y, '\u25bc', () => {
       this.gameController.moveHeroDown();
-      this.animateHeroMovePractice();
+      this.animateHeroMove();
     }, 50, 50);
   }
 
