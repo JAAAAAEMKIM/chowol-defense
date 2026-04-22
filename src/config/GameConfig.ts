@@ -5,6 +5,7 @@ import { GAME_CONFIG } from './Constants';
 
 import BootScene from '../scenes/BootScene';
 import MenuScene from '../scenes/MenuScene';
+import { StoryScene } from '../presentation/story/StoryScene';
 import HeroSelectScene from '../scenes/HeroSelectScene';
 import GameOverScene from '../scenes/GameOverScene';
 import { GameWorld } from '../presentation/GameWorld';
@@ -27,7 +28,7 @@ export const phaserConfig: Phaser.Types.Core.GameConfig = {
       debug: import.meta.env.DEV,
     },
   },
-  scene: [BootScene, MenuScene, HeroSelectScene, GameWorld, GameOverScene, PracticeWorld],
+  scene: [BootScene, MenuScene, StoryScene, HeroSelectScene, GameWorld, GameOverScene, PracticeWorld],
   render: {
     pixelArt: false,
     antialias: true,
