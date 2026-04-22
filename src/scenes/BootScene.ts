@@ -481,7 +481,7 @@ export default class BootScene extends Phaser.Scene {
       });
       this.anims.create({
         key: 'bandit_death',
-        frames: this.anims.generateFrameNumbers('bandit_death', { start: 0, end: 7 }),
+        frames: this.anims.generateFrameNumbers('bandit_death', { start: 0, end: 5 }),
         frameRate: 10, repeat: 0,
       });
     }

@@ -645,16 +645,20 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   // ENEMY SPAWN
   // =============================================
 
-  protected onEnemySpawned(event: { enemyId: string; enemyType: string; isElite: boolean; x: number; y: number }): void {
+  protected onEnemySpawned(event: { enemyId: string; enemyType: string; isElite: boolean; x: number; y: number; lane?: Lane }): void {
     const enemyConfig = getEnemyRenderConfig(event.enemyType);
     const runKey = enemyConfig.runTexture;
     const fallbackKey = `enemy_${event.enemyType}`;
     const textureKey = this.textures.exists(runKey) ? runKey : (this.textures.exists(fallbackKey) ? fallbackKey : 'enemy_basic_run');
 
-    const sprite = this.add.sprite(event.x, event.y, textureKey);
+    // State-machine enemies use origin(0.5, 1.0) + visual lane center so feet land at lane center.
+    const useStateMachine = !!enemyConfig.stateMachine;
+    const displayY = useStateMachine && event.lane ? this.getLaneFootY(event.lane) : event.y;
+
+    const sprite = this.add.sprite(event.x, displayY, textureKey);
     sprite.setDepth(5);
     sprite.setFlipX(true);
-    sprite.setOrigin(0.5, 0.75);
+    sprite.setOrigin(0.5, useStateMachine ? 1.0 : 0.75);
 
     // Use config scale for animated sprites, 3x for fallback
     const useAnimated = this.textures.exists(runKey);
@@ -915,7 +919,8 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       // Position sync (model handles knockback during 'attacked').
       const pos = enemy.getPosition();
       sprite.x = pos.x;
-      sprite.y = pos.y;
+      // State-machine enemies: override Y to visual lane center (feet-aligned).
+      sprite.y = config?.stateMachine ? this.getLaneFootY(enemy.getLane()) : pos.y;
 
       // State-machine enemies: drive animation by current animState + blink in dying phase 2.
       if (config?.stateMachine) {
@@ -944,8 +949,22 @@ export abstract class BaseGameWorld extends Phaser.Scene {
           isElite: enemy.isElite,
           x: pos.x,
           y: pos.y,
+          lane: enemy.getLane(),
         });
       }
+    }
+  }
+
+  /** Visual lane foot-Y: centers between the lane's drawn divider lines so the
+   *  sprite's feet (origin at bottom) align with the middle of the visible lane.
+   *  Used for state-machine enemies to decouple render from the model's LANE_Y
+   *  (which doesn't match the visual divider positioning). */
+  protected getLaneFootY(lane: Lane): number {
+    const div = LAYOUT.GAME_AREA_PX / 6;  // divider offset used in createLanes
+    switch (lane) {
+      case 'top':    return (LAYOUT.GAME_AREA_START_Y + LANES.top.y + div) / 2;
+      case 'mid':    return (LANES.top.y + div + LANES.mid.y + div) / 2;
+      case 'bottom': return (LANES.mid.y + div + LAYOUT.GAME_AREA_START_Y + LAYOUT.GAME_AREA_PX) / 2;
     }
   }
 
@@ -984,7 +1003,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     }
   }
 
-  protected updateEnemyHealthBar(id: string, hp: number, maxHp: number, x: number, y: number, isElite: boolean): void {
+  protected updateEnemyHealthBar(id: string, hp: number, maxHp: number, x: number, _y: number, isElite: boolean): void {
     const bar = this.enemyHealthBars.get(id);
     if (!bar) return;
 
@@ -993,8 +1012,12 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     const barHeight = 5;
     const bx = x - barWidth / 2;
     const sprite = this.enemySprites.get(id);
-    const spriteHeight = sprite ? sprite.displayHeight : 35;
-    const by = y - spriteHeight * 0.75 - 5;
+    // Anchor the bar above the sprite's top edge regardless of origin setting.
+    // sprite top = sprite.y - displayHeight * originY (applies to 0.75 and 1.0).
+    const topY = sprite
+      ? sprite.y - sprite.displayHeight * sprite.originY
+      : _y - 26;  // fallback (~old behavior)
+    const by = topY - barHeight - 5;
 
     bar.fillStyle(0x333333, 0.8);
     bar.fillRect(bx, by, barWidth, barHeight);

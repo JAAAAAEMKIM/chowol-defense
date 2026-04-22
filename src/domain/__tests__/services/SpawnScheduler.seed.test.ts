@@ -99,7 +99,7 @@ describe('SpawnScheduler Seed Events', () => {
     const ms = msAt(7, 6);
     expect(scheduler.isElite(ms, () => 0.99)).toBe(true);
     const type = scheduler.getEnemyType(ms, () => Math.random());
-    expect(['basic', 'rush', 'tank', 'split', 'shifter', 'berserker', 'phantom', 'reflector', 'tunneler']).toContain(type);
+    expect(['basic', 'rush', 'tank', 'split', 'shifter', 'berserker', 'phantom', 'reflector', 'tunneler', 'archer', 'thrower']).toContain(type);
   });
 
   describe('§5 Rush 스웜 스폰 간격 ×0.5', () => {

@@ -48,7 +48,7 @@ export const ENEMY_RENDER_CONFIGS: Record<string, EnemyRenderConfig> = {
   basic: {
     runTexture: 'bandit_walk',
     idleTexture: 'bandit_idle',
-    scale: 2.5,
+    scale: 1.25,
     stateMachine: {
       idleKey: 'bandit_idle',
       walkKey: 'bandit_walk',
