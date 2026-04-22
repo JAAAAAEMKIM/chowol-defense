@@ -4,7 +4,7 @@ import { EnemyModel } from '../../models/EnemyModel';
 import { BasicBehavior } from '../../behaviors/BasicBehavior';
 import { ArcherBehavior } from '../../behaviors/ArcherBehavior';
 import { ThrowerBehavior } from '../../behaviors/ThrowerBehavior';
-import { ENEMY_STATE, RANGED_ENEMY_MECHANICS } from '../../constants/BalanceConstants';
+import { ENEMY_STATE, RANGED_ENEMY_MECHANICS, HERO_ATTACK } from '../../constants/BalanceConstants';
 
 /** GDD §4.7 integration: damage → attacked → dying → despawn flow. */
 describe('Enemy state machine integration', () => {
@@ -27,15 +27,22 @@ describe('Enemy state machine integration', () => {
     return model;
   }
 
-  // Knight attack speed 0.8 → 1250ms interval. First tick ≥1250ms guarantees one hit.
-  const FIRST_HIT_MS = 1300;
+  // Knight: 1250ms attack interval + HERO_ATTACK.windupMs for damage to actually apply.
+  const FIRST_HIT_MS = 1300;                                // starts hero windup
+  const WINDUP_RESOLVE_MS = HERO_ATTACK.windupMs + 50;      // resolves the windup
+
+  /** Trigger one full hero hit (windup start + resolve). */
+  function triggerHeroHit() {
+    controller.tick(FIRST_HIT_MS);
+    controller.tick(WINDUP_RESOLVE_MS);
+  }
 
   describe('dying despawn delay (§4.7)', () => {
     it('keeps enemy in map during dying state', () => {
       const m = injectEnemy('e1', 1, 200);
       expect(controller.getEnemyCount()).toBe(1);
 
-      controller.tick(FIRST_HIT_MS);
+      triggerHeroHit();
       expect(m.isDying()).toBe(true);
       // Still in map during 2000ms death phase.
       expect(controller.getEnemyCount()).toBe(1);
@@ -43,7 +50,7 @@ describe('Enemy state machine integration', () => {
 
     it('removes enemy after dyingTotalDurationMs', () => {
       injectEnemy('e1', 1, 200);
-      controller.tick(FIRST_HIT_MS);
+      triggerHeroHit();
       expect(controller.getEnemyCount()).toBe(1);
 
       // Advance past dying duration (2000ms + margin).
@@ -53,7 +60,7 @@ describe('Enemy state machine integration', () => {
 
     it('dying enemy is not re-targeted by hero', () => {
       const m = injectEnemy('e1', 1, 200);
-      controller.tick(FIRST_HIT_MS);
+      triggerHeroHit();
       expect(m.isDying()).toBe(true);
 
       // Multiple further ticks shouldn't produce extra kill events for same enemy.
@@ -114,10 +121,11 @@ describe('Enemy state machine integration', () => {
       const gate = controller.getGate();
       const hpBefore = gate.getHp();
 
-      // First hero auto-attack (1300ms) — enemy is hit during its windup, attack cancels.
-      controller.tick(1300);
+      // Hero windup starts + resolves; during resolve, enemy gets hit and its
+      // own attacking-state pending damage is cancelled.
+      triggerHeroHit();
       expect(m.getAnimState()).toBe('attacked');
-      // Advance past where windup would have ended — no gate damage should occur.
+      // Advance past where enemy's windup would have ended — no gate damage.
       controller.tick(ENEMY_STATE.attackWindupMs + 500);
       expect(gate.getHp()).toBe(hpBefore);
     });
@@ -126,7 +134,7 @@ describe('Enemy state machine integration', () => {
   describe('attacked knockback', () => {
     it('enters attacked state on damage', () => {
       const m = injectEnemy('e1', 5000, 200);  // high HP so it survives the hit
-      controller.tick(FIRST_HIT_MS);
+      triggerHeroHit();
       expect(m.getAnimState()).toBe('attacked');
       expect(m.isAlive()).toBe(true);
     });
@@ -135,7 +143,7 @@ describe('Enemy state machine integration', () => {
       const m = injectEnemy('e1', 5000, 200);
       const startX = m.getPosition().x;
 
-      controller.tick(FIRST_HIT_MS);
+      triggerHeroHit();
       // Advance past knockback duration (100ms + margin).
       controller.tick(ENEMY_STATE.knockbackDurationMs + 20);
 
@@ -146,7 +154,7 @@ describe('Enemy state machine integration', () => {
     it('attacked state expires back to walking after staggerDuration', () => {
       const m = injectEnemy('e1', 5000, 200);
 
-      controller.tick(FIRST_HIT_MS);  // damage → attacked
+      triggerHeroHit();  // hero windup → damage → attacked
       expect(m.getAnimState()).toBe('attacked');
 
       // Advance past stagger duration (400ms + margin).

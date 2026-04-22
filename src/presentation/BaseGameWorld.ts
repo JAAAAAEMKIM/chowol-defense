@@ -23,6 +23,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   protected heroSprite!: Phaser.GameObjects.Sprite;
   protected enemySprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
   protected enemyProjectileSprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  protected heroProjectileSprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
   protected enemyHealthBars: Map<string, Phaser.GameObjects.Graphics> = new Map();
 
   // Wall
@@ -65,6 +66,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     this.processEvents(result.events);
     this.syncEnemies();
     this.syncEnemyProjectiles();
+    this.syncHeroProjectiles();
     this.syncHero();
     this.updateHUD();
     this.updateWallVisual();
@@ -588,6 +590,12 @@ export abstract class BaseGameWorld extends Phaser.Scene {
         case 'enemy_projectile_expired':
           this.onEnemyProjectileEnded(event.projectileId);
           break;
+        case 'hero_projectile_spawned':
+          this.onHeroProjectileSpawned(event);
+          break;
+        case 'hero_projectile_hit':
+          this.onHeroProjectileHit(event);
+          break;
         default:
           this.onGameEvent(event);
           break;
@@ -615,6 +623,57 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 0.6 });
     sprite.destroy();
     this.enemyProjectileSprites.delete(projectileId);
+  }
+
+  // =============================================
+  // HERO PROJECTILES (freeze ball for bride)
+  // =============================================
+
+  protected onHeroProjectileSpawned(event: { projectileId: string; x: number; y: number }): void {
+    const texKey = this.textures.exists('freeze_ball') ? 'freeze_ball' : 'arrow';
+    const sprite = this.add.sprite(event.x, event.y, texKey);
+    sprite.setDepth(7);
+    sprite.setScale(1.0);
+    if (this.anims.exists('freeze_ball_fly')) {
+      sprite.play('freeze_ball_fly');
+    }
+    this.heroProjectileSprites.set(event.projectileId, sprite);
+  }
+
+  protected onHeroProjectileHit(event: { projectileId: string; x: number; y: number }): void {
+    const sprite = this.heroProjectileSprites.get(event.projectileId);
+    if (sprite) {
+      sprite.destroy();
+      this.heroProjectileSprites.delete(event.projectileId);
+    }
+    // Play freeze impact burst at target position.
+    if (this.anims.exists('freeze_impact_burst')) {
+      const impact = this.add.sprite(event.x, event.y, 'freeze_impact');
+      impact.setDepth(8);
+      impact.setScale(1.2);
+      impact.play('freeze_impact_burst');
+      impact.once('animationcomplete', () => impact.destroy());
+    } else {
+      this.effectSystem.showImpact(event.x, event.y, { scale: 0.8 });
+    }
+  }
+
+  protected syncHeroProjectiles(): void {
+    const projectiles = this.gameController.getHeroProjectiles();
+    const live = new Set(projectiles.map(p => p.id));
+    for (const p of projectiles) {
+      const sprite = this.heroProjectileSprites.get(p.id);
+      if (sprite) {
+        sprite.x = p.x;
+        sprite.y = p.y;
+      }
+    }
+    for (const [id, sprite] of this.heroProjectileSprites) {
+      if (!live.has(id)) {
+        sprite.destroy();
+        this.heroProjectileSprites.delete(id);
+      }
+    }
   }
 
   protected syncEnemyProjectiles(): void {
@@ -1078,5 +1137,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     this.enemyHealthBars.clear();
     this.enemyProjectileSprites.forEach(s => s.destroy());
     this.enemyProjectileSprites.clear();
+    this.heroProjectileSprites.forEach(s => s.destroy());
+    this.heroProjectileSprites.clear();
   }
 }

@@ -9,7 +9,7 @@ import { XPLevelService } from './XPLevelService';
 import { ScoreService } from './ScoreService';
 import { AugmentService } from './AugmentService';
 import { AugmentEffectProcessor } from './AugmentEffectProcessor';
-import { GATE, LAYOUT } from '../constants/BalanceConstants';
+import { GATE, LAYOUT, HERO_ATTACK, HERO_CONFIGS } from '../constants/BalanceConstants';
 import type { AttackModifiers } from './AugmentEffectProcessor';
 import { CombatPipeline } from '../combat/CombatPipeline';
 import type { DamageContext } from '../combat/IDamageModifier';
@@ -51,7 +51,9 @@ export type GameEvent =
   | { type: 'turret_attack'; turretId: string; damage: number; targetPosition: { x: number; y: number } }
   | { type: 'enemy_projectile_spawned'; projectileId: string; fromEnemyId: string; x: number; y: number; speed: number; damage: number; lane: Lane }
   | { type: 'enemy_projectile_expired'; projectileId: string }
-  | { type: 'enemy_projectile_hit_gate'; projectileId: string; damage: number };
+  | { type: 'enemy_projectile_hit_gate'; projectileId: string; damage: number }
+  | { type: 'hero_projectile_spawned'; projectileId: string; targetId: string; x: number; y: number; speed: number; damage: number; lane: Lane }
+  | { type: 'hero_projectile_hit'; projectileId: string; targetId: string; x: number; y: number };
 
 // §4.6: Lightweight enemy-side projectile. Flies toward the gate and applies damage
 // on contact with wallX (or despawns offscreen).
@@ -63,6 +65,28 @@ interface EnemyProjectile {
   damage: number;
   lane: Lane;
   fromEnemyId: string;
+}
+
+// Hero-side projectile (ranged basic attack). Homes on a specific target.
+interface HeroProjectile {
+  id: string;
+  x: number;
+  y: number;
+  speed: number;
+  damage: number;
+  isCrit: boolean;
+  targetId: string;
+  lane: Lane;
+}
+
+// Pending hero attack (windup state between "attack start" and "damage applied").
+interface PendingHeroAttack {
+  targetId: string;
+  damage: number;
+  isCrit: boolean;
+  applyAtMs: number;         // elapsedMs when damage/projectile resolves
+  kind: 'melee' | 'ranged';
+  lane: Lane;
 }
 
 export interface TickResult {
@@ -112,7 +136,9 @@ export class GameController {
   private augmentProcessor: AugmentEffectProcessor;
 
   private enemyProjectiles: Map<string, EnemyProjectile> = new Map();
+  private heroProjectiles: Map<string, HeroProjectile> = new Map();
   private nextProjectileId: number = 0;
+  private pendingHeroAttack: PendingHeroAttack | null = null;
 
   private elapsedMs: number = 0;
   private lastSpawnMs: number = 0;
@@ -186,6 +212,7 @@ export class GameController {
   getHeroLane(): Lane { return this.hero.getLane(); }
   getEnemies(): EnemyModel[] { return Array.from(this.enemies.values()).map(e => e.model); }
   getEnemyProjectiles(): ReadonlyArray<Readonly<EnemyProjectile>> { return Array.from(this.enemyProjectiles.values()); }
+  getHeroProjectiles(): ReadonlyArray<Readonly<HeroProjectile>> { return Array.from(this.heroProjectiles.values()); }
   getHero(): HeroModel { return this.hero; }
   getGate(): GateModel { return this.gate; }
   getAugmentService(): AugmentService { return this.augmentService; }
@@ -305,7 +332,10 @@ export class GameController {
     // 3.5 Tick enemy projectiles (ranged attacks in flight)
     this.processEnemyProjectiles(deltaMs, events);
 
-    // 4. Hero auto-attack
+    // 3.6 Tick hero projectiles (bride freeze balls)
+    this.processHeroProjectiles(deltaMs, events);
+
+    // 4. Hero auto-attack (windup + resolve)
     this.processHeroAttack(events);
 
     // 5. Check game over (skip in practice mode)
@@ -674,8 +704,15 @@ export class GameController {
   }
 
   private processHeroAttack(events: GameEvent[]): void {
+    // 1) Resolve any pending windup whose delay has elapsed.
+    if (this.pendingHeroAttack && this.elapsedMs >= this.pendingHeroAttack.applyAtMs) {
+      this.resolvePendingHeroAttack(events);
+    }
+
+    // 2) Start a new windup if the basic-attack cooldown is ready and no pending attack.
     const attackInterval = this.hero.getAttackInterval();
     if (this.elapsedMs - this.lastAttackMs < attackInterval) return;
+    if (this.pendingHeroAttack) return;
 
     const heroLane = this.hero.getLane();
     const heroStats = this.hero.getStats();
@@ -697,45 +734,123 @@ export class GameController {
       momentumStacks: this.augmentProcessor.getBaseMomentumStacks(),
     });
 
+    const attackType = HERO_CONFIGS[this.hero.heroType].attackType;
+    const kind: 'melee' | 'ranged' = attackType === 'ranged_single' ? 'ranged' : 'melee';
+
+    this.pendingHeroAttack = {
+      targetId: nearest.id,
+      damage: result.damage,
+      isCrit: result.isCrit,
+      applyAtMs: this.elapsedMs + HERO_ATTACK.windupMs,
+      kind,
+      lane: heroLane,
+    };
+    // Emit attack event at windup START — presentation plays the attack animation.
+    events.push({ type: 'hero_attack', targetId: nearest.id });
+  }
+
+  private resolvePendingHeroAttack(events: GameEvent[]): void {
+    const p = this.pendingHeroAttack;
+    if (!p) return;
+    this.pendingHeroAttack = null;
+
+    // Target may have died or been despawned during windup — abort gracefully.
+    const entry = this.enemies.get(p.targetId);
+    if (!entry || !entry.model.isTargetable()) return;
+
+    if (p.kind === 'ranged') {
+      // Spawn a homing projectile from hero position; damage applies on hit.
+      const heroX = LAYOUT.wallX + LAYOUT.heroXOffset;
+      const LANE_Y: Record<Lane, number> = { top: 300, mid: 468, bottom: 636 };
+      const pid = `hproj_${this.nextProjectileId++}`;
+      this.heroProjectiles.set(pid, {
+        id: pid,
+        x: heroX, y: LANE_Y[p.lane],
+        speed: HERO_ATTACK.rangedProjectileSpeed,
+        damage: p.damage,
+        isCrit: p.isCrit,
+        targetId: p.targetId,
+        lane: p.lane,
+      });
+      events.push({
+        type: 'hero_projectile_spawned', projectileId: pid, targetId: p.targetId,
+        x: heroX, y: LANE_Y[p.lane], speed: HERO_ATTACK.rangedProjectileSpeed,
+        damage: p.damage, lane: p.lane,
+      });
+      return;
+    }
+
+    // Melee: apply damage + AoE immediately at windup end.
+    const nearest = { id: p.targetId, model: entry.model };
     const attackMods = this.augmentProcessor.getAttackModifiers();
+    const reflected = this.applyDamageToTarget(nearest, p.damage, p.isCrit, events);
+    if (reflected) return;
 
-    const reflected = this.applyDamageToTarget(nearest, result.damage, result.isCrit, events);
-    if (!reflected) {
-      this.applyAttackAugmentEffects(nearest, attackMods, result.damage, heroLane, events);
-      this.processTargetReactions(nearest, result.damage, events);
+    this.applyAttackAugmentEffects(nearest, attackMods, p.damage, p.lane, events);
+    this.processTargetReactions(nearest, p.damage, events);
 
-      // AoE: hit enemies near the primary target in the same lane
-      const aoeRadius = this.hero.getAoeRadius();
-      if (aoeRadius > 0) {
-        const primaryX = nearest.model.getPosition().x;
-        for (const [otherId, otherEntry] of this.getEnemiesInLane(heroLane)) {
-          if (otherId === nearest.id) continue;
-          if (!otherEntry.model.isTargetable()) continue;
-          const otherX = otherEntry.model.getPosition().x;
-          if (Math.abs(otherX - primaryX) <= aoeRadius) {
-            otherEntry.model.takeDamage(result.damage);
-            this.totalDamageDealt += result.damage;
-            events.push({
-              type: 'enemy_damaged',
-              enemyId: otherId,
-              damage: result.damage,
-              isCrit: result.isCrit,
-              remainingHp: otherEntry.model.getHp(),
-            });
-            if (!otherEntry.model.isAlive()) {
-              this.processKill(otherEntry.model, events);
-              this.beginDyingFor(otherId, events);
-            }
-          }
+    // AoE same-lane splash.
+    const aoeRadius = this.hero.getAoeRadius();
+    if (aoeRadius > 0) {
+      const primaryX = nearest.model.getPosition().x;
+      for (const [otherId, otherEntry] of this.getEnemiesInLane(p.lane)) {
+        if (otherId === nearest.id) continue;
+        if (!otherEntry.model.isTargetable()) continue;
+        if (Math.abs(otherEntry.model.getPosition().x - primaryX) > aoeRadius) continue;
+        otherEntry.model.takeDamage(p.damage);
+        this.totalDamageDealt += p.damage;
+        events.push({
+          type: 'enemy_damaged', enemyId: otherId, damage: p.damage, isCrit: p.isCrit,
+          remainingHp: otherEntry.model.getHp(),
+        });
+        if (!otherEntry.model.isAlive()) {
+          this.processKill(otherEntry.model, events);
+          this.beginDyingFor(otherId, events);
         }
       }
-
-      // Check kill — §4.7 dying state (fires onDeath + 2000ms despawn delay).
-      if (!nearest.model.isAlive()) {
-        this.processKill(nearest.model, events);
-        this.beginDyingFor(nearest.id, events);
-      }
     }
+
+    if (!nearest.model.isAlive()) {
+      this.processKill(nearest.model, events);
+      this.beginDyingFor(nearest.id, events);
+    }
+  }
+
+  /** Tick hero projectiles — home on target, damage + impact on contact. */
+  private processHeroProjectiles(deltaMs: number, events: GameEvent[]): void {
+    const toRemove: string[] = [];
+    for (const [pid, proj] of this.heroProjectiles) {
+      const targetEntry = this.enemies.get(proj.targetId);
+      if (!targetEntry || !targetEntry.model.isTargetable()) {
+        toRemove.push(pid);
+        continue;
+      }
+      const tpos = targetEntry.model.getPosition();
+      const dx = tpos.x - proj.x;
+      const dy = tpos.y - proj.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const step = (proj.speed * deltaMs) / 1000;
+      if (dist <= step + 10) {
+        // Contact — apply damage to target + AoE (if hero has any) + emit hit event.
+        const nearest = { id: proj.targetId, model: targetEntry.model };
+        const reflected = this.applyDamageToTarget(nearest, proj.damage, proj.isCrit, events);
+        if (!reflected) {
+          this.applyAttackAugmentEffects(nearest, this.augmentProcessor.getAttackModifiers(), proj.damage, proj.lane, events);
+          this.processTargetReactions(nearest, proj.damage, events);
+          if (!nearest.model.isAlive()) {
+            this.processKill(nearest.model, events);
+            this.beginDyingFor(nearest.id, events);
+          }
+        }
+        events.push({ type: 'hero_projectile_hit', projectileId: pid, targetId: proj.targetId, x: tpos.x, y: tpos.y });
+        toRemove.push(pid);
+        continue;
+      }
+      // Move toward target.
+      proj.x += (dx / dist) * step;
+      proj.y += (dy / dist) * step;
+    }
+    for (const pid of toRemove) this.heroProjectiles.delete(pid);
   }
 
   private findNearestTarget(heroLane: Lane, heroX: number, range: number): { id: string; model: EnemyModel } | null {

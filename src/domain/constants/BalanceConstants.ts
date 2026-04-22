@@ -220,6 +220,13 @@ export const ANIM = {
   defaultAnimFrames: 4,
 } as const;
 
+// === 영웅 공격 windup — 적 상태 시스템과 parity (400ms 애니 끝에 데미지/투사체) ===
+
+export const HERO_ATTACK = {
+  windupMs: 300,                  // 공격 애니 지속시간 (damage/projectile 지연)
+  rangedProjectileSpeed: 700,     // 신부 투사체 속도 (px/s), 적보다 빠름
+} as const;
+
 // === 적 상태 시스템 — GDD §4.7 ===
 
 export const ENEMY_STATE = {

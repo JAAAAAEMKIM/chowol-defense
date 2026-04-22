@@ -96,6 +96,11 @@ export default class BootScene extends Phaser.Scene {
       frameHeight: 192,
     });
 
+    // Freeze Ball + Impact (LF2 Effects) — bride ranged projectile
+    const lf2FxPath = 'assets/sprites/effects/lf2';
+    this.load.spritesheet('freeze_ball',   `${lf2FxPath}/freeze_ball.png`,   { frameWidth: 92, frameHeight: 66 });
+    this.load.spritesheet('freeze_impact', `${lf2FxPath}/freeze_impact.png`, { frameWidth: 92, frameHeight: 79 });
+
     // Bandit (LF2) — 5 animation spritesheets, 80×80 cells (GDD §4.7 state machine sprites)
     const banditPath = `assets/sprites/lf2/bandit`;
     this.load.spritesheet('bandit_idle',     `${banditPath}/idle.png`,     { frameWidth: 80, frameHeight: 80 });
@@ -441,6 +446,22 @@ export default class BootScene extends Phaser.Scene {
         key: 'archer_shoot',
         frames: this.anims.generateFrameNumbers('archer_shoot', { start: 0, end: 7 }),  // 8 frames (reordered per GDD)
         frameRate: 12, repeat: 0,
+      });
+    }
+
+    // Freeze ball projectile (loop) + impact (one-shot)
+    if (this.textures.exists('freeze_ball')) {
+      this.anims.create({
+        key: 'freeze_ball_fly',
+        frames: this.anims.generateFrameNumbers('freeze_ball', { start: 0, end: 3 }),
+        frameRate: 12, repeat: -1,
+      });
+    }
+    if (this.textures.exists('freeze_impact')) {
+      this.anims.create({
+        key: 'freeze_impact_burst',
+        frames: this.anims.generateFrameNumbers('freeze_impact', { start: 0, end: 3 }),
+        frameRate: 15, repeat: 0,
       });
     }
 
