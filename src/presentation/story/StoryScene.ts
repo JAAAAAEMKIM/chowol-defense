@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { StoryPlayer } from '../../domain/story/StoryPlayer';
+import type { StoryState } from '../../domain/story/StoryPlayer';
 import { INTRO_SCRIPT } from '../../domain/story/StoryScript';
 import type { StoryScript } from '../../domain/story/StoryNode';
 import { STORY_CONSTANTS } from '../../config/StoryConstants';
@@ -7,6 +8,8 @@ import { DialogBox } from './DialogBox';
 import { ChoiceBox } from './ChoiceBox';
 import { ObjectiveModal } from './ObjectiveModal';
 import { SkipButton } from './SkipButton';
+import { deriveUIActions } from './StorySceneController';
+import type { UIAction, StoryViewSnapshot } from './StorySceneController';
 
 // 스크립트 레지스트리 (MVP 는 intro 1종)
 const SCRIPTS: Record<string, StoryScript> = {
@@ -24,9 +27,7 @@ export class StoryScene extends Phaser.Scene {
   private objective!: ObjectiveModal;
   private skip!: SkipButton;
   private unsubscribe?: () => void;
-  private lastPhase: string = '';
-  private lastNodeId: string = '';
-  private lastLineIndex: number = -1;
+  private prevState: StoryState | null = null;
   private completed = false;
 
   constructor() {
@@ -37,13 +38,10 @@ export class StoryScene extends Phaser.Scene {
     const script = SCRIPTS[data.scriptId ?? 'intro'] ?? INTRO_SCRIPT;
     this.player = new StoryPlayer(script);
     this.completed = false;
-    this.lastPhase = '';
-    this.lastNodeId = '';
-    this.lastLineIndex = -1;
+    this.prevState = null;
   }
 
   create() {
-    // 배경: 단색
     this.cameras.main.setBackgroundColor('#1a1a2e');
 
     // 컴포넌트 인스턴스화
@@ -60,16 +58,15 @@ export class StoryScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ENTER', () => this.handleAdvance());
     this.input.keyboard?.on('keydown-UP',    () => this.player.moveCursor(-1));
     this.input.keyboard?.on('keydown-DOWN',  () => this.player.moveCursor(1));
-    // ESC 는 SkipButton 내부에서 처리
 
-    // 빈 공간 클릭 = advance (ChoiceBox 옵션 클릭은 따로 처리되어 우선)
+    // 빈 공간 클릭 = advance (ChoiceBox 옵션 클릭은 우선 처리됨)
     this.input.on('pointerdown', () => this.handleAdvance());
 
     // 플레이어 상태 구독
-    this.unsubscribe = this.player.subscribe(() => this.onStateChange());
+    this.unsubscribe = this.player.subscribe(() => this.render());
 
     // 초기 렌더
-    this.onStateChange();
+    this.render();
   }
 
   update(_time: number, deltaMs: number) {
@@ -97,14 +94,11 @@ export class StoryScene extends Phaser.Scene {
 
   private handleAdvance() {
     const state = this.player.getState();
-    if (state.phase === 'typing') {
-      this.player.advance(); // skip typing
-    } else if (state.phase === 'waiting') {
+    if (state.phase === 'typing' || state.phase === 'waiting') {
       this.player.advance();
     } else if (state.phase === 'choosing') {
       this.player.confirmChoice();
     } else if (state.phase === 'objective') {
-      // Enter/Space 로도 넘어가게
       this.player.advance();
     }
   }
@@ -113,66 +107,67 @@ export class StoryScene extends Phaser.Scene {
     this.player.skipAll();
   }
 
-  // ========== State change handler ==========
+  // ========== Pure state → UI ==========
 
-  private onStateChange() {
+  private render() {
     if (this.completed) return;
     const state = this.player.getState();
+    const view: StoryViewSnapshot = {
+      visibleText: this.player.getVisibleLineText(),
+      currentLine: this.player.getCurrentLine(),
+      choiceOptions: this.player.getChoiceOptions(),
+      choicePrompt: this.player.getChoicePrompt(),
+      objective: this.player.getObjective(),
+    };
+    const actions = deriveUIActions(state, this.prevState, view);
+    for (const action of actions) {
+      this.applyAction(action);
+    }
+    this.prevState = { ...state };
+  }
 
-    switch (state.phase) {
-      case 'typing':
-      case 'waiting':
-        if (state.nodeId !== this.lastNodeId || state.lineIndex !== this.lastLineIndex) {
-          const line = this.player.getCurrentLine();
-          if (line) {
-            this.dialog.beginLine(line);
-          }
-          this.lastNodeId = state.nodeId;
-          this.lastLineIndex = state.lineIndex;
-        }
-        this.dialog.renderVisibleText(this.player.getVisibleLineText());
-        if (state.phase === 'waiting') {
-          this.dialog.showContinueIndicator();
-        } else {
-          this.dialog.hideContinueIndicator();
-        }
+  private applyAction(action: UIAction) {
+    switch (action.type) {
+      case 'dialog.show':
+        this.dialog.show();
+        break;
+      case 'dialog.hide':
+        this.dialog.hide();
+        break;
+      case 'dialog.beginLine':
+        this.dialog.beginLine(action.line);
+        break;
+      case 'dialog.setText':
+        this.dialog.renderVisibleText(action.text);
+        break;
+      case 'dialog.showIndicator':
+        this.dialog.showContinueIndicator();
+        break;
+      case 'dialog.hideIndicator':
+        this.dialog.hideContinueIndicator();
+        break;
+      case 'choice.show':
+        this.choice.show(action.options);
+        break;
+      case 'choice.setCursor':
+        this.choice.setCursor(action.index);
+        break;
+      case 'choice.hide':
         this.choice.hide();
+        break;
+      case 'objective.show':
+        this.objective.show(action.title, action.body, () => this.player.advance());
+        break;
+      case 'objective.hide':
         this.objective.hide();
         break;
-
-      case 'choosing': {
-        const opts = this.player.getChoiceOptions();
-        if (opts) {
-          if (this.lastPhase !== 'choosing') {
-            this.choice.show(opts);
-          }
-          this.choice.setCursor(state.cursor ?? 0);
-        }
-        break;
-      }
-
-      case 'objective': {
-        const obj = this.player.getObjective();
-        if (obj && this.lastPhase !== 'objective') {
-          this.objective.show(obj.title, obj.body, () => this.player.advance());
-        }
-        // DialogBox 이전 라인 잔존 방지 — 텍스트 비우기
-        this.dialog.renderVisibleText('');
-        this.dialog.hideContinueIndicator();
-        this.choice.hide();
-        break;
-      }
-
-      case 'done': {
+      case 'route':
         if (!this.completed) {
           this.completed = true;
-          this.routeToNext(state.doneTarget ?? 'HeroSelectScene');
+          this.routeToNext(action.target);
         }
         break;
-      }
     }
-
-    this.lastPhase = state.phase;
   }
 
   // ========== Scene routing ==========

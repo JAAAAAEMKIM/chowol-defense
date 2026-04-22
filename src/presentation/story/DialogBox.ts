@@ -98,6 +98,19 @@ export class DialogBox {
     this.indicator.setAlpha(0);
   }
 
+  /** 대화상자 전체 표시 (배경/텍스트) */
+  show(): void {
+    this.background.setVisible(true);
+    this.textObject.setVisible(true);
+  }
+
+  /** 대화상자 전체 숨김 (objective 등에서 시각적 간섭 방지). indicator 도 같이 꺼짐 */
+  hide(): void {
+    this.hideContinueIndicator();
+    this.background.setVisible(false);
+    this.textObject.setVisible(false);
+  }
+
   destroy(): void {
     if (this.indicatorTween) {
       this.indicatorTween.stop();

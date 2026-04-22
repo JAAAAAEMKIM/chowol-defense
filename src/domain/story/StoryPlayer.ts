@@ -254,6 +254,14 @@ export class StoryPlayer {
     return node.options;
   }
 
+  /** choosing phase 에서 노출할 prompt 라인 (예: "창을 연다."). 다른 phase 는 null */
+  getChoicePrompt(): StoryLine | null {
+    if (this.state.phase !== 'choosing') return null;
+    const node = this.currentNode();
+    if (node.type !== 'choice') return null;
+    return node.prompt;
+  }
+
   getObjective(): { title: string; body: string } | null {
     if (this.state.phase !== 'objective') return null;
     const node = this.currentNode();
