@@ -648,9 +648,9 @@ export class GamePhaserScene extends Phaser.Scene {
     sprite.setDepth(5);
     sprite.setFlipX(true);
 
-    // Scale: 0.525 for animated sprites, 1.5 for fallback
+    // Scale: 1.575 for animated sprites, 4.5 for fallback (3x bigger)
     const useAnimated = this.textures.exists(runKey);
-    const baseScale = useAnimated ? 0.525 : 1.5;
+    const baseScale = useAnimated ? 1.575 : 4.5;
 
     if (event.isElite) {
       sprite.setTint(COLORS.ELITE_TINT);
@@ -725,7 +725,7 @@ export class GamePhaserScene extends Phaser.Scene {
     if (this.textures.exists('arrow')) {
       const proj = this.add.sprite(heroX, heroY, 'arrow');
       proj.setDepth(20);
-      proj.setScale(0.8);
+      proj.setScale(2.4);  // 3x bigger
       const angle = Math.atan2(targetY - heroY, targetX - heroX);
       proj.setRotation(angle);
 
@@ -746,7 +746,7 @@ export class GamePhaserScene extends Phaser.Scene {
         if (this.textures.exists('spark_0')) {
           const trail = this.add.sprite(heroX, heroY, 'spark_0');
           trail.setDepth(19);
-          trail.setScale(0.3 - i * 0.05);
+          trail.setScale(0.9 - i * 0.15);  // 3x bigger
           trail.setAlpha(0.7 - i * 0.15);
           trail.setTint(0xffaa00);
 
