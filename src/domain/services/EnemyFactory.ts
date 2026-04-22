@@ -1,6 +1,11 @@
 import { EnemyModel, EnemyConfig } from '../models/EnemyModel';
 import { ScalingService } from './ScalingService';
-import { ENEMY_BASE_STATS, SPECIAL_ENEMY_BASE_STATS, LAYOUT } from '../constants/BalanceConstants';
+import {
+  ENEMY_BASE_STATS,
+  SPECIAL_ENEMY_BASE_STATS,
+  RANGED_ENEMY_BASE_STATS,
+  LAYOUT,
+} from '../constants/BalanceConstants';
 import type { EnemyType, Lane } from '../interfaces/types';
 
 // Lane Y positions (from game layout)
@@ -10,7 +15,10 @@ export class EnemyFactory {
   private nextId = 0;
 
   createEnemy(type: EnemyType | string, wave: number, lane: Lane, isElite: boolean = false): EnemyModel {
-    const baseStats = ENEMY_BASE_STATS[type] ?? SPECIAL_ENEMY_BASE_STATS[type];
+    const baseStats =
+      ENEMY_BASE_STATS[type] ??
+      SPECIAL_ENEMY_BASE_STATS[type] ??
+      RANGED_ENEMY_BASE_STATS[type];
     if (!baseStats) throw new Error(`Unknown enemy type: ${type}`);
 
     const scaled = {

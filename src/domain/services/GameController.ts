@@ -30,6 +30,8 @@ import { BerserkerBehavior } from '../behaviors/BerserkerBehavior';
 import { PhantomBehavior } from '../behaviors/PhantomBehavior';
 import { ReflectorBehavior } from '../behaviors/ReflectorBehavior';
 import { TunnelerBehavior } from '../behaviors/TunnelerBehavior';
+import { ArcherBehavior } from '../behaviors/ArcherBehavior';
+import { ThrowerBehavior } from '../behaviors/ThrowerBehavior';
 
 export type GameEvent =
   | { type: 'enemy_spawned'; enemyId: string; enemyType: EnemyType; lane: Lane; isElite: boolean; x: number; y: number }
@@ -46,7 +48,22 @@ export type GameEvent =
   | { type: 'reflect_start'; enemyId: string }
   | { type: 'reflect_end'; enemyId: string }
   | { type: 'portal_created'; enemyId: string; position: { x: number; y: number }; lane: Lane }
-  | { type: 'turret_attack'; turretId: string; damage: number; targetPosition: { x: number; y: number } };
+  | { type: 'turret_attack'; turretId: string; damage: number; targetPosition: { x: number; y: number } }
+  | { type: 'enemy_projectile_spawned'; projectileId: string; fromEnemyId: string; x: number; y: number; speed: number; damage: number; lane: Lane }
+  | { type: 'enemy_projectile_expired'; projectileId: string }
+  | { type: 'enemy_projectile_hit_gate'; projectileId: string; damage: number };
+
+// §4.6: Lightweight enemy-side projectile. Flies toward the gate and applies damage
+// on contact with wallX (or despawns offscreen).
+interface EnemyProjectile {
+  id: string;
+  x: number;
+  y: number;
+  speed: number;  // px/s (moves in -X toward gate)
+  damage: number;
+  lane: Lane;
+  fromEnemyId: string;
+}
 
 export interface TickResult {
   events: GameEvent[];
@@ -69,6 +86,8 @@ const BEHAVIORS: Record<string, new () => IEnemyBehavior> = {
   phantom: PhantomBehavior,
   reflector: ReflectorBehavior,
   tunneler: TunnelerBehavior,
+  archer: ArcherBehavior,
+  thrower: ThrowerBehavior,
 };
 
 interface EnemyEntry {
@@ -91,6 +110,9 @@ export class GameController {
   private scoreService: ScoreService;
   private augmentService: AugmentService;
   private augmentProcessor: AugmentEffectProcessor;
+
+  private enemyProjectiles: Map<string, EnemyProjectile> = new Map();
+  private nextProjectileId: number = 0;
 
   private elapsedMs: number = 0;
   private lastSpawnMs: number = 0;
@@ -163,6 +185,7 @@ export class GameController {
   getHeroType(): HeroType { return this.hero.heroType; }
   getHeroLane(): Lane { return this.hero.getLane(); }
   getEnemies(): EnemyModel[] { return Array.from(this.enemies.values()).map(e => e.model); }
+  getEnemyProjectiles(): ReadonlyArray<Readonly<EnemyProjectile>> { return Array.from(this.enemyProjectiles.values()); }
   getHero(): HeroModel { return this.hero; }
   getGate(): GateModel { return this.gate; }
   getAugmentService(): AugmentService { return this.augmentService; }
@@ -278,6 +301,9 @@ export class GameController {
 
     // 3. Tick enemies (movement + behaviors)
     this.processEnemies(deltaMs, events);
+
+    // 3.5 Tick enemy projectiles (ranged attacks in flight)
+    this.processEnemyProjectiles(deltaMs, events);
 
     // 4. Hero auto-attack
     this.processHeroAttack(events);
@@ -440,6 +466,8 @@ export class GameController {
           const pending = model.consumePendingAttack();
           if (pending?.kind === 'melee_gate') {
             this.applyGateDamage(id, pending.damage, events);
+          } else if (pending?.kind === 'ranged_projectile') {
+            this.spawnEnemyProjectile(id, pending.damage, pending.projectileSpeed, events);
           }
         }
         model.transitionToWalking();
@@ -472,6 +500,52 @@ export class GameController {
     for (const id of toRemove) {
       this.removeEnemy(id);
     }
+  }
+
+  /**
+   * §4.6: Spawn an enemy projectile at the attacker's position heading toward the gate.
+   */
+  private spawnEnemyProjectile(enemyId: string, damage: number, speed: number, events: GameEvent[]): void {
+    const entry = this.enemies.get(enemyId);
+    if (!entry) return;
+    const pos = entry.model.getPosition();
+    const pid = `eproj_${this.nextProjectileId++}`;
+    this.enemyProjectiles.set(pid, {
+      id: pid, x: pos.x, y: pos.y, speed, damage,
+      lane: entry.model.getLane(), fromEnemyId: enemyId,
+    });
+    events.push({
+      type: 'enemy_projectile_spawned',
+      projectileId: pid,
+      fromEnemyId: enemyId,
+      x: pos.x, y: pos.y, speed, damage,
+      lane: entry.model.getLane(),
+    });
+  }
+
+  /**
+   * §4.6: Tick all enemy projectiles — move toward gate, damage gate on impact,
+   * despawn when offscreen.
+   */
+  private processEnemyProjectiles(deltaMs: number, events: GameEvent[]): void {
+    const toRemove: string[] = [];
+    for (const [pid, p] of this.enemyProjectiles) {
+      p.x -= (p.speed * deltaMs) / 1000;
+      if (p.x <= LAYOUT.wallX) {
+        // Hit gate.
+        const dmg = this.gate.takeDamage(p.damage, this.gateDamageReduction);
+        if (dmg > 0) {
+          events.push({ type: 'gate_damaged', damage: dmg, remainingHp: this.gate.getHp() });
+        }
+        events.push({ type: 'enemy_projectile_hit_gate', projectileId: pid, damage: dmg });
+        toRemove.push(pid);
+      } else if (p.x > LAYOUT.width + 100) {
+        // Safety: offscreen → despawn.
+        events.push({ type: 'enemy_projectile_expired', projectileId: pid });
+        toRemove.push(pid);
+      }
+    }
+    for (const pid of toRemove) this.enemyProjectiles.delete(pid);
   }
 
   /**
@@ -538,6 +612,11 @@ export class GameController {
         const entry = this.enemies.get(id);
         if (!entry) return;
         entry.model.beginMeleeAttack(this.elapsedMs, damage);
+      },
+      beginRangedAttack: (id, damage, projectileSpeed) => {
+        const entry = this.enemies.get(id);
+        if (!entry) return;
+        entry.model.beginRangedAttack(this.elapsedMs, damage, projectileSpeed);
       },
       shiftLane: (id, toLane) => {
         const entry = this.enemies.get(id);

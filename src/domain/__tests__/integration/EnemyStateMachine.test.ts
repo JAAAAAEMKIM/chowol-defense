@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { GameController } from '../../services/GameController';
 import { EnemyModel } from '../../models/EnemyModel';
 import { BasicBehavior } from '../../behaviors/BasicBehavior';
-import { ENEMY_STATE } from '../../constants/BalanceConstants';
+import { ArcherBehavior } from '../../behaviors/ArcherBehavior';
+import { ThrowerBehavior } from '../../behaviors/ThrowerBehavior';
+import { ENEMY_STATE, RANGED_ENEMY_MECHANICS } from '../../constants/BalanceConstants';
 
 /** GDD §4.7 integration: damage → attacked → dying → despawn flow. */
 describe('Enemy state machine integration', () => {
@@ -150,6 +152,88 @@ describe('Enemy state machine integration', () => {
       // Advance past stagger duration (400ms + margin).
       controller.tick(ENEMY_STATE.staggerDurationMs + 50);
       expect(m.getAnimState()).toBe('walking');
+    });
+  });
+
+  describe('ranged enemies — Archer / Thrower (§4.6)', () => {
+    function injectArcher(id: string, hp: number, x: number): EnemyModel {
+      const model = new EnemyModel({
+        id, type: 'archer',
+        stats: { hp, speed: 0, atk: 10, atkRange: 300, xp: 12, score: 12 },
+        lane: 'mid', position: { x, y: 360 }, isElite: false,
+      });
+      controller.injectEnemyForTest(id, model, new ArcherBehavior());
+      return model;
+    }
+
+    function injectThrower(id: string, hp: number, x: number): EnemyModel {
+      const model = new EnemyModel({
+        id, type: 'thrower',
+        stats: { hp, speed: 0, atk: 18, atkRange: 350, xp: 20, score: 20 },
+        lane: 'mid', position: { x, y: 360 }, isElite: false,
+      });
+      controller.injectEnemyForTest(id, model, new ThrowerBehavior());
+      return model;
+    }
+
+    it('archer spawns a projectile at windup end', () => {
+      // Within attack range (atkRange 300, wallX 50 → threshold 350).
+      const m = injectArcher('a1', 99999, 300);
+
+      controller.tick(10);
+      expect(m.getAnimState()).toBe('attacking');
+      expect(controller.getEnemyProjectiles().length).toBe(0);
+
+      // Advance past windup.
+      controller.tick(ENEMY_STATE.attackWindupMs + 20);
+      expect(controller.getEnemyProjectiles().length).toBe(1);
+      const p = controller.getEnemyProjectiles()[0];
+      expect(p.speed).toBe(RANGED_ENEMY_MECHANICS.archer.projectileSpeed);
+      expect(p.damage).toBe(10);
+      expect(p.lane).toBe('mid');
+    });
+
+    it('thrower projectile uses thrower speed/damage', () => {
+      const m = injectThrower('t1', 99999, 300);
+      controller.tick(10);
+      controller.tick(ENEMY_STATE.attackWindupMs + 20);
+
+      const projs = controller.getEnemyProjectiles();
+      expect(projs.length).toBe(1);
+      expect(projs[0].speed).toBe(RANGED_ENEMY_MECHANICS.thrower.projectileSpeed);
+      expect(projs[0].damage).toBe(18);
+      expect(m.getAnimState()).toBe('walking');  // back to walking after windup
+    });
+
+    it('projectile moves toward gate and damages it on impact', () => {
+      injectArcher('a1', 99999, 300);
+      controller.tick(10);
+      controller.tick(ENEMY_STATE.attackWindupMs + 20);
+
+      const projs = controller.getEnemyProjectiles();
+      expect(projs.length).toBe(1);
+
+      const gateHpBefore = controller.getGateHp();
+      // Advance far more than enough for projectile to reach gate (wallX=50, distance ~250, speed 400 → ~650ms).
+      controller.tick(1000);
+
+      expect(controller.getEnemyProjectiles().length).toBe(0);
+      expect(controller.getGateHp()).toBeLessThan(gateHpBefore);
+    });
+
+    it('archer fires repeatedly on cooldown (1500ms total)', () => {
+      injectArcher('a1', 99999, 300);
+      let totalSpawns = 0;
+
+      // Count projectile_spawned events over 3.5 seconds: ~2 attacks expected
+      // (first at ~400ms windup, second starts at ~1500ms cooldown + 400ms windup = ~1900ms, etc).
+      for (let i = 0; i < 35; i++) {
+        const r = controller.tick(100);
+        totalSpawns += r.events.filter(e => e.type === 'enemy_projectile_spawned').length;
+      }
+
+      expect(totalSpawns).toBeGreaterThanOrEqual(2);
+      expect(totalSpawns).toBeLessThanOrEqual(3);
     });
   });
 });

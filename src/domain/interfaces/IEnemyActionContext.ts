@@ -24,6 +24,9 @@ export interface IEnemyActionContext {
   /** GDD §4.7: Start a melee attack with windup. Enemy enters 'attacking' state,
    *  gate damage is applied on the last frame (windup end). Cancelled if enemy is hit. */
   beginMeleeAttack(enemyId: string, damage: number): void;
+  /** GDD §4.6: Start a ranged attack with windup. Projectile spawns at windup end
+   *  and travels toward the gate at projectileSpeed. Cancelled if enemy is hit. */
+  beginRangedAttack(enemyId: string, damage: number, projectileSpeed: number): void;
   shiftLane(enemyId: string, toLane: Lane): void;
   activateBerserk(enemyId: string, speedMult: number, atkMult: number): void;
   spawnClone(enemyId: string, config: CloneConfig): void;

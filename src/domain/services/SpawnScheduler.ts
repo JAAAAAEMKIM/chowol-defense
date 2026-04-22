@@ -1,13 +1,13 @@
 import { GameClock } from './GameClock';
 import { ScalingService } from './ScalingService';
-import { CYCLE, SPECIAL_ENEMY_SCHEDULE } from '../constants/BalanceConstants';
+import { CYCLE, SPECIAL_ENEMY_SCHEDULE, RANGED_ENEMY_SCHEDULE } from '../constants/BalanceConstants';
 import type { Lane, EnemyType, SpawnCommand, SeedEventType } from '../interfaces/types';
 
 // Pool definitions per cycle/phase
 const BASE_POOL_EARLY: EnemyType[] = ['basic', 'rush', 'tank'];
 const BASE_POOL_SPLIT: EnemyType[] = ['basic', 'rush', 'tank', 'split'];
 
-const ALL_TYPES: EnemyType[] = ['basic', 'rush', 'tank', 'split', 'shifter', 'berserker', 'phantom', 'reflector', 'tunneler'];
+const ALL_TYPES: EnemyType[] = ['basic', 'rush', 'tank', 'split', 'shifter', 'berserker', 'phantom', 'reflector', 'tunneler', 'archer', 'thrower'];
 
 interface SeedEvent {
   type: SeedEventType;
@@ -87,9 +87,14 @@ export class SpawnScheduler {
       // Phase 1-3 in cycle 2+: basic pool with split
       pool = [...BASE_POOL_SPLIT];
     } else {
-      // Phase 4-6 in cycle 2+: include eligible specials
+      // Phase 4-6 in cycle 2+: include eligible specials + ranged (§4.6)
       pool = [...BASE_POOL_SPLIT];
       for (const [type, schedule] of Object.entries(SPECIAL_ENEMY_SCHEDULE)) {
+        if (cycle >= schedule.startCycle && phase >= schedule.startPhase) {
+          pool.push(type as EnemyType);
+        }
+      }
+      for (const [type, schedule] of Object.entries(RANGED_ENEMY_SCHEDULE)) {
         if (cycle >= schedule.startCycle && phase >= schedule.startPhase) {
           pool.push(type as EnemyType);
         }

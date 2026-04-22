@@ -37,7 +37,10 @@ export class EnemyModel {
   private knockbackDurationMs: number = 0;
 
   // Pending attack resolved at windup end (melee: gate damage; ranged: projectile spawn)
-  private pendingAttack: { kind: 'melee_gate'; damage: number } | null = null;
+  private pendingAttack:
+    | { kind: 'melee_gate'; damage: number }
+    | { kind: 'ranged_projectile'; damage: number; projectileSpeed: number }
+    | null = null;
 
   constructor(config: EnemyConfig) {
     this.id = config.id;
@@ -174,8 +177,20 @@ export class EnemyModel {
     this.pendingAttack = { kind: 'melee_gate', damage };
   }
 
+  /** Enter attacking state with a pending ranged projectile resolved on windup end. */
+  beginRangedAttack(nowMs: number, damage: number, projectileSpeed: number): void {
+    if (this.animState !== 'walking') return;
+    this.animState = 'attacking';
+    this.stateStartMs = nowMs;
+    this.stateDurationMs = ENEMY_STATE.attackWindupMs;
+    this.pendingAttack = { kind: 'ranged_projectile', damage, projectileSpeed };
+  }
+
   /** Consume the pending attack — called by GameController when windup ends. */
-  consumePendingAttack(): { kind: 'melee_gate'; damage: number } | null {
+  consumePendingAttack():
+    | { kind: 'melee_gate'; damage: number }
+    | { kind: 'ranged_projectile'; damage: number; projectileSpeed: number }
+    | null {
     const p = this.pendingAttack;
     this.pendingAttack = null;
     return p;
