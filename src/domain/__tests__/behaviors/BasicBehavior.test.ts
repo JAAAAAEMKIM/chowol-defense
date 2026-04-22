@@ -3,8 +3,16 @@ import { BasicBehavior } from '../../behaviors/BasicBehavior';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
 
-function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyActionContext, ReturnType<typeof vi.fn>> {
-  return {
+// vi.fn() 의 Mock 타입과 IEnemyActionContext 함수 시그니처는
+// 구조적으로 일치하지만 TS 는 Mock<Procedure|Constructable> 을
+// 엄격히 좁혀주지 않아 union + as unknown 캐스트가 필요.
+// 런타임 동작은 정확히 일치하며 expect(mock.X).toHaveBeenCalled... 는 그대로 동작.
+type MockedActionContext = IEnemyActionContext & {
+  [K in keyof IEnemyActionContext]: ReturnType<typeof vi.fn>;
+};
+
+function createMockActionContext(): MockedActionContext {
+  const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
     shiftLane: vi.fn(),
@@ -14,7 +22,8 @@ function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyAct
     emitReflectEnd: vi.fn(),
     createPortal: vi.fn(),
     splitEnemy: vi.fn(),
-  } as any;
+  };
+  return mocks as unknown as MockedActionContext;
 }
 
 function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {

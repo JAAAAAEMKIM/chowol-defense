@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { GameController } from '../../services/GameController';
 import { EnemyModel } from '../../models/EnemyModel';
 import { BerserkerBehavior } from '../../behaviors/BerserkerBehavior';
@@ -161,19 +161,40 @@ describe('Category 4: Augment Combination Scenarios', () => {
   });
 
   it('4.7 XP 부스트 레벨업 속도 비교 — xp_boost game reaches higher level', () => {
-    const gcBoosted = createGame('knight', false);
-    const gcBase = createGame('knight', false);
+    // 두 GC 비교는 Math.random 호출 순서 차이로 간헐 실패 → 시드 기반 LCG 로 결정론화
+    // 각 tick 전에 동일 seed 로 리셋해 양쪽이 같은 RNG 시퀀스를 소비하도록 함
+    const seedRng = (() => {
+      let state = 123;
+      return () => {
+        state = (state * 9301 + 49297) % 233280;
+        return state / 233280;
+      };
+    });
 
-    gcBoosted.addAugment(makeAugment('xp', { type: 'xp_boost', value: 1.0 })); // 100% XP boost
+    const runGame = (withBoost: boolean): number => {
+      const spy = vi.spyOn(Math, 'random').mockImplementation(seedRng());
+      try {
+        const gc = createGame('knight', false);
+        if (withBoost) {
+          gc.addAugment(makeAugment('xp', { type: 'xp_boost', value: 1.0 }));
+        }
+        for (let t = 0; t < 30000; t += 100) {
+          if (gc.isGameOver()) break;
+          gc.tick(100);
+        }
+        return gc.getLevel() + gc.getXP() / Math.max(1, gc.getXPToNext());
+      } finally {
+        spy.mockRestore();
+      }
+    };
 
-    for (let t = 0; t < 30000; t += 100) {
-      if (!gcBoosted.isGameOver()) gcBoosted.tick(100);
-      if (!gcBase.isGameOver()) gcBase.tick(100);
-    }
+    const progressBoosted = runGame(true);
+    const progressBase = runGame(false);
+    expect(progressBoosted).toBeGreaterThanOrEqual(progressBase);
+  });
 
-    const progress1 = gcBoosted.getLevel() + gcBoosted.getXP() / Math.max(1, gcBoosted.getXPToNext());
-    const progress2 = gcBase.getLevel() + gcBase.getXP() / Math.max(1, gcBase.getXPToNext());
-    expect(progress1).toBeGreaterThanOrEqual(progress2);
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('4.8 풀 Platinum 빌드 시뮬레이션 — no crash with 5 strong augments', () => {

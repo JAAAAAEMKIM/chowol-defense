@@ -433,9 +433,9 @@ export class PracticeWorld extends BaseGameWorld {
     y = this.createStatAdjustmentUI(y);
     y += 15;
 
-    y = this.createTierSection('SILVER', SILVER_AUGMENTS as any, y, 0xc0c0c0);
-    y = this.createTierSection('GOLD', GOLD_AUGMENTS as any, y, 0xffd700);
-    y = this.createTierSection('PLATINUM', PLATINUM_AUGMENTS as any, y, 0xe5e4e2);
+    y = this.createTierSection('SILVER', SILVER_AUGMENTS, y, 0xc0c0c0);
+    y = this.createTierSection('GOLD', GOLD_AUGMENTS, y, 0xffd700);
+    y = this.createTierSection('PLATINUM', PLATINUM_AUGMENTS, y, 0xe5e4e2);
 
     this.maxScrollY = Math.max(0, y - (GAME_CONFIG.HEIGHT - this.augmentListStartY - 30));
 

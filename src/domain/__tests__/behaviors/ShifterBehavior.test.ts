@@ -3,8 +3,12 @@ import { ShifterBehavior } from '../../behaviors/ShifterBehavior';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
 
-function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyActionContext, ReturnType<typeof vi.fn>> {
-  return {
+type MockedActionContext = IEnemyActionContext & {
+  [K in keyof IEnemyActionContext]: ReturnType<typeof vi.fn>;
+};
+
+function createMockActionContext(): MockedActionContext {
+  const mocks = {
     moveEnemy: vi.fn(),
     attackGate: vi.fn(),
     shiftLane: vi.fn(),
@@ -14,7 +18,8 @@ function createMockActionContext(): IEnemyActionContext & Record<keyof IEnemyAct
     emitReflectEnd: vi.fn(),
     createPortal: vi.fn(),
     splitEnemy: vi.fn(),
-  } as any;
+  };
+  return mocks as unknown as MockedActionContext;
 }
 
 function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
