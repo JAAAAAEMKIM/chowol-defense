@@ -24,8 +24,8 @@ export default class HeroSelectScene extends Phaser.Scene {
   private readonly heroes: HeroData[] = [
     {
       id: 'knight',
-      name: '초월의 기사',
-      description: '근접 범위 공격',
+      name: '신랑',
+      description: '근접 펀치 콤보',
       attackType: '근거리',
       skills: {
         q: '대지 가르기',
@@ -36,8 +36,8 @@ export default class HeroSelectScene extends Phaser.Scene {
     },
     {
       id: 'archer',
-      name: '차원의 궁수',
-      description: '원거리 단일 공격',
+      name: '신부',
+      description: '원거리 마법 투사체',
       attackType: '원거리',
       skills: {
         q: '멀티샷',

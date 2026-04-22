@@ -70,24 +70,19 @@ export default class BootScene extends Phaser.Scene {
     const uiPath = 'assets/ui';
     const projectilesPath = 'assets/projectiles';
 
-    // Hero - Blue Warrior
-    this.load.spritesheet('hero_idle', `${unitsPath}/Blue Units/Warrior/Warrior_Idle.png`, {
-      frameWidth: 192,
-      frameHeight: 192,
+    // Hero — Groom (melee) + Bride (ranged), both 142×145 per frame
+    const heroesPath = 'assets/sprites/heroes';
+    this.load.spritesheet('hero_idle', `${heroesPath}/groom_idle.png`, {
+      frameWidth: 142, frameHeight: 145,
     });
-    this.load.spritesheet('hero_attack', `${unitsPath}/Blue Units/Warrior/Warrior_Attack1.png`, {
-      frameWidth: 192,
-      frameHeight: 192,
+    this.load.spritesheet('hero_attack', `${heroesPath}/groom_attack.png`, {
+      frameWidth: 142, frameHeight: 145,
     });
-
-    // Hero - Blue Archer
-    this.load.spritesheet('archer_idle', `${unitsPath}/Blue Units/Archer/Archer_Idle.png`, {
-      frameWidth: 192,
-      frameHeight: 192,
+    this.load.spritesheet('archer_idle', `${heroesPath}/bride_idle.png`, {
+      frameWidth: 142, frameHeight: 145,
     });
-    this.load.spritesheet('archer_shoot', `${unitsPath}/Blue Units/Archer/Archer_Shoot.png`, {
-      frameWidth: 192,
-      frameHeight: 192,
+    this.load.spritesheet('archer_shoot', `${heroesPath}/bride_attack.png`, {
+      frameWidth: 142, frameHeight: 145,
     });
 
     // Enemies
@@ -419,41 +414,33 @@ export default class BootScene extends Phaser.Scene {
   }
 
   private createAnimations(): void {
-    // Hero animations - Knight
+    // Hero animations — Groom (melee) + Bride (ranged), 10fps idle / 12fps attack.
     if (this.textures.exists('hero_idle')) {
       this.anims.create({
         key: 'hero_idle',
-        frames: this.anims.generateFrameNumbers('hero_idle', { start: 0, end: 7 }),
-        frameRate: 8,
-        repeat: -1,
+        frames: this.anims.generateFrameNumbers('hero_idle', { start: 0, end: 9 }),  // 10 frames
+        frameRate: 10, repeat: -1,
       });
     }
-
     if (this.textures.exists('hero_attack')) {
       this.anims.create({
         key: 'hero_attack',
-        frames: this.anims.generateFrameNumbers('hero_attack', { start: 0, end: 3 }),
-        frameRate: 12,
-        repeat: 0,
+        frames: this.anims.generateFrameNumbers('hero_attack', { start: 0, end: 9 }),  // 10 frames
+        frameRate: 12, repeat: 0,
       });
     }
-
-    // Hero animations - Archer
     if (this.textures.exists('archer_idle')) {
       this.anims.create({
         key: 'archer_idle',
-        frames: this.anims.generateFrameNumbers('archer_idle', { start: 0, end: 5 }),
-        frameRate: 8,
-        repeat: -1,
+        frames: this.anims.generateFrameNumbers('archer_idle', { start: 0, end: 9 }),  // 10 frames
+        frameRate: 10, repeat: -1,
       });
     }
-
     if (this.textures.exists('archer_shoot')) {
       this.anims.create({
         key: 'archer_shoot',
-        frames: this.anims.generateFrameNumbers('archer_shoot', { start: 0, end: 3 }),
-        frameRate: 12,
-        repeat: 0,
+        frames: this.anims.generateFrameNumbers('archer_shoot', { start: 0, end: 7 }),  // 8 frames (reordered per GDD)
+        frameRate: 12, repeat: 0,
       });
     }
 
