@@ -36,17 +36,17 @@ export default class MenuScene extends Phaser.Scene {
     subtitle.setOrigin(0.5, 0.5);
 
     // Start Button
-    this.createButton(centerX, centerY + 20, 'Play', () => {
+    this.createButton(centerX, centerY + 20, 'PLAY', () => {
       this.startGame();
     });
 
     // How to Play Button
-    this.createButton(centerX, centerY + 100, 'How to Play', () => {
+    this.createButton(centerX, centerY + 100, 'HOW TO PLAY', () => {
       this.showHowToPlay();
     });
 
     // Practice Mode Button
-    this.createButton(centerX, centerY + 180, 'Practice', () => {
+    this.createButton(centerX, centerY + 180, 'PRACTICE', () => {
       this.scene.start('HeroSelectScene', { targetScene: 'PracticeScene' });
     });
 
@@ -164,7 +164,7 @@ export default class MenuScene extends Phaser.Scene {
     closeBtnBg.setDisplaySize(160, 50);
     closeBtnBg.setInteractive({ useHandCursor: true });
 
-    const closeBtnText = this.add.text(0, 200, 'Close', {
+    const closeBtnText = this.add.text(0, 200, 'CLOSE', {
       font: 'bold 20px NeoDGM',
       color: '#1a1a2e',
       stroke: '#000000',

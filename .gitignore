@@ -3,3 +3,8 @@ dist/
 .DS_Store
 *.log
 .omc/
+
+# Dev screenshots
+*.png
+!/public/**/*.png
+!/src/**/*.png

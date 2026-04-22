@@ -80,7 +80,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     });
 
     // Back button
-    this.createButton(centerX, GAME_CONFIG.HEIGHT - 80, 'Back', () => {
+    this.createButton(centerX, GAME_CONFIG.HEIGHT - 80, 'BACK', () => {
       this.scene.start('MenuScene');
     });
   }
@@ -148,7 +148,7 @@ export default class HeroSelectScene extends Phaser.Scene {
     selectBtnBg.setDisplaySize(180, 50);
     selectBtnBg.setInteractive({ useHandCursor: true });
 
-    const selectBtnText = this.add.text(0, 160, 'Select', {
+    const selectBtnText = this.add.text(0, 160, 'SELECT', {
       font: 'bold 20px NeoDGM',
       color: '#1a1a2e',
       stroke: '#000000',

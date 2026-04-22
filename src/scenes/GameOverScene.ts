@@ -197,13 +197,13 @@ export default class GameOverScene extends Phaser.Scene {
     const y = GAME_CONFIG.HEIGHT - 60;
 
     // Retry button
-    this.createButton(centerX - 120, y, 'Retry', () => {
+    this.createButton(centerX - 120, y, 'RETRY', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('HeroSelectScene', { targetScene: 'GamePhaserScene' });
     });
 
     // Menu button
-    this.createButton(centerX + 120, y, 'Menu', () => {
+    this.createButton(centerX + 120, y, 'MENU', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('MenuScene');
     });

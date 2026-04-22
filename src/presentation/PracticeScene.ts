@@ -225,7 +225,7 @@ export class PracticeScene extends GamePhaserScene {
     this.heroSprite = this.add.sprite(heroX, LANES.mid.y, heroTexture);
     this.heroSprite.setDepth(10);
     this.heroSprite.setScale(0.75);
-    this.heroSprite.setOrigin(0.5, 1.0); // feet at lane Y position
+    this.heroSprite.setOrigin(0.5, 0.75); // lower-body at lane center
 
     const idleAnimKey = heroType === 'archer' ? 'archer_idle' : 'hero_idle';
     if (this.anims.exists(idleAnimKey)) {
@@ -654,12 +654,12 @@ export class PracticeScene extends GamePhaserScene {
     }, 120, 40);
 
     // Reset button
-    this.createButtonPractice(centerX, 30, 'Reset', () => {
+    this.createButtonPractice(centerX, 30, 'RESET', () => {
       this.resetStats();
     }, 80, 40);
 
     // Clear all augments button
-    this.createButtonPractice(centerX + 100, 30, 'Clear All', () => {
+    this.createButtonPractice(centerX + 100, 30, 'CLEAR ALL', () => {
       this.clearAllAugments();
     }, 100, 40);
   }
@@ -669,8 +669,8 @@ export class PracticeScene extends GamePhaserScene {
     container.setDepth(100);
 
     // Pick ui flat button variant based on purpose
-    const isBack = text.includes('Back') || text.includes('back');
-    const isReset = text.includes('Reset') || text.includes('reset');
+    const isBack = text.includes('BACK') || text.includes('back');
+    const isReset = text.includes('RESET') || text.includes('reset');
     const uiKey = isBack ? 'ui_btn_3' : (isReset ? 'ui_btn_1' : null);
     const useImage = uiKey !== null && this.textures.exists(uiKey);
 
