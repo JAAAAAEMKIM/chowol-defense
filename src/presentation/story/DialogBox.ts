@@ -69,6 +69,9 @@ export class DialogBox {
     );
     this.indicator.setOrigin(1, 1);
     this.indicator.setAlpha(0);
+
+    // 초기엔 숨김 상태 (wipe 리빌 후 첫 render 에서 show 호출로 드러남)
+    this.hide();
   }
 
   private buildTextStyle(style: StoryLine['style']): Phaser.Types.GameObjects.Text.TextStyle {

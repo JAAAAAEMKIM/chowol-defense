@@ -43,6 +43,7 @@ export class StoryScene extends Phaser.Scene {
     this.player = new StoryPlayer(script);
     this.completed = false;
     this.prevState = null;
+    this.wipeDone = false;
   }
 
   create() {
@@ -68,13 +69,20 @@ export class StoryScene extends Phaser.Scene {
     // 빈 공간 클릭 = advance (ChoiceBox 옵션 클릭은 우선 처리됨)
     this.input.on('pointerdown', () => this.handleAdvance());
 
-    // 플레이어 상태 구독
-    this.unsubscribe = this.player.subscribe(() => this.render());
+    // 플레이어 상태 구독 (렌더는 wipe 완료 후 첫 render 부터)
+    this.unsubscribe = this.player.subscribe(() => {
+      if (this.wipeDone) this.render();
+    });
 
-    // 초기 렌더 + 진입 wipe (오른쪽→왼쪽 오픈)
-    this.wipe.revealFromLeft(STORY_CONSTANTS.WIPE_MS);
-    this.render();
+    // 진입 wipe — 걷힘이 끝나야 UI 첫 렌더 (대화상자 즉시 노출 방지)
+    this.wipe.revealFromLeft(STORY_CONSTANTS.WIPE_MS, () => {
+      this.wipeDone = true;
+      this.render();
+    });
   }
+
+  /** wipe 가 끝나기 전엔 UI 렌더 금지 (커튼 뒤에서 대화가 보이는 문제 방지) */
+  private wipeDone = false;
 
   update(_time: number, deltaMs: number) {
     if (this.completed) return;
@@ -172,7 +180,12 @@ export class StoryScene extends Phaser.Scene {
         this.objective.hide();
         break;
       case 'gameOver.show':
-        this.gameOver.show(action.title, action.body, action.retryLabel, () => this.player.restart());
+        // "다시하기" → 메인 메뉴로 복귀 (wipe 전환 포함)
+        this.gameOver.show(action.title, action.body, action.retryLabel, () => {
+          if (this.completed) return;
+          this.completed = true;
+          this.routeToNext('MenuScene');
+        });
         break;
       case 'gameOver.hide':
         this.gameOver.hide();

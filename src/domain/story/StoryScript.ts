@@ -13,7 +13,7 @@ export const INTRO_SCRIPT: StoryScript = {
     },
     n2: {
       id: 'n2', type: 'choice',
-      prompt: { text: '창을 연다.', style: 'narration' },
+      prompt: { text: "'창을 열어서 확인해봐야겠지?'", style: 'thought' },
       options: [
         { key: 'Y', label: '예',    next: 'yes1' },
         { key: 'N', label: '아니오', next: 'no1'  },

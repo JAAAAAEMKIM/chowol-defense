@@ -3,12 +3,12 @@ import type { ChoiceOption } from '../../domain/story/StoryNode';
 import { STORY_CONSTANTS } from '../../config/StoryConstants';
 import { GAME_CONFIG } from '../../config/Constants';
 
-const BOX_X = GAME_CONFIG.WIDTH - 220;
-const BOX_Y = GAME_CONFIG.HEIGHT * 0.5;
-const BOX_W = 180;
-const BOX_H = 120;
-const PAD = 20;
-const CURSOR_OFFSET_X = 8;
+const BOX_W = 360;
+const BOX_H = 180;
+const BOX_X = GAME_CONFIG.WIDTH - BOX_W - 40;
+const BOX_Y = GAME_CONFIG.HEIGHT * 0.35;
+const PAD = 32;
+const CURSOR_OFFSET_X = 10;
 
 export class ChoiceBox {
   private scene: Phaser.Scene;

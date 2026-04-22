@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { STORY_CONSTANTS } from '../../config/StoryConstants';
 import { GAME_CONFIG } from '../../config/Constants';
 
-const BTN_WIDTH = 80;
-const BTN_HEIGHT = 32;
+const BTN_WIDTH = 120;
+const BTN_HEIGHT = 48;
 const SKIP_LABEL = 'SKIP';
+const SKIP_FONT_SIZE = 22;
 const SKIP_DEPTH = 50;
 
 export class SkipButton {
@@ -18,7 +19,7 @@ export class SkipButton {
   }
 
   private _build(onSkip: () => void): void {
-    const x = GAME_CONFIG.WIDTH - 80;
+    const x = GAME_CONFIG.WIDTH - BTN_WIDTH / 2 - 24;
     const y = 40;
 
     let bgObj: Phaser.GameObjects.GameObject;
@@ -55,8 +56,9 @@ export class SkipButton {
 
     const label = this.scene.add.text(0, 0, SKIP_LABEL, {
       fontFamily: 'NeoDGM',
-      fontSize: `${STORY_CONSTANTS.FONT_SIZE}px`,
+      fontSize: `${SKIP_FONT_SIZE}px`,
       color: '#1a1a1a',
+      fontStyle: 'bold',
     });
     label.setOrigin(0.5, 0.5);
 
