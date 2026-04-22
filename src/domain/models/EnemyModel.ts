@@ -1,4 +1,5 @@
-import type { EnemyType, Lane, Position, EnemyBaseStats, StatusEffect } from '../interfaces/types';
+import type { EnemyType, Lane, Position, EnemyBaseStats, StatusEffect, EnemyAnimState } from '../interfaces/types';
+import { ENEMY_STATE } from '../constants/BalanceConstants';
 
 export interface EnemyConfig {
   id: string;
@@ -24,6 +25,16 @@ export class EnemyModel {
   private lane: Lane;
   private position: Position;
   private statusEffects: StatusEffect[];
+
+  // GDD §4.7: Animation/behavior state machine
+  private animState: EnemyAnimState = 'walking';
+  private stateStartMs: number = 0;
+  private stateDurationMs: number = 0;
+
+  // Knockback interpolation (active during 'attacked' state, first KNOCKBACK_DURATION_MS)
+  private knockbackStartX: number = 0;
+  private knockbackEndX: number = 0;
+  private knockbackDurationMs: number = 0;
 
   constructor(config: EnemyConfig) {
     this.id = config.id;
@@ -102,6 +113,8 @@ export class EnemyModel {
 
   move(deltaMs: number): void {
     if (this.isFrozen()) return;
+    // Blocked during attacking/attacked/dying (knockback handled separately via tickKnockback).
+    if (this.animState !== 'walking') return;
     this.position.x -= this.speed * deltaMs / 1000;
   }
 
@@ -111,6 +124,78 @@ export class EnemyModel {
 
   attackGate(): number {
     return this.atk;
+  }
+
+  // === GDD §4.7: State machine ===
+
+  getAnimState(): EnemyAnimState {
+    return this.animState;
+  }
+
+  /** True while state is 'dying'. Hitbox disabled, cannot be targeted. */
+  isDying(): boolean {
+    return this.animState === 'dying';
+  }
+
+  /** Can hero / skills / projectiles target this enemy? */
+  isTargetable(): boolean {
+    return this.hp > 0 && this.animState !== 'dying';
+  }
+
+  /** Can this enemy attack the gate / start a new attack? */
+  canAttack(): boolean {
+    return this.animState === 'walking';
+  }
+
+  /** Enter attacked state (knockback + stagger). */
+  enterAttacked(nowMs: number): void {
+    // Don't override dying state
+    if (this.animState === 'dying') return;
+    this.animState = 'attacked';
+    this.stateStartMs = nowMs;
+    this.stateDurationMs = ENEMY_STATE.staggerDurationMs;
+    // Knockback: push away from gate (gate is to the left, so +X is away).
+    this.knockbackStartX = this.position.x;
+    this.knockbackEndX = this.position.x + ENEMY_STATE.knockbackDistance;
+    this.knockbackDurationMs = ENEMY_STATE.knockbackDurationMs;
+  }
+
+  /** Enter dying state — fixed 2000ms despawn delay (§4.7). */
+  enterDying(nowMs: number): void {
+    this.animState = 'dying';
+    this.stateStartMs = nowMs;
+    this.stateDurationMs = ENEMY_STATE.dyingTotalDurationMs;
+  }
+
+  /** Advance knockback interpolation during 'attacked' state first 100ms. */
+  tickKnockback(nowMs: number): void {
+    if (this.animState !== 'attacked') return;
+    const elapsed = nowMs - this.stateStartMs;
+    if (elapsed >= this.knockbackDurationMs) {
+      this.position.x = this.knockbackEndX;
+      return;
+    }
+    const t = elapsed / this.knockbackDurationMs;
+    this.position.x = this.knockbackStartX + (this.knockbackEndX - this.knockbackStartX) * t;
+  }
+
+  /** Transition non-dying states back to 'walking' when their timer expires. */
+  maybeExpireState(nowMs: number): void {
+    if (this.animState === 'walking' || this.animState === 'dying') return;
+    if (nowMs - this.stateStartMs >= this.stateDurationMs) {
+      this.animState = 'walking';
+      this.stateDurationMs = 0;
+    }
+  }
+
+  /** True if dying state has run its full 2000ms and enemy should be removed. */
+  shouldDespawn(nowMs: number): boolean {
+    return this.animState === 'dying' && (nowMs - this.stateStartMs) >= this.stateDurationMs;
+  }
+
+  /** Elapsed ms since current state began (for renderer animation progress). */
+  getStateElapsedMs(nowMs: number): number {
+    return Math.max(0, nowMs - this.stateStartMs);
   }
 
   applyBerserk(speedMult: number, atkMult: number): void {

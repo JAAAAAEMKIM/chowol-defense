@@ -318,7 +318,7 @@ export class GameController {
         const dx = ePos.x - turretAtk.targetPosition.x;
         const dy = ePos.y - turretAtk.targetPosition.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist < 5 && entry.model.isAlive()) {
+        if (dist < 5 && entry.model.isTargetable()) {
           entry.model.takeDamage(turretAtk.damage);
           events.push({
             type: 'enemy_damaged',
@@ -329,6 +329,7 @@ export class GameController {
           });
           if (!entry.model.isAlive()) {
             this.processKill(entry.model, events);
+            this.beginDyingFor(eid, events);
           }
           break;
         }
@@ -343,10 +344,11 @@ export class GameController {
     // Apply ground effect damage
     for (const [enemyId, damage] of tickResult.groundEffectDamage) {
       const entry = this.enemies.get(enemyId);
-      if (entry && entry.model.isAlive()) {
+      if (entry && entry.model.isTargetable()) {
         entry.model.takeDamage(damage);
         if (!entry.model.isAlive()) {
           this.processKill(entry.model, events);
+          this.beginDyingFor(enemyId, events);
         }
       }
     }
@@ -354,7 +356,7 @@ export class GameController {
     // Apply aura effects (slow/freeze)
     for (const auraEffect of tickResult.auraEffects) {
       const entry = this.enemies.get(auraEffect.enemyId);
-      if (entry && entry.model.isAlive()) {
+      if (entry && entry.model.isTargetable()) {
         if (auraEffect.slow) {
           entry.model.applySlow(1 - auraEffect.slow, 500);
         }
@@ -403,21 +405,38 @@ export class GameController {
     for (const [id, entry] of this.enemies) {
       const { model, behavior } = entry;
 
-      if (!model.isAlive()) {
-        toRemove.push(id);
+      // §4.7: Dying enemies — remove when despawn delay (2000ms) elapses; otherwise freeze.
+      if (model.isDying()) {
+        if (model.shouldDespawn(this.elapsedMs)) {
+          toRemove.push(id);
+        }
         continue;
       }
 
-      // Tick status effects
+      // Safety: HP 0 without dying state — fall back via beginDyingFor so onDeath
+      // callbacks (Split children, Phantom clones) still fire.
+      if (!model.isAlive()) {
+        this.beginDyingFor(id, events);
+        continue;
+      }
+
+      // Tick status effects (DoT / freeze / slow). Burn can kill the enemy.
       const statusResult = model.tickStatusEffects(deltaMs);
       if (statusResult.burnDamage > 0) {
         model.takeDamage(statusResult.burnDamage);
         if (!model.isAlive()) {
           this.processKill(model, events);
-          toRemove.push(id);
+          this.beginDyingFor(id, events);
           continue;
         }
       }
+
+      // Advance knockback interpolation + state expiration BEFORE AI tick.
+      model.tickKnockback(this.elapsedMs);
+      model.maybeExpireState(this.elapsedMs);
+
+      // Only tick AI while in 'walking' state (attacking/attacked/dying pauses AI).
+      if (model.getAnimState() !== 'walking') continue;
 
       // Build behavior state
       const state: BehaviorState = {
@@ -431,6 +450,8 @@ export class GameController {
         position: { ...model.getPosition() },
         lane: model.getLane(),
         isFrozen: model.isFrozen(),
+        animState: model.getAnimState(),
+        isDying: model.isDying(),
       };
 
       const context: EnemyTickContext = { deltaMs, gateX: LAYOUT.wallX };
@@ -443,7 +464,38 @@ export class GameController {
     }
   }
 
-  private createActionContext(events: GameEvent[], toRemove: string[]): IEnemyActionContext {
+  /**
+   * Fire onDeath callback (for split/clone/etc.) then transition the enemy into
+   * 'dying' state per GDD §4.7. Does NOT remove the enemy — removal happens
+   * 2000ms later in processEnemies via shouldDespawn.
+   */
+  private beginDyingFor(id: string, events: GameEvent[]): void {
+    const entry = this.enemies.get(id);
+    if (!entry) return;
+    const model = entry.model;
+    if (model.isDying()) return;
+
+    const deathState: BehaviorState = {
+      enemyId: id,
+      hp: 0,
+      maxHp: model.getMaxHp(),
+      speed: 0,
+      baseSpeed: 0,
+      atk: 0,
+      atkRange: 0,
+      position: { ...model.getPosition() },
+      lane: model.getLane(),
+      isFrozen: false,
+      animState: model.getAnimState(),
+      isDying: false,
+    };
+    const deathActions = this.createActionContext(events, []);
+    entry.behavior.onDeath(deathState, deathActions);
+
+    model.enterDying(this.elapsedMs);
+  }
+
+  private createActionContext(events: GameEvent[], _toRemove: string[]): IEnemyActionContext {
     return {
       moveEnemy: (id, deltaMs) => {
         const entry = this.enemies.get(id);
@@ -461,7 +513,7 @@ export class GameController {
               entry.model.takeDamage(reflectDmg);
               if (!entry.model.isAlive()) {
                 this.processKill(entry.model, events);
-                toRemove.push(id);
+                this.beginDyingFor(id, events);
               }
             }
           }
@@ -559,7 +611,7 @@ export class GameController {
         const primaryX = nearest.model.getPosition().x;
         for (const [otherId, otherEntry] of this.getEnemiesInLane(heroLane)) {
           if (otherId === nearest.id) continue;
-          if (!otherEntry.model.isAlive()) continue;
+          if (!otherEntry.model.isTargetable()) continue;
           const otherX = otherEntry.model.getPosition().x;
           if (Math.abs(otherX - primaryX) <= aoeRadius) {
             otherEntry.model.takeDamage(result.damage);
@@ -573,35 +625,16 @@ export class GameController {
             });
             if (!otherEntry.model.isAlive()) {
               this.processKill(otherEntry.model, events);
+              this.beginDyingFor(otherId, events);
             }
           }
         }
       }
 
-      // Check kill
+      // Check kill — §4.7 dying state (fires onDeath + 2000ms despawn delay).
       if (!nearest.model.isAlive()) {
         this.processKill(nearest.model, events);
-
-        // Check for split/death actions
-        const entry = this.enemies.get(nearest.id);
-        if (entry) {
-          const deathState: BehaviorState = {
-            enemyId: nearest.id,
-            hp: 0,
-            maxHp: nearest.model.getMaxHp(),
-            speed: 0,
-            baseSpeed: 0,
-            atk: 0,
-            atkRange: 0,
-            position: { ...nearest.model.getPosition() },
-            lane: nearest.model.getLane(),
-            isFrozen: false,
-          };
-          const deathActionContext = this.createActionContext(events, []);
-          entry.behavior.onDeath(deathState, deathActionContext);
-        }
-
-        this.removeEnemy(nearest.id);
+        this.beginDyingFor(nearest.id, events);
       }
     }
   }
@@ -612,7 +645,7 @@ export class GameController {
 
     for (const [id, entry] of this.getEnemiesInLane(heroLane)) {
       const { model } = entry;
-      if (!model.isAlive()) continue;
+      if (!model.isTargetable()) continue;
 
       const dist = Math.abs(model.getPosition().x - heroX);
       if (dist <= range && dist < nearestDist) {
@@ -667,7 +700,10 @@ export class GameController {
       heroLane,
       getEnemiesInLane: (lane) => this.getEnemiesInLane(lane),
       getAllEnemies: () => this.enemies,
-      onKill: (model) => this.processKill(model, events),
+      onKill: (model) => {
+        this.processKill(model, events);
+        this.beginDyingFor(model.id, events);
+      },
       events: events as DamageContext['events'],
     };
     pipeline.execute(context);
@@ -692,9 +728,17 @@ export class GameController {
       position: { ...nearest.model.getPosition() },
       lane: nearest.model.getLane(),
       isFrozen: nearest.model.isFrozen(),
+      animState: nearest.model.getAnimState(),
+      isDying: nearest.model.isDying(),
     };
     const actionContext = this.createActionContext(events, []);
     entry.behavior.onDamaged(dmgState, damage, actionContext);
+
+    // §4.7: Enter attacked state AFTER onDamaged callback (so Shifter/Phantom
+    // react first). Skip if enemy just entered dying (HP hit 0 elsewhere).
+    if (nearest.model.isAlive() && !nearest.model.isDying()) {
+      nearest.model.enterAttacked(this.elapsedMs);
+    }
   }
 
   useSkill(key: SkillKey): GameEvent[] {
@@ -723,7 +767,10 @@ export class GameController {
       damage,
       elapsedMs: this.elapsedMs,
       heroRange: heroStats.range,
-      onKill: (model, events) => this.processKill(model, events),
+      onKill: (model, events) => {
+        this.processKill(model, events);
+        this.beginDyingFor(model.id, events);
+      },
     });
 
     this.totalDamageDealt += result.totalDamage;

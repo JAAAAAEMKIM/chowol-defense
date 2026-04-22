@@ -45,6 +45,23 @@ export const SPECIAL_ENEMY_BASE_STATS: Record<string, EnemyBaseStats> = {
   tunneler:  { hp: 100, speed: 55, atk: 5,  atkRange: 60, xp: 30, score: 35 },
 };
 
+// === 적 (원거리 2종) — GDD §4.6 ===
+
+export const RANGED_ENEMY_BASE_STATS: Record<string, EnemyBaseStats> = {
+  archer:  { hp: 40, speed: 80, atk: 10, atkRange: 300, xp: 12, score: 12 },
+  thrower: { hp: 60, speed: 70, atk: 18, atkRange: 350, xp: 20, score: 20 },
+};
+
+export const RANGED_ENEMY_MECHANICS = {
+  archer:  { attackCooldown: 1500, projectileSpeed: 400 },
+  thrower: { attackCooldown: 2000, projectileSpeed: 350 },
+} as const;
+
+export const RANGED_ENEMY_SCHEDULE: Record<string, { startCycle: number; startPhase: number }> = {
+  archer:  { startCycle: 2, startPhase: 6 },
+  thrower: { startCycle: 4, startPhase: 4 },
+};
+
 // === 특수 적 메카닉 상수 ===
 
 export const SPECIAL_MECHANICS = {
@@ -193,4 +210,33 @@ export const LAYOUT = {
   wallX: 50,
   enemySpawnX: 1350,
   projectileSpeed: 400,
+} as const;
+
+// === 애니메이션 전역 — GDD §4.7 ===
+
+export const ANIM = {
+  fps: 10,
+  msPerFrame: 100,                  // 1000 / fps
+  defaultAnimFrames: 4,
+} as const;
+
+// === 적 상태 시스템 — GDD §4.7 ===
+
+export const ENEMY_STATE = {
+  // attacked (피격 경직)
+  staggerFrames: 4,                 // 기본 4f = 400ms
+  staggerDurationMs: 400,           // staggerFrames × msPerFrame (cached)
+  knockbackDistance: 20,            // px (게이트 반대방향)
+  knockbackDurationMs: 100,         // ms (첫 1프레임, 선형 보간)
+
+  // attacking (공격)
+  attackAnimFrames: 4,              // 4f = 400ms windup (기본)
+  attackWindupMs: 400,              // attackAnimFrames × msPerFrame (cached)
+  meleeAttackCooldownMs: 1000,      // 전역 근접 쿨다운 (attack-to-attack)
+
+  // dying (사망)
+  dyingTotalDurationMs: 2000,       // despawn 까지 총 시간
+  dyingAnimPhaseMs: 1000,           // 0~1000ms 애니 + 마지막 프레임 hold
+  dyingBlinkPhaseMs: 1000,          // 1000~2000ms alpha flicker
+  dyingBlinkFreqHz: 8,              // Hz, alpha toggle 주기
 } as const;

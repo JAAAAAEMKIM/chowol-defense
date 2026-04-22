@@ -9,7 +9,11 @@ export type AugmentTier = 'silver' | 'gold' | 'platinum';
 
 export type BasicEnemyType = 'basic' | 'rush' | 'tank' | 'split' | 'split_child';
 export type SpecialEnemyType = 'shifter' | 'berserker' | 'phantom' | 'reflector' | 'tunneler';
-export type EnemyType = BasicEnemyType | SpecialEnemyType;
+export type RangedEnemyType = 'archer' | 'thrower';
+export type EnemyType = BasicEnemyType | SpecialEnemyType | RangedEnemyType;
+
+// GDD §4.7: Enemy animation/behavior state machine
+export type EnemyAnimState = 'walking' | 'attacking' | 'attacked' | 'dying';
 
 export const LANES: readonly Lane[] = ['top', 'mid', 'bottom'] as const;
 export const MILESTONE_LEVELS = [5, 10, 15, 20, 25] as const;

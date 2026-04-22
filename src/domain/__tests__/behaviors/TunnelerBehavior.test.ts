@@ -31,6 +31,8 @@ function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
     position: { x: 800, y: 200 },
     lane: 'mid',
     isFrozen: false,
+    animState: 'walking',
+    isDying: false,
     ...overrides,
   };
 }
