@@ -797,8 +797,10 @@ export class PracticeScene extends GamePhaserScene {
   }
 
   private tryUseSkillPractice(key: 'Q' | 'W' | 'E' | 'R'): void {
-    const used = this.gameController.useSkill(key);
-    if (used) {
+    const events = this.gameController.useSkill(key);
+    const hero = this.gameController.getHero();
+    if (hero.getCooldown(key) > 0) {
+      if (events.length > 0) this.processEvents(events);
       const heroType = this.gameController.getHeroType();
       const heroX = this.heroSprite.x;
       const heroY = this.heroSprite.y;

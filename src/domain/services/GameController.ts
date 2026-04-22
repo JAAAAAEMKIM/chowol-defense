@@ -627,6 +627,31 @@ export class GameController {
         }
       }
 
+      // Knight AoE: hit enemies near the primary target in the same lane
+      if (this.hero.heroType === 'knight') {
+        const primaryX = nearest.model.getPosition().x;
+        for (const [otherId, otherEntry] of this.enemies) {
+          if (otherId === nearest.id) continue;
+          if (!otherEntry.model.isAlive()) continue;
+          if (otherEntry.model.getLane() !== heroLane) continue;
+          const otherX = otherEntry.model.getPosition().x;
+          if (Math.abs(otherX - primaryX) <= 50) {
+            otherEntry.model.takeDamage(result.damage);
+            this.totalDamageDealt += result.damage;
+            events.push({
+              type: 'enemy_damaged',
+              enemyId: otherId,
+              damage: result.damage,
+              isCrit: result.isCrit,
+              remainingHp: otherEntry.model.getHp(),
+            });
+            if (!otherEntry.model.isAlive()) {
+              this.processKill(otherEntry.model, events);
+            }
+          }
+        }
+      }
+
       // Check kill
       if (!nearest.model.isAlive()) {
         this.processKill(nearest.model, events);
@@ -666,8 +691,8 @@ export class GameController {
     }
   }
 
-  useSkill(key: SkillKey): boolean {
-    if (!this.hero.isSkillReady(key)) return false;
+  useSkill(key: SkillKey): GameEvent[] {
+    if (!this.hero.isSkillReady(key)) return [];
 
     const heroStats = this.hero.getStats();
     const heroAtk = this.hero.getEffectiveAtk();
@@ -676,19 +701,22 @@ export class GameController {
 
     const skills = getSkillsForHero(this.hero.heroType);
     const skill = skills[key];
-    if (!skill) return false;
+    if (!skill) return [];
 
     this.hero.startCooldown(key, Math.floor(skill.cooldown * cdMult));
 
     const damage = Math.floor(heroAtk * skill.damageMult);
+    const events: GameEvent[] = [];
 
     switch (skill.skillType) {
       case 'all_lanes_melee':
-        for (const [, entry] of this.enemies) {
+        for (const [eid, entry] of this.enemies) {
           const dist = entry.model.getPosition().x - (LAYOUT.wallX + LAYOUT.heroXOffset);
           if (dist > 0 && dist <= (skill.range || heroStats.range)) {
             entry.model.takeDamage(damage);
-            if (!entry.model.isAlive()) this.processKill(entry.model, []);
+            this.totalDamageDealt += damage;
+            events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
+            if (!entry.model.isAlive()) this.processKill(entry.model, events);
           }
         }
         break;
@@ -705,28 +733,35 @@ export class GameController {
         break;
 
       case 'lane_pierce':
-        for (const [, entry] of this.enemies) {
+        for (const [eid, entry] of this.enemies) {
           if (entry.model.getLane() === heroLane) {
             entry.model.takeDamage(damage);
-            if (!entry.model.isAlive()) this.processKill(entry.model, []);
+            this.totalDamageDealt += damage;
+            events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
+            if (!entry.model.isAlive()) this.processKill(entry.model, events);
           }
         }
         break;
 
       case 'field_dot':
-        for (const [, entry] of this.enemies) {
-          entry.model.takeDamage(Math.floor(damage / 6));
-          if (!entry.model.isAlive()) this.processKill(entry.model, []);
+        for (const [eid, entry] of this.enemies) {
+          const dot = Math.floor(damage / 6);
+          entry.model.takeDamage(dot);
+          this.totalDamageDealt += dot;
+          events.push({ type: 'enemy_damaged', enemyId: eid, damage: dot, isCrit: false, remainingHp: entry.model.getHp() });
+          if (!entry.model.isAlive()) this.processKill(entry.model, events);
         }
         break;
 
       case 'multi_shot':
-        for (const [, entry] of this.enemies) {
+        for (const [eid, entry] of this.enemies) {
           if (entry.model.getLane() === heroLane && entry.model.isAlive()) {
             const count = skill.projectileCount || 5;
             for (let i = 0; i < count; i++) {
               entry.model.takeDamage(damage);
-              if (!entry.model.isAlive()) { this.processKill(entry.model, []); break; }
+              this.totalDamageDealt += damage;
+              events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
+              if (!entry.model.isAlive()) { this.processKill(entry.model, events); break; }
             }
             break;
           }
@@ -734,21 +769,25 @@ export class GameController {
         break;
 
       case 'all_lanes_pierce':
-        for (const [, entry] of this.enemies) {
+        for (const [eid, entry] of this.enemies) {
           entry.model.takeDamage(damage);
-          if (!entry.model.isAlive()) this.processKill(entry.model, []);
+          this.totalDamageDealt += damage;
+          events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
+          if (!entry.model.isAlive()) this.processKill(entry.model, events);
         }
         break;
 
       case 'all_lanes_instant':
-        for (const [, entry] of this.enemies) {
+        for (const [eid, entry] of this.enemies) {
           entry.model.takeDamage(damage);
-          if (!entry.model.isAlive()) this.processKill(entry.model, []);
+          this.totalDamageDealt += damage;
+          events.push({ type: 'enemy_damaged', enemyId: eid, damage, isCrit: false, remainingHp: entry.model.getHp() });
+          if (!entry.model.isAlive()) this.processKill(entry.model, events);
         }
         break;
     }
 
-    return true;
+    return events;
   }
 
   private processKill(enemy: EnemyModel, events: GameEvent[]): void {

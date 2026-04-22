@@ -74,6 +74,9 @@ export class GamePhaserScene extends Phaser.Scene {
   // R skill lock text
   private rSkillLockText: Phaser.GameObjects.Text | null = null;
 
+  // Knight W buff aura
+  private buffAura: Phaser.GameObjects.Graphics | null = null;
+
   // Hero movement animation tracking
   private isMovingLane: boolean = false;
 
@@ -564,9 +567,18 @@ export class GamePhaserScene extends Phaser.Scene {
     // R skill locked until level 6
     if (key === 'R' && this.gameController.getLevel() < 6) return;
 
-    const used = this.gameController.useSkill(key);
-    if (used) {
-      this.showSkillEffect(key);
+    const events = this.gameController.useSkill(key);
+    if (events !== null && (Array.isArray(events) ? events.length >= 0 : events)) {
+      // useSkill returns [] for self_buff (no damage events) — still show effect if skill was used
+      // We detect "skill was used" by checking if cooldown was started (cd > 0 now)
+      const hero = this.gameController.getHero();
+      const cd = hero.getCooldown(key);
+      if (cd > 0) {
+        this.showSkillEffect(key);
+        if (events.length > 0) {
+          this.processEvents(events);
+        }
+      }
     }
   }
 
@@ -579,7 +591,36 @@ export class GamePhaserScene extends Phaser.Scene {
     if (heroType === 'knight') {
       switch (key) {
         case 'Q': this.effectSystem.showKnightQEffect(heroX, heroY, lane); break;
-        case 'W': this.effectSystem.showKnightWEffect(heroX, heroY); break;
+        case 'W': {
+          this.effectSystem.showKnightWEffect(heroX, heroY);
+          // Golden aura for buff duration
+          if (this.buffAura) this.buffAura.destroy();
+          this.buffAura = this.add.graphics();
+          this.buffAura.setDepth(9);
+          this.buffAura.fillStyle(0xffd700, 0.3);
+          this.buffAura.fillCircle(0, 0, 40);
+          this.buffAura.setPosition(heroX, heroY);
+          this.tweens.add({
+            targets: this.buffAura,
+            alpha: { from: 0.6, to: 0.2 },
+            scale: { from: 1.0, to: 1.3 },
+            duration: 500,
+            yoyo: true,
+            repeat: 5,
+            onUpdate: () => {
+              if (this.buffAura) {
+                this.buffAura.setPosition(this.heroSprite.x, this.heroSprite.y);
+              }
+            },
+            onComplete: () => {
+              if (this.buffAura) {
+                this.buffAura.destroy();
+                this.buffAura = null;
+              }
+            },
+          });
+          break;
+        }
         case 'E': this.effectSystem.showKnightEEffect(heroY); break;
         case 'R': this.effectSystem.showKnightREffect(); break;
       }
@@ -825,7 +866,22 @@ export class GamePhaserScene extends Phaser.Scene {
     if (sprite) {
       // Death effect
       this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
-      sprite.destroy();
+      // Death animation: flash red, scale down, fade out
+      sprite.setTint(0xff0000);
+      this.tweens.add({
+        targets: sprite,
+        alpha: 0,
+        scaleX: 0,
+        scaleY: 0,
+        angle: 45,
+        duration: 300,
+        ease: 'Power2',
+        onComplete: () => {
+          sprite.destroy();
+          this.enemySprites.delete(event.enemyId);
+        },
+      });
+    } else {
       this.enemySprites.delete(event.enemyId);
     }
     const healthBar = this.enemyHealthBars.get(event.enemyId);
