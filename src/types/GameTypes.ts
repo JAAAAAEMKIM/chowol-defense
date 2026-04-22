@@ -58,6 +58,9 @@ export interface SkillConfig {
   freezeDuration?: number;
   gateRange?: number; // For gate_area type
 
+  // Unlock level (undefined = always available)
+  unlockLevel?: number;
+
   // New skill properties
   range?: number;              // Knight Q melee range
   duration?: number;           // Buff/DoT duration

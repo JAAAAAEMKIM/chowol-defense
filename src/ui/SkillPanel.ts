@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { gameState } from '../managers/GameStateManager';
 import { eventManager } from '../managers/EventManager';
-import { getSkill } from '../data/SkillData';
+import { getSkill, getSkillUnlockLevel } from '../domain/data/SkillData';
 import type { HeroType } from '../types/GameTypes';
 import { LAYOUT } from '../config/Constants';
 
@@ -188,8 +188,8 @@ export class SkillPanel {
 
   private useSkill(key: SkillKey, button: SkillButton): void {
     // Check if R skill is locked
-    if (key === 'R' && gameState.getLevel() < 6) {
-      console.log(`[Skill] R skill locked until level 6`);
+    if (gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key)) {
+      console.log(`[Skill] ${key} skill locked until level ${getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key)}`);
       return;
     }
 

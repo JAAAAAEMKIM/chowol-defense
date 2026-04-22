@@ -1,7 +1,7 @@
 // ArcherBehavior.ts - 원거리 단일 대상 공격 영웅
 import type { HeroBehavior, AttackContext, SkillContext, BehaviorCallbacks, AttackTarget } from './HeroBehavior';
 import { LANE_ORDER } from '../config/Constants';
-import { getSkillById } from '../data/SkillData';
+import { getSkillById } from '../domain/data/SkillData';
 
 export class ArcherBehavior implements HeroBehavior {
   readonly heroType = 'archer' as const;

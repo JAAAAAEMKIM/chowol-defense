@@ -231,6 +231,24 @@ describe('AugmentEffectProcessor', () => {
     });
   });
 
+  describe('base momentum (always active)', () => {
+    it('onKill increments base momentum stacks', () => {
+      for (let i = 0; i < 5; i++) processor.onKill();
+      expect(processor.getBaseMomentumStacks()).toBe(5);
+    });
+
+    it('base momentum caps at 20', () => {
+      for (let i = 0; i < 25; i++) processor.onKill();
+      expect(processor.getBaseMomentumStacks()).toBe(20);
+    });
+
+    it('reset clears base momentum', () => {
+      for (let i = 0; i < 5; i++) processor.onKill();
+      processor.reset();
+      expect(processor.getBaseMomentumStacks()).toBe(0);
+    });
+  });
+
   describe('on-kill effects', () => {
     it('momentum: increments stack on kill, returns ATK bonus', () => {
       const aug = makeAugment('momentum', {
@@ -252,6 +270,57 @@ describe('AugmentEffectProcessor', () => {
     });
   });
 
+  describe('removeAugment passive state rebuild', () => {
+    it('removes xp_boost: getXPMultiplier returns 1', () => {
+      const aug = makeAugment('xp_up', { type: 'xp_boost', value: 0.2 });
+      processor.addAugment(aug, heroPos, gatePos, heroAtk);
+      expect(processor.getXPMultiplier()).toBeCloseTo(1.2, 5);
+      processor.removeAugment('xp_up');
+      expect(processor.getXPMultiplier()).toBe(1);
+    });
+
+    it('removes cooldown_reduction: getCooldownMultiplier returns 1', () => {
+      const aug = makeAugment('cd_red', { type: 'cooldown_reduction', value: 0.15 });
+      processor.addAugment(aug, heroPos, gatePos, heroAtk);
+      expect(processor.getCooldownMultiplier()).toBeCloseTo(0.85, 5);
+      processor.removeAugment('cd_red');
+      expect(processor.getCooldownMultiplier()).toBe(1);
+    });
+
+    it('removes gate_regen: tick gateHeal returns 0', () => {
+      const aug = makeAugment('regen', { type: 'gate_regen', hpPerSec: 10 });
+      processor.addAugment(aug, heroPos, gatePos, heroAtk);
+      processor.removeAugment('regen');
+      const result = processor.tick(1000, 1000, [], heroAtk);
+      expect(result.gateHeal).toBe(0);
+    });
+
+    it('removes stat_boost: getStatBoosts returns []', () => {
+      const aug = makeAugment('atk_up', { type: 'stat_boost', stat: 'atk', value: 10, isPercent: false });
+      processor.addAugment(aug, heroPos, gatePos, heroAtk);
+      expect(processor.getStatBoosts().length).toBe(1);
+      processor.removeAugment('atk_up');
+      expect(processor.getStatBoosts()).toEqual([]);
+    });
+
+    it('two augments: removing one preserves the other', () => {
+      const aug1 = makeAugment('xp_up', { type: 'xp_boost', value: 0.2 });
+      const aug2 = makeAugment('cd_red', { type: 'cooldown_reduction', value: 0.1 });
+      processor.addAugment(aug1, heroPos, gatePos, heroAtk);
+      processor.addAugment(aug2, heroPos, gatePos, heroAtk);
+      processor.removeAugment('xp_up');
+      expect(processor.getXPMultiplier()).toBe(1);
+      expect(processor.getCooldownMultiplier()).toBeCloseTo(0.9, 5);
+    });
+
+    it('removes gate_reflect: processGateReflect returns 0', () => {
+      const aug = makeAugment('reflect', { type: 'gate_reflect', damage: 0.3 });
+      processor.addAugment(aug, heroPos, gatePos, heroAtk);
+      processor.removeAugment('reflect');
+      expect(processor.processGateReflect(100)).toBe(0);
+    });
+  });
+
   describe('reset', () => {
     it('reset(): clears all state', () => {
       processor.addAugment(makeAugment('xp_up', { type: 'xp_boost', value: 0.5 }), heroPos, gatePos, heroAtk);
@@ -259,6 +328,48 @@ describe('AugmentEffectProcessor', () => {
       expect(processor.getXPMultiplier()).toBe(1);
       expect(processor.getTurretCount()).toBe(0);
       expect(processor.getAuraCount()).toBe(0);
+    });
+  });
+
+  describe('freeze_chance with injected RNG', () => {
+    const auraAug = (value: number) => makeAugment('frost_aura', {
+      type: 'aura', effect: 'freeze_chance', value,
+    });
+
+    it('always freezes when rng always returns 0 (0 < value)', () => {
+      const proc = new AugmentEffectProcessor(() => 0);
+      proc.addAugment(auraAug(0.5), heroPos, gatePos, heroAtk);
+      const effects = proc.getAuraEffects({ x: 250, y: 360 }); // in range
+      expect(effects.length).toBeGreaterThan(0);
+      expect(effects[0].freeze).toBe(true);
+    });
+
+    it('never freezes when rng always returns 1 (1 < value is false)', () => {
+      const proc = new AugmentEffectProcessor(() => 1);
+      proc.addAugment(auraAug(0.5), heroPos, gatePos, heroAtk);
+      const effects = proc.getAuraEffects({ x: 250, y: 360 }); // in range
+      expect(effects.length).toBeGreaterThan(0);
+      expect(effects[0].freeze).toBe(false);
+    });
+
+    it('tick auraEffects: always freezes when rng always returns 0', () => {
+      const proc = new AugmentEffectProcessor(() => 0);
+      proc.addAugment(auraAug(0.5), heroPos, gatePos, heroAtk);
+      const enemies = [makeEnemy('e1', 250)]; // in range of heroPos (dist=50)
+      const result = proc.tick(100, 100, enemies, heroAtk);
+      const frozenEntry = result.auraEffects.find(e => e.enemyId === 'e1');
+      expect(frozenEntry).toBeDefined();
+      expect(frozenEntry!.freeze).toBe(true);
+    });
+
+    it('tick auraEffects: never freezes when rng always returns 1', () => {
+      const proc = new AugmentEffectProcessor(() => 1);
+      proc.addAugment(auraAug(0.5), heroPos, gatePos, heroAtk);
+      const enemies = [makeEnemy('e1', 250)];
+      const result = proc.tick(100, 100, enemies, heroAtk);
+      const frozenEntry = result.auraEffects.find(e => e.enemyId === 'e1');
+      expect(frozenEntry).toBeDefined();
+      expect(frozenEntry!.freeze).toBe(false);
     });
   });
 });

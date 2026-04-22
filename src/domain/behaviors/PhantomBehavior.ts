@@ -2,17 +2,22 @@ import type { IEnemyBehavior, BehaviorState, EnemyAction } from '../interfaces/I
 import { SPECIAL_MECHANICS } from '../constants/BalanceConstants';
 import { BasicBehavior } from './BasicBehavior';
 
+export interface PhantomBehaviorData {
+  tickTime: number;
+  lastCloneTime: number | undefined;
+}
+
 export class PhantomBehavior extends BasicBehavior implements IEnemyBehavior {
   override onDamaged(state: BehaviorState, _damage: number): EnemyAction[] {
-    const now = (state.behaviorData.tickTime as number) || 0;
-    const lastClone = state.behaviorData.lastCloneTime as number | undefined;
+    const data = state.behaviorData as unknown as PhantomBehaviorData;
+    const now = data.tickTime || 0;
     const cooldown = SPECIAL_MECHANICS.phantom.cloneCooldown;
 
-    if (lastClone !== undefined && now - lastClone < cooldown) {
+    if (data.lastCloneTime !== undefined && now - data.lastCloneTime < cooldown) {
       return [];
     }
 
-    state.behaviorData.lastCloneTime = now;
+    data.lastCloneTime = now;
 
     return [{
       type: 'spawn_clone',

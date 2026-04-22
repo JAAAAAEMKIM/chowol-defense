@@ -7,7 +7,7 @@ import { eventManager } from '../managers/EventManager';
 import { gameState } from '../managers/GameStateManager';
 import { audioManager } from '../managers/AudioManager';
 import { getAugmentsByTier } from '../data/AugmentData';
-import { getSkill, type SkillKey } from '../data/SkillData';
+import { getSkill, getSkillUnlockLevel, type SkillKey } from '../domain/data/SkillData';
 import type { HeroType } from '../types/GameTypes';
 
 interface SkillButton {
@@ -245,7 +245,7 @@ export default class UIScene extends Phaser.Scene {
     icon.setScale(0.6);
 
     // Check if R skill is locked
-    const isRLocked = key === 'R' && gameState.getLevel() < 6;
+    const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key);
     if (isRLocked) {
       icon.setTint(0x666666);
       bg.setTint(0x888888);
@@ -298,7 +298,7 @@ export default class UIScene extends Phaser.Scene {
 
     // Touch handler
     bg.on('pointerdown', () => {
-      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key);
       if (!isRLocked && !skillButton.isOnCooldown && !gameState.isPaused() && !gameState.isGameOver()) {
         bg.setTexture('btn_blue_square_pressed');
         this.useSkill(key, skillButton);
@@ -306,7 +306,7 @@ export default class UIScene extends Phaser.Scene {
     });
 
     bg.on('pointerup', () => {
-      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key);
       if (!isRLocked && !skillButton.isOnCooldown) {
         bg.setTexture('btn_blue_square');
       }
@@ -314,13 +314,13 @@ export default class UIScene extends Phaser.Scene {
 
     // Visual feedback
     bg.on('pointerover', () => {
-      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key);
       if (!isRLocked && !skillButton.isOnCooldown) {
         bg.setTint(0xcccccc);
       }
     });
     bg.on('pointerout', () => {
-      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key);
       if (!isRLocked && !skillButton.isOnCooldown) {
         bg.clearTint();
         bg.setTexture('btn_blue_square');
@@ -332,7 +332,7 @@ export default class UIScene extends Phaser.Scene {
 
   private useSkill(key: SkillKey, button: SkillButton): void {
     // Check if R skill is locked
-    if (key === 'R' && gameState.getLevel() < 6) {
+    if (gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key)) {
       console.log(`[Skill] R skill locked until level 6`);
       return;
     }
@@ -710,7 +710,7 @@ export default class UIScene extends Phaser.Scene {
     eventManager.on('hero:skill_key_pressed', ({ skillKey }) => {
       const key = skillKey as SkillKey;
       const button = this.skillButtons.find(btn => btn.key === key);
-      const isRLocked = key === 'R' && gameState.getLevel() < 6;
+      const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, key);
       if (button && !isRLocked && !button.isOnCooldown) {
         this.useSkill(key, button);
       }
@@ -1713,7 +1713,7 @@ export default class UIScene extends Phaser.Scene {
   private updateSkillCooldowns(delta: number): void {
     this.skillButtons.forEach((button) => {
       // Check if R skill is locked
-      const isRLocked = button.key === 'R' && gameState.getLevel() < 6;
+      const isRLocked = gameState.getLevel() < getSkillUnlockLevel(gameState.getSelectedHeroType() as HeroType, button.key);
 
       if (isRLocked) {
         // Show lock text instead of cooldown

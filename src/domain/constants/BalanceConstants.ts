@@ -5,7 +5,7 @@ import type { HeroBaseStats, EnemyBaseStats, AttackType, StatUpgrade, AugmentTie
 
 // === 영웅 ===
 
-export const HERO_CONFIGS: Record<string, { baseStats: HeroBaseStats; attackType: AttackType }> = {
+export const HERO_CONFIGS: Record<string, { baseStats: HeroBaseStats; attackType: AttackType; aoeRadius?: number }> = {
   knight: {
     baseStats: {
       hp: 600, atk: 35, atkSpeed: 0.8,
@@ -13,6 +13,7 @@ export const HERO_CONFIGS: Record<string, { baseStats: HeroBaseStats; attackType
       def: 8, range: 180,
     },
     attackType: 'melee_aoe',
+    aoeRadius: 50,
   },
   archer: {
     baseStats: {

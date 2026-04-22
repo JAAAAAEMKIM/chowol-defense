@@ -6,7 +6,7 @@ import { MockEffectSystem } from './MockEffectSystem';
 import { CombatSystem } from '../../systems/CombatSystem';
 import { gameState } from '../../managers/GameStateManager';
 import { ENEMY_STATS } from '../../config/Constants';
-import { getSkill, type HeroType, type SkillKey } from '../../data/SkillData';
+import { getSkill, type HeroType, type SkillKey } from '../../domain/data/SkillData';
 import type { Lane, Augment, AugmentEffect } from '../../types/GameTypes';
 
 export interface DamageRecord {

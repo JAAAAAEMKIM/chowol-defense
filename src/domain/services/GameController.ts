@@ -10,10 +10,14 @@ import { ScoreService } from './ScoreService';
 import { AugmentService } from './AugmentService';
 import { AugmentEffectProcessor } from './AugmentEffectProcessor';
 import { GATE, LAYOUT } from '../constants/BalanceConstants';
-import type { HeroType, Lane, EnemyType, Augment } from '../interfaces/types';
+import type { AttackModifiers } from './AugmentEffectProcessor';
+import { CombatPipeline } from '../combat/CombatPipeline';
+import type { DamageContext } from '../combat/IDamageModifier';
+import type { HeroType, Lane, EnemyType, Augment, Position } from '../interfaces/types';
 import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
-import { getSkillsForHero } from '../../data/SkillData';
-import type { SkillKey } from '../../data/SkillData';
+import type { ReflectorBehaviorData } from '../behaviors/ReflectorBehavior';
+import { getSkillsForHero } from '../data/SkillData';
+import type { SkillKey } from '../data/SkillData';
 import { getSkillStrategy } from '../skills/SkillRegistry';
 
 // Behavior imports
@@ -77,6 +81,9 @@ export class GameController {
   private hero: HeroModel;
   private gate: GateModel;
   private enemies: Map<string, EnemyEntry> = new Map();
+  private enemiesByLane: Map<Lane, Map<string, EnemyEntry>> = new Map([
+    ['top', new Map()], ['mid', new Map()], ['bottom', new Map()],
+  ]);
   private clock: GameClock;
   private spawner: SpawnScheduler;
   private factory: EnemyFactory;
@@ -94,7 +101,6 @@ export class GameController {
   private totalScore: number = 0;
   private gameOver: boolean = false;
   private killCount: Record<string, number> = {};
-  private momentumStacks: number = 0;
   private gateDamageReduction: number = 0;
   private practiceMode: boolean = false;
   private totalDamageDealt: number = 0;
@@ -111,6 +117,40 @@ export class GameController {
     this.scoreService = new ScoreService();
     this.augmentService = new AugmentService();
     this.augmentProcessor = new AugmentEffectProcessor();
+  }
+
+  // === Lane Index Helpers ===
+
+  private addEnemy(id: string, entry: EnemyEntry): void {
+    this.enemies.set(id, entry);
+    const lane = entry.model.getLane();
+    this.enemiesByLane.get(lane)!.set(id, entry);
+  }
+
+  private removeEnemy(id: string): void {
+    const entry = this.enemies.get(id);
+    if (entry) {
+      const lane = entry.model.getLane();
+      this.enemiesByLane.get(lane)?.delete(id);
+      this.enemies.delete(id);
+    }
+  }
+
+  private getEnemiesInLane(lane: Lane): Map<string, EnemyEntry> {
+    return this.enemiesByLane.get(lane)!;
+  }
+
+  private updateEnemyLane(id: string, oldLane: Lane, newLane: Lane): void {
+    const entry = this.enemies.get(id);
+    if (entry) {
+      this.enemiesByLane.get(oldLane)?.delete(id);
+      this.enemiesByLane.get(newLane)!.set(id, entry);
+    }
+  }
+
+  private clearAllEnemies(): void {
+    this.enemies.clear();
+    for (const laneMap of this.enemiesByLane.values()) laneMap.clear();
   }
 
   // === Public API ===
@@ -146,17 +186,17 @@ export class GameController {
     };
     const model = new EnemyModel(dummyConfig);
     const behavior = new BasicBehavior();
-    this.enemies.set(dummyId, { model, behavior, behaviorData: {} });
+    this.addEnemy(dummyId, { model, behavior, behaviorData: {} });
     return dummyId;
   }
 
   clearEnemies(): void {
-    this.enemies.clear();
+    this.clearAllEnemies();
   }
 
   resetDummies(): void {
     const lanes = Array.from(this.enemies.values()).map(e => e.model.getLane());
-    this.enemies.clear();
+    this.clearAllEnemies();
     for (const lane of lanes) {
       this.spawnDummy(lane);
     }
@@ -209,8 +249,15 @@ export class GameController {
       this.processSpawning(events);
     }
 
+    // 2.5 Build shared enemy snapshot for this tick
+    const enemySnapshot = Array.from(this.enemies.values()).map(e => ({
+      id: e.model.id,
+      position: e.model.getPosition(),
+      lane: e.model.getLane(),
+    }));
+
     // 2.5 Augment processor tick
-    this.processAugmentEffects(deltaMs, events);
+    this.processAugmentEffects(deltaMs, events, enemySnapshot);
 
     // 3. Tick enemies (movement + behaviors)
     this.processEnemies(deltaMs, events);
@@ -232,13 +279,7 @@ export class GameController {
     return { events, elapsedMs: this.elapsedMs };
   }
 
-  private processAugmentEffects(deltaMs: number, events: GameEvent[]): void {
-    const enemyList = Array.from(this.enemies.values()).map(e => ({
-      id: e.model.id,
-      position: e.model.getPosition(),
-      lane: e.model.getLane(),
-    }));
-
+  private processAugmentEffects(deltaMs: number, events: GameEvent[], enemyList: Array<{ id: string; position: Position; lane: Lane }>): void {
     const tickResult = this.augmentProcessor.tick(
       deltaMs,
       this.elapsedMs,
@@ -315,10 +356,13 @@ export class GameController {
       for (const cmd of commands) {
         const enemy = this.factory.createEnemy(cmd.enemyType, wave, cmd.lane, cmd.isElite);
 
-        const BehaviorClass = BEHAVIORS[cmd.enemyType] ?? BasicBehavior;
-        const behavior = new BehaviorClass();
+        const BehaviorClass = BEHAVIORS[cmd.enemyType];
+        if (!BehaviorClass) {
+          console.warn(`[GameController] Unknown enemy type "${cmd.enemyType}", using BasicBehavior`);
+        }
+        const behavior = new (BehaviorClass ?? BasicBehavior)();
 
-        this.enemies.set(enemy.id, { model: enemy, behavior, behaviorData: {} });
+        this.addEnemy(enemy.id, { model: enemy, behavior, behaviorData: {} });
 
         const pos = enemy.getPosition();
         events.push({
@@ -372,7 +416,7 @@ export class GameController {
         behaviorData,
       };
 
-      behaviorData.tickTime = ((behaviorData.tickTime as number) || 0) + deltaMs;
+      (behaviorData as unknown as ReflectorBehaviorData).tickTime = ((behaviorData as unknown as ReflectorBehaviorData).tickTime || 0) + deltaMs;
 
       const context: EnemyTickContext = { deltaMs, gateX: LAYOUT.wallX };
       const actions = behavior.onTick(state, context);
@@ -400,6 +444,7 @@ export class GameController {
             break;
           }
           case 'shift_lane': {
+            this.updateEnemyLane(id, model.getLane(), action.toLane);
             model.setLane(action.toLane);
             events.push({ type: 'lane_shift', enemyId: id, toLane: action.toLane });
             break;
@@ -421,16 +466,16 @@ export class GameController {
             };
             const cloneModel = new EnemyModel(cloneConfig);
             const cloneBehavior = new BasicBehavior();
-            this.enemies.set(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
+            this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
             events.push({ type: 'clone_spawned', parentId: id, cloneId });
             break;
           }
           case 'reflect_start':
-            behaviorData.reflectActive = true;
+            (behaviorData as unknown as ReflectorBehaviorData).reflectActive = true;
             events.push({ type: 'reflect_start', enemyId: id });
             break;
           case 'reflect_end':
-            behaviorData.reflectActive = false;
+            (behaviorData as unknown as ReflectorBehaviorData).reflectActive = false;
             events.push({ type: 'reflect_end', enemyId: id });
             break;
           case 'create_portal':
@@ -442,7 +487,7 @@ export class GameController {
               const wave = this.clock.getConceptualWave(this.elapsedMs);
               const childEnemy = this.factory.createEnemy(child.type as EnemyType, wave, child.lane, false);
               const childBehavior = new BasicBehavior();
-              this.enemies.set(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
+              this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
               childIds.push(childEnemy.id);
             }
             events.push({ type: 'enemy_split', parentId: id, childIds });
@@ -453,7 +498,7 @@ export class GameController {
     }
 
     for (const id of toRemove) {
-      this.enemies.delete(id);
+      this.removeEnemy(id);
     }
   }
 
@@ -465,20 +510,7 @@ export class GameController {
     const heroStats = this.hero.getStats();
     const heroX = LAYOUT.wallX + LAYOUT.heroXOffset;
 
-    let nearest: { id: string; model: EnemyModel } | null = null;
-    let nearestDist = Infinity;
-
-    for (const [id, entry] of this.enemies) {
-      const { model } = entry;
-      if (!model.isAlive() || model.getLane() !== heroLane) continue;
-
-      const dist = Math.abs(model.getPosition().x - heroX);
-      if (dist <= heroStats.range && dist < nearestDist) {
-        nearestDist = dist;
-        nearest = { id, model };
-      }
-    }
-
+    const nearest = this.findNearestTarget(heroLane, heroX, heroStats.range);
     if (!nearest) return;
 
     this.lastAttackMs = this.elapsedMs;
@@ -491,144 +523,25 @@ export class GameController {
       critChance: heroStats.critChance,
       critDamage: heroStats.critDamage,
       targetHpPercent: nearest.model.getHpPercent(),
-      momentumStacks: this.momentumStacks,
+      momentumStacks: this.augmentProcessor.getBaseMomentumStacks(),
     });
 
     const attackMods = this.augmentProcessor.getAttackModifiers();
 
-    // Check for reflector reflect
-    const reflectEntry = this.enemies.get(nearest.id);
-    if (reflectEntry && reflectEntry.behaviorData.reflectActive === true) {
-      // Forward damage to gate instead
-      const gateDmg = this.gate.takeDamage(result.damage);
-      events.push({ type: 'gate_damaged', damage: gateDmg, remainingHp: this.gate.getHp() });
-      events.push({ type: 'enemy_damaged', enemyId: nearest.id, damage: 0, isCrit: false, remainingHp: nearest.model.getHp() });
-      events.push({ type: 'hero_attack', targetId: nearest.id });
-    } else {
-      nearest.model.takeDamage(result.damage);
-      this.totalDamageDealt += result.damage;
-      events.push({
-        type: 'enemy_damaged',
-        enemyId: nearest.id,
-        damage: result.damage,
-        isCrit: result.isCrit,
-        remainingHp: nearest.model.getHp(),
-      });
-      events.push({ type: 'hero_attack', targetId: nearest.id });
+    const reflected = this.applyDamageToTarget(nearest, result.damage, result.isCrit, events);
+    if (!reflected) {
+      this.applyAttackAugmentEffects(nearest, attackMods, result.damage, heroLane, events);
+      this.processTargetReactions(nearest, result.damage, events);
 
-      // Apply burn effect from augments
-      if (attackMods.burnEffect) {
-        nearest.model.applyBurn(attackMods.burnEffect.dps, attackMods.burnEffect.duration);
-      }
-
-      // Apply chain lightning to nearby enemies
-      if (attackMods.chainTargets) {
-        const chainInfo = attackMods.chainTargets;
-        if (Math.random() < chainInfo.chance) {
-          let chainCount = 0;
-          for (const [eid, entry] of this.enemies) {
-            if (eid === nearest.id || !entry.model.isAlive()) continue;
-            if (entry.model.getLane() !== heroLane) continue;
-            if (chainCount >= chainInfo.maxTargets) break;
-            const chainDmg = Math.floor(result.damage * chainInfo.damageRatio);
-            entry.model.takeDamage(chainDmg);
-            events.push({
-              type: 'enemy_damaged',
-              enemyId: eid,
-              damage: chainDmg,
-              isCrit: false,
-              remainingHp: entry.model.getHp(),
-            });
-            if (!entry.model.isAlive()) {
-              this.processKill(entry.model, events);
-            }
-            chainCount++;
-          }
-        }
-      }
-
-      // Apply explosive AoE damage around target
-      if (attackMods.projectileExplosive) {
-        const aoe = attackMods.projectileExplosive;
-        const targetPos = nearest.model.getPosition();
-        for (const [eid, entry] of this.enemies) {
-          if (eid === nearest.id || !entry.model.isAlive()) continue;
-          const ePos = entry.model.getPosition();
-          const dx = ePos.x - targetPos.x;
-          const dy = ePos.y - targetPos.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist <= aoe.radius) {
-            const splashDmg = Math.floor(result.damage * aoe.splashRatio);
-            entry.model.takeDamage(splashDmg);
-            events.push({
-              type: 'enemy_damaged',
-              enemyId: eid,
-              damage: splashDmg,
-              isCrit: false,
-              remainingHp: entry.model.getHp(),
-            });
-            if (!entry.model.isAlive()) {
-              this.processKill(entry.model, events);
-            }
-          }
-        }
-      }
-
-      // Behavior reaction to damage
-      const entry = this.enemies.get(nearest.id);
-      if (entry) {
-        const dmgState: BehaviorState = {
-          hp: nearest.model.getHp(),
-          maxHp: nearest.model.getMaxHp(),
-          speed: nearest.model.getSpeed(),
-          baseSpeed: nearest.model.getBaseSpeed(),
-          atk: nearest.model.getAtk(),
-          atkRange: nearest.model.getAtkRange(),
-          position: { ...nearest.model.getPosition() },
-          lane: nearest.model.getLane(),
-          isFrozen: nearest.model.isFrozen(),
-          behaviorData: entry.behaviorData,
-        };
-        const dmgActions = entry.behavior.onDamaged(dmgState, result.damage);
-        for (const action of dmgActions) {
-          switch (action.type) {
-            case 'shift_lane':
-              nearest.model.setLane(action.toLane);
-              events.push({ type: 'lane_shift', enemyId: nearest.id, toLane: action.toLane });
-              break;
-            case 'berserk_activate':
-              nearest.model.applyBerserk(action.speedMult, action.atkMult);
-              events.push({ type: 'berserk', enemyId: nearest.id });
-              break;
-            case 'spawn_clone': {
-              const cloneId = `clone_${nearest.id}_${this.elapsedMs}`;
-              const cloneConfig = {
-                id: cloneId,
-                type: 'basic' as EnemyType,
-                stats: { hp: 1, speed: nearest.model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
-                lane: nearest.model.getLane(),
-                position: { ...nearest.model.getPosition() },
-                isElite: false,
-              };
-              const cloneModel = new EnemyModel(cloneConfig);
-              const cloneBehavior = new BasicBehavior();
-              this.enemies.set(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
-              events.push({ type: 'clone_spawned', parentId: nearest.id, cloneId });
-              break;
-            }
-          }
-        }
-      }
-
-      // Knight AoE: hit enemies near the primary target in the same lane
-      if (this.hero.heroType === 'knight') {
+      // AoE: hit enemies near the primary target in the same lane
+      const aoeRadius = this.hero.getAoeRadius();
+      if (aoeRadius > 0) {
         const primaryX = nearest.model.getPosition().x;
-        for (const [otherId, otherEntry] of this.enemies) {
+        for (const [otherId, otherEntry] of this.getEnemiesInLane(heroLane)) {
           if (otherId === nearest.id) continue;
           if (!otherEntry.model.isAlive()) continue;
-          if (otherEntry.model.getLane() !== heroLane) continue;
           const otherX = otherEntry.model.getPosition().x;
-          if (Math.abs(otherX - primaryX) <= 50) {
+          if (Math.abs(otherX - primaryX) <= aoeRadius) {
             otherEntry.model.takeDamage(result.damage);
             this.totalDamageDealt += result.damage;
             events.push({
@@ -650,6 +563,7 @@ export class GameController {
         this.processKill(nearest.model, events);
 
         // Check for split/death actions
+        const entry = this.enemies.get(nearest.id);
         if (entry) {
           const deathState: BehaviorState = {
             hp: 0,
@@ -671,7 +585,7 @@ export class GameController {
                 const wave = this.clock.getConceptualWave(this.elapsedMs);
                 const childEnemy = this.factory.createEnemy(child.type as EnemyType, wave, child.lane, false);
                 const childBehavior = new BasicBehavior();
-                this.enemies.set(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
+                this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
                 childIds.push(childEnemy.id);
               }
               events.push({ type: 'enemy_split', parentId: nearest.id, childIds });
@@ -679,7 +593,126 @@ export class GameController {
           }
         }
 
-        this.enemies.delete(nearest.id);
+        this.removeEnemy(nearest.id);
+      }
+    }
+  }
+
+  private findNearestTarget(heroLane: Lane, heroX: number, range: number): { id: string; model: EnemyModel } | null {
+    let nearest: { id: string; model: EnemyModel } | null = null;
+    let nearestDist = Infinity;
+
+    for (const [id, entry] of this.getEnemiesInLane(heroLane)) {
+      const { model } = entry;
+      if (!model.isAlive()) continue;
+
+      const dist = Math.abs(model.getPosition().x - heroX);
+      if (dist <= range && dist < nearestDist) {
+        nearestDist = dist;
+        nearest = { id, model };
+      }
+    }
+
+    return nearest;
+  }
+
+  private applyDamageToTarget(
+    nearest: { id: string; model: EnemyModel },
+    damage: number,
+    isCrit: boolean,
+    events: GameEvent[],
+  ): boolean {
+    const entry = this.enemies.get(nearest.id);
+    if (entry && (entry.behaviorData as unknown as ReflectorBehaviorData).reflectActive === true) {
+      // Forward damage to gate instead
+      const gateDmg = this.gate.takeDamage(damage);
+      events.push({ type: 'gate_damaged', damage: gateDmg, remainingHp: this.gate.getHp() });
+      events.push({ type: 'enemy_damaged', enemyId: nearest.id, damage: 0, isCrit: false, remainingHp: nearest.model.getHp() });
+      events.push({ type: 'hero_attack', targetId: nearest.id });
+      return true;
+    }
+
+    nearest.model.takeDamage(damage);
+    this.totalDamageDealt += damage;
+    events.push({
+      type: 'enemy_damaged',
+      enemyId: nearest.id,
+      damage,
+      isCrit,
+      remainingHp: nearest.model.getHp(),
+    });
+    events.push({ type: 'hero_attack', targetId: nearest.id });
+    return false;
+  }
+
+  private applyAttackAugmentEffects(
+    nearest: { id: string; model: EnemyModel },
+    attackMods: AttackModifiers,
+    baseDamage: number,
+    heroLane: Lane,
+    events: GameEvent[],
+  ): void {
+    const pipeline = CombatPipeline.fromAttackModifiers(attackMods);
+    const context: DamageContext = {
+      primaryTarget: nearest,
+      baseDamage,
+      heroLane,
+      getEnemiesInLane: (lane) => this.getEnemiesInLane(lane),
+      getAllEnemies: () => this.enemies,
+      onKill: (model) => this.processKill(model, events),
+      events: events as DamageContext['events'],
+    };
+    pipeline.execute(context);
+  }
+
+  private processTargetReactions(
+    nearest: { id: string; model: EnemyModel },
+    damage: number,
+    events: GameEvent[],
+  ): void {
+    const entry = this.enemies.get(nearest.id);
+    if (!entry) return;
+
+    const dmgState: BehaviorState = {
+      hp: nearest.model.getHp(),
+      maxHp: nearest.model.getMaxHp(),
+      speed: nearest.model.getSpeed(),
+      baseSpeed: nearest.model.getBaseSpeed(),
+      atk: nearest.model.getAtk(),
+      atkRange: nearest.model.getAtkRange(),
+      position: { ...nearest.model.getPosition() },
+      lane: nearest.model.getLane(),
+      isFrozen: nearest.model.isFrozen(),
+      behaviorData: entry.behaviorData,
+    };
+    const dmgActions = entry.behavior.onDamaged(dmgState, damage);
+    for (const action of dmgActions) {
+      switch (action.type) {
+        case 'shift_lane':
+          this.updateEnemyLane(nearest.id, nearest.model.getLane(), action.toLane);
+          nearest.model.setLane(action.toLane);
+          events.push({ type: 'lane_shift', enemyId: nearest.id, toLane: action.toLane });
+          break;
+        case 'berserk_activate':
+          nearest.model.applyBerserk(action.speedMult, action.atkMult);
+          events.push({ type: 'berserk', enemyId: nearest.id });
+          break;
+        case 'spawn_clone': {
+          const cloneId = `clone_${nearest.id}_${this.elapsedMs}`;
+          const cloneConfig = {
+            id: cloneId,
+            type: 'basic' as EnemyType,
+            stats: { hp: 1, speed: nearest.model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
+            lane: nearest.model.getLane(),
+            position: { ...nearest.model.getPosition() },
+            isElite: false,
+          };
+          const cloneModel = new EnemyModel(cloneConfig);
+          const cloneBehavior = new BasicBehavior();
+          this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
+          events.push({ type: 'clone_spawned', parentId: nearest.id, cloneId });
+          break;
+        }
       }
     }
   }
@@ -737,8 +770,6 @@ export class GameController {
 
     const type = enemy.type;
     this.killCount[type] = (this.killCount[type] || 0) + 1;
-
-    this.momentumStacks = Math.min(this.momentumStacks + 1, 20);
 
     events.push({
       type: 'enemy_killed',

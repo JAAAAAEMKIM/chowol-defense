@@ -1,6 +1,6 @@
 // Skill Data - Hero-specific skill definitions
 
-import type { SkillConfig } from '../types/GameTypes';
+import type { SkillConfig } from '../../types/GameTypes';
 
 export type HeroType = 'knight' | 'archer';
 export type SkillKey = 'Q' | 'W' | 'E' | 'R';
@@ -45,6 +45,7 @@ const KNIGHT_SKILLS: Record<SkillKey, SkillConfig> = {
     skillType: 'field_dot',
     duration: 3000,
     tickInterval: 500,
+    unlockLevel: 6,
   },
 };
 
@@ -84,6 +85,7 @@ const ARCHER_SKILLS: Record<SkillKey, SkillConfig> = {
     damageMult: 4.0,
     cooldown: 25000,
     skillType: 'all_lanes_instant',
+    unlockLevel: 6,
   },
 };
 
@@ -104,6 +106,14 @@ export function getSkillsForHero(heroType: HeroType): Record<SkillKey, SkillConf
  */
 export function getSkill(heroType: HeroType, key: SkillKey): SkillConfig {
   return HERO_SKILLS[heroType][key];
+}
+
+/**
+ * Get the level at which a skill unlocks (defaults to 1)
+ */
+export function getSkillUnlockLevel(heroType: HeroType, key: SkillKey): number {
+  const skills = HERO_SKILLS[heroType];
+  return skills[key].unlockLevel ?? 1;
 }
 
 /**

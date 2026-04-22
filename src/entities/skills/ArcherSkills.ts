@@ -3,7 +3,7 @@
 
 import { Skill, SkillContext, SkillServices } from './Skill';
 import { LANE_ORDER } from '../../config/Constants';
-import { getSkillById } from '../../data/SkillData';
+import { getSkillById } from '../../domain/data/SkillData';
 import type { ITarget } from '../../services/interfaces';
 
 /**

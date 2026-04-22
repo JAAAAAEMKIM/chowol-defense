@@ -7,9 +7,9 @@ import type { GameEvent } from '../domain/services/GameController';
 import { GAME_CONFIG, LANE_DIVIDER_Y, LAYOUT } from '../config/Constants';
 import { STAT_UPGRADES, AUGMENT_CONFIG } from '../domain/constants/BalanceConstants';
 import { audioManager } from '../managers/AudioManager';
-import { getSkill, getSkillsForHero } from '../data/SkillData';
+import { getSkill, getSkillsForHero } from '../domain/data/SkillData';
 import { getAugmentsByTier } from '../data/AugmentData';
-import type { SkillKey } from '../data/SkillData';
+import type { SkillKey } from '../domain/data/SkillData';
 import type { Lane, AugmentTier, StatUpgrade, Augment } from '../domain/interfaces/types';
 import { getHeroRenderConfig } from '../domain/constants/HeroRenderConfig';
 import { BaseGameWorld } from './BaseGameWorld';
@@ -670,134 +670,28 @@ export class GameWorld extends BaseGameWorld {
   }
 
   private showLevelUpModal(level: number, isMilestone: boolean): void {
-    this.isPaused = true;
-
     const allUpgrades = [...STAT_UPGRADES];
-    const choices: StatUpgrade[] = [];
+    const statChoices: StatUpgrade[] = [];
     for (let i = 0; i < 3 && allUpgrades.length > 0; i++) {
       const idx = Math.floor(Math.random() * allUpgrades.length);
-      choices.push(allUpgrades.splice(idx, 1)[0]);
+      statChoices.push(allUpgrades.splice(idx, 1)[0]);
     }
-
-    const overlay = this.add.rectangle(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
-      GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x000000, 0.8,
-    );
-    overlay.setDepth(500);
-    overlay.setName('levelUpOverlay');
-
-    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'LEVEL UP!', {
-      font: 'bold 56px NeoDGM',
-      color: '#ffd700',
-      stroke: '#000000',
-      strokeThickness: 4,
-    });
-    title.setOrigin(0.5, 0.5);
-    title.setDepth(502);
-    title.setName('levelUpTitle');
-
-    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, 'Choose a stat upgrade', {
-      font: '24px NeoDGM', color: '#ffffff',
-    });
-    subtitle.setOrigin(0.5, 0.5);
-    subtitle.setDepth(502);
-    subtitle.setName('levelUpSubtitle');
-
-    const cardWidth = 350;
-    const cardHeight = 450;
-    const cardSpacing = 40;
-    const totalWidth = choices.length * cardWidth + (choices.length - 1) * cardSpacing;
-    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
-    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
 
     const statIcons: Record<string, string> = {
       atk: '\u2694', atkSpeed: '\u26a1', critChance: '\ud83c\udfaf', critDamage: '\ud83d\udca5',
       maxHp: '\u2764', hp: '\u2764', def: '\ud83d\udee1', gateHp: '\ud83c\udff0', xpGain: '\u2728',
     };
 
-    choices.forEach((choice, index) => {
-      const x = startX + index * (cardWidth + cardSpacing);
-      const container = this.add.container(x, cardY);
-      container.setDepth(502);
-      container.setName(`levelUpChoice${index}`);
-
-      let cardBgImage: Phaser.GameObjects.Image | undefined;
-      const bg = this.add.graphics();
-      if (this.textures.exists('ui_frame')) {
-        cardBgImage = this.add.image(0, 0, 'ui_frame');
-        cardBgImage.setDisplaySize(cardWidth, cardHeight);
-        container.add(cardBgImage);
-      } else {
-        bg.fillStyle(0x2c3e50, 1);
-        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        bg.lineStyle(3, 0x7f8c8d, 1);
-        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-      }
-
-      const iconBg = this.add.graphics();
-      iconBg.fillStyle(0x34495e, 1);
-      iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 120, 12);
-
-      const icon = this.add.text(0, -cardHeight / 2 + 80, statIcons[choice.stat] || '\ud83d\udcc8', { font: '48px NeoDGM' });
-      icon.setOrigin(0.5, 0.5);
-
-      const nameText = this.add.text(0, -cardHeight / 2 + 180, choice.name, { font: 'bold 28px NeoDGM', color: '#ffffff' });
-      nameText.setOrigin(0.5, 0.5);
-
-      const descText = this.add.text(0, -cardHeight / 2 + 230, choice.description, { font: '22px NeoDGM', color: '#3498db' });
-      descText.setOrigin(0.5, 0.5);
-
-      let lvlSelectBtnImage: Phaser.GameObjects.Image | undefined;
-      const btnBg = this.add.graphics();
-      if (this.textures.exists('ui_btn_2')) {
-        lvlSelectBtnImage = this.add.image(0, cardHeight / 2 - 55, 'ui_btn_2');
-        lvlSelectBtnImage.setDisplaySize(140, 45);
-      } else {
-        btnBg.fillStyle(0x27ae60, 1);
-        btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
-      }
-
-      const btnText = this.add.text(0, cardHeight / 2 - 55, 'SELECT', { font: 'bold 24px NeoDGM', color: '#1a1a2e' });
-      btnText.setOrigin(0.5, 0.5);
-
-      const lvlContainerItems: Phaser.GameObjects.GameObject[] = [bg, iconBg, icon, nameText, descText, btnBg, btnText];
-      if (lvlSelectBtnImage) lvlContainerItems.splice(lvlContainerItems.length - 1, 0, lvlSelectBtnImage);
-      container.add(lvlContainerItems);
-
-      const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
-      hitArea.setDepth(503);
-      hitArea.setInteractive({ useHandCursor: true });
-      hitArea.setName(`levelUpChoiceHit${index}`);
-
-      hitArea.on('pointerover', () => {
-        if (cardBgImage) {
-          cardBgImage.setTint(0xffd700);
-        } else {
-          bg.clear();
-          bg.fillStyle(0x34495e, 1);
-          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-          bg.lineStyle(4, 0xffd700, 1);
-          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        }
-        container.setScale(1.02);
-      });
-
-      hitArea.on('pointerout', () => {
-        if (cardBgImage) {
-          cardBgImage.clearTint();
-        } else {
-          bg.clear();
-          bg.fillStyle(0x2c3e50, 1);
-          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-          bg.lineStyle(3, 0x7f8c8d, 1);
-          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        }
-        container.setScale(1);
-      });
-
-      hitArea.on('pointerup', () => {
-        this.selectStatUpgrade(choice, level, isMilestone);
-      });
+    this.createCardModal({
+      prefix: 'levelUp',
+      title: 'LEVEL UP!',
+      subtitle: 'Choose a stat upgrade',
+      choices: statChoices.map(choice => ({
+        icon: statIcons[choice.stat] || '\ud83d\udcc8',
+        name: choice.name,
+        description: choice.description,
+        onSelect: () => this.selectStatUpgrade(choice, level, isMilestone),
+      })),
     });
   }
 
@@ -819,17 +713,7 @@ export class GameWorld extends BaseGameWorld {
   }
 
   private closeLevelUpModal(): void {
-    ['levelUpOverlay', 'levelUpTitle', 'levelUpSubtitle'].forEach((name) => {
-      const el = this.children.getByName(name);
-      if (el) el.destroy();
-    });
-
-    for (let i = 0; i < 3; i++) {
-      const choice = this.children.getByName(`levelUpChoice${i}`);
-      const hitArea = this.children.getByName(`levelUpChoiceHit${i}`);
-      if (choice) choice.destroy();
-      if (hitArea) hitArea.destroy();
-    }
+    this.closeModal('levelUp', 3);
   }
 
   // =============================================
@@ -837,146 +721,25 @@ export class GameWorld extends BaseGameWorld {
   // =============================================
 
   private showAugmentModal(level: number): void {
-    this.isPaused = true;
-
     const probConfig = AUGMENT_CONFIG.probabilities;
     const probs = probConfig[level as keyof typeof probConfig];
     if (!probs) return;
 
-    const choices = this.selectRandomAugments(probs as Record<AugmentTier, number>);
-    if (choices.length === 0) return;
+    const augmentChoices = this.selectRandomAugments(probs as Record<AugmentTier, number>);
+    if (augmentChoices.length === 0) return;
 
-    const overlay = this.add.rectangle(
-      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
-      GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x000000, 0.8,
-    );
-    overlay.setDepth(500);
-    overlay.setName('augmentOverlay');
-
-    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, 'Augment Select!', {
-      font: 'bold 56px NeoDGM', color: '#e5e4e2', stroke: '#000000', strokeThickness: 4,
-    });
-    title.setOrigin(0.5, 0.5);
-    title.setDepth(502);
-    title.setName('augmentTitle');
-
-    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, `Level ${level} reached - Choose an augment`, {
-      font: '24px NeoDGM', color: '#ffffff',
-    });
-    subtitle.setOrigin(0.5, 0.5);
-    subtitle.setDepth(502);
-    subtitle.setName('augmentSubtitle');
-
-    const cardWidth = 350;
-    const cardHeight = 450;
-    const cardSpacing = 40;
-    const totalWidth = choices.length * cardWidth + (choices.length - 1) * cardSpacing;
-    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
-    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
-
-    const tierColors: Record<string, number> = { silver: 0xc0c0c0, gold: 0xffd700, platinum: 0xe5e4e2 };
-
-    choices.forEach((augment: Augment, index: number) => {
-      const x = startX + index * (cardWidth + cardSpacing);
-      const tierColor = tierColors[augment.tier] || 0xffffff;
-
-      const container = this.add.container(x, cardY);
-      container.setDepth(502);
-      container.setName(`augmentChoice${index}`);
-
-      let cardBgImage: Phaser.GameObjects.Image | undefined;
-      const bg = this.add.graphics();
-      if (this.textures.exists('ui_frame')) {
-        cardBgImage = this.add.image(0, 0, 'ui_frame');
-        cardBgImage.setDisplaySize(cardWidth, cardHeight);
-        container.add(cardBgImage);
-      } else {
-        bg.fillStyle(0x2c3e50, 1);
-        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        bg.lineStyle(3, tierColor, 1);
-        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-      }
-
-      const tierBadgeBg = this.add.graphics();
-      tierBadgeBg.fillStyle(tierColor, 0.3);
-      tierBadgeBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 50, 12);
-
-      const tierLabel = augment.tier === 'platinum' ? 'PLATINUM' : augment.tier === 'gold' ? 'GOLD' : 'SILVER';
-      const tierText = this.add.text(0, -cardHeight / 2 + 45, tierLabel, {
-        font: 'bold 24px NeoDGM', color: '#ffffff',
-      });
-      tierText.setOrigin(0.5, 0.5);
-
-      const iconBg = this.add.graphics();
-      iconBg.fillStyle(0x34495e, 1);
-      iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 90, cardWidth - 40, 100, 12);
-
-      const icon = this.add.text(0, -cardHeight / 2 + 140, '\u26a1', { font: '48px NeoDGM' });
-      icon.setOrigin(0.5, 0.5);
-
-      const nameText = this.add.text(0, -cardHeight / 2 + 220, augment.name, {
-        font: 'bold 26px NeoDGM', color: '#ffffff',
-      });
-      nameText.setOrigin(0.5, 0.5);
-
-      const descText = this.add.text(0, -cardHeight / 2 + 280, augment.description, {
-        font: '18px NeoDGM', color: '#bdc3c7', wordWrap: { width: cardWidth - 40 }, align: 'center',
-      });
-      descText.setOrigin(0.5, 0);
-
-      let selectBtnImage: Phaser.GameObjects.Image | undefined;
-      const btnBg = this.add.graphics();
-      if (this.textures.exists('ui_btn_2')) {
-        selectBtnImage = this.add.image(0, cardHeight / 2 - 55, 'ui_btn_2');
-        selectBtnImage.setDisplaySize(140, 45);
-      } else {
-        btnBg.fillStyle(tierColor, 0.8);
-        btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
-      }
-
-      const btnText = this.add.text(0, cardHeight / 2 - 55, 'SELECT', {
-        font: 'bold 24px NeoDGM', color: '#1a1a2e',
-      });
-      btnText.setOrigin(0.5, 0.5);
-
-      const containerItems: Phaser.GameObjects.GameObject[] = [bg, tierBadgeBg, tierText, iconBg, icon, nameText, descText, btnBg, btnText];
-      if (selectBtnImage) containerItems.splice(containerItems.length - 1, 0, selectBtnImage);
-      container.add(containerItems);
-
-      const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
-      hitArea.setDepth(503);
-      hitArea.setInteractive({ useHandCursor: true });
-      hitArea.setName(`augmentChoiceHit${index}`);
-
-      hitArea.on('pointerover', () => {
-        if (cardBgImage) {
-          cardBgImage.setTint(0xffd700);
-        } else {
-          bg.clear();
-          bg.fillStyle(0x34495e, 1);
-          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-          bg.lineStyle(4, tierColor, 1);
-          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        }
-        container.setScale(1.02);
-      });
-
-      hitArea.on('pointerout', () => {
-        if (cardBgImage) {
-          cardBgImage.clearTint();
-        } else {
-          bg.clear();
-          bg.fillStyle(0x2c3e50, 1);
-          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-          bg.lineStyle(3, tierColor, 1);
-          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
-        }
-        container.setScale(1);
-      });
-
-      hitArea.on('pointerup', () => {
-        this.selectAugment(augment);
-      });
+    this.createCardModal({
+      prefix: 'augment',
+      title: 'Augment Select!',
+      titleColor: '#e5e4e2',
+      subtitle: `Level ${level} reached - Choose an augment`,
+      choices: augmentChoices.map((augment: Augment) => ({
+        icon: '\u26a1',
+        name: augment.name,
+        description: augment.description,
+        rarity: augment.tier,
+        onSelect: () => this.selectAugment(augment),
+      })),
     });
   }
 
@@ -1014,14 +777,211 @@ export class GameWorld extends BaseGameWorld {
   }
 
   private closeAugmentModal(): void {
-    ['augmentOverlay', 'augmentTitle', 'augmentSubtitle'].forEach((name) => {
+    this.closeModal('augment', 3);
+  }
+
+  // =============================================
+  // SHARED CARD MODAL
+  // =============================================
+
+  private createCardModal(config: {
+    prefix: string;
+    title: string;
+    subtitle: string;
+    titleColor?: string;
+    choices: Array<{
+      icon: string;
+      name: string;
+      description: string;
+      rarity?: string;
+      onSelect: () => void;
+    }>;
+  }): void {
+    this.isPaused = true;
+
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x000000, 0.8,
+    );
+    overlay.setDepth(500);
+    overlay.setName(`${config.prefix}Overlay`);
+
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, 80, config.title, {
+      font: 'bold 56px NeoDGM',
+      color: config.titleColor ?? '#ffd700',
+      stroke: '#000000',
+      strokeThickness: 4,
+    });
+    title.setOrigin(0.5, 0.5);
+    title.setDepth(502);
+    title.setName(`${config.prefix}Title`);
+
+    const subtitle = this.add.text(GAME_CONFIG.WIDTH / 2, 130, config.subtitle, {
+      font: '24px NeoDGM', color: '#ffffff',
+    });
+    subtitle.setOrigin(0.5, 0.5);
+    subtitle.setDepth(502);
+    subtitle.setName(`${config.prefix}Subtitle`);
+
+    const cardWidth = 350;
+    const cardHeight = 450;
+    const cardSpacing = 40;
+    const totalWidth = config.choices.length * cardWidth + (config.choices.length - 1) * cardSpacing;
+    const startX = (GAME_CONFIG.WIDTH - totalWidth) / 2 + cardWidth / 2;
+    const cardY = GAME_CONFIG.HEIGHT / 2 + 40;
+
+    const tierColors: Record<string, number> = { silver: 0xc0c0c0, gold: 0xffd700, platinum: 0xe5e4e2 };
+
+    config.choices.forEach((choice, index) => {
+      const x = startX + index * (cardWidth + cardSpacing);
+      const tierColor = choice.rarity ? (tierColors[choice.rarity] ?? 0xffffff) : 0x7f8c8d;
+      const borderColor = choice.rarity ? tierColor : 0x7f8c8d;
+
+      const container = this.add.container(x, cardY);
+      container.setDepth(502);
+      container.setName(`${config.prefix}Choice${index}`);
+
+      let cardBgImage: Phaser.GameObjects.Image | undefined;
+      const bg = this.add.graphics();
+      if (this.textures.exists('ui_frame')) {
+        cardBgImage = this.add.image(0, 0, 'ui_frame');
+        cardBgImage.setDisplaySize(cardWidth, cardHeight);
+        container.add(cardBgImage);
+      } else {
+        bg.fillStyle(0x2c3e50, 1);
+        bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        bg.lineStyle(3, borderColor, 1);
+        bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+      }
+
+      if (choice.rarity) {
+        // Augment-style: tier badge at top, icon area shifted down
+        const tierBadgeBg = this.add.graphics();
+        tierBadgeBg.fillStyle(tierColor, 0.3);
+        tierBadgeBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 50, 12);
+        const tierLabel = choice.rarity === 'platinum' ? 'PLATINUM' : choice.rarity === 'gold' ? 'GOLD' : 'SILVER';
+        const tierText = this.add.text(0, -cardHeight / 2 + 45, tierLabel, {
+          font: 'bold 24px NeoDGM', color: '#ffffff',
+        });
+        tierText.setOrigin(0.5, 0.5);
+
+        const iconBg = this.add.graphics();
+        iconBg.fillStyle(0x34495e, 1);
+        iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 90, cardWidth - 40, 100, 12);
+
+        const icon = this.add.text(0, -cardHeight / 2 + 140, choice.icon, { font: '48px NeoDGM' });
+        icon.setOrigin(0.5, 0.5);
+
+        const nameText = this.add.text(0, -cardHeight / 2 + 220, choice.name, {
+          font: 'bold 26px NeoDGM', color: '#ffffff',
+        });
+        nameText.setOrigin(0.5, 0.5);
+
+        const descText = this.add.text(0, -cardHeight / 2 + 280, choice.description, {
+          font: '18px NeoDGM', color: '#bdc3c7', wordWrap: { width: cardWidth - 40 }, align: 'center',
+        });
+        descText.setOrigin(0.5, 0);
+
+        let selectBtnImage: Phaser.GameObjects.Image | undefined;
+        const btnBg = this.add.graphics();
+        if (this.textures.exists('ui_btn_2')) {
+          selectBtnImage = this.add.image(0, cardHeight / 2 - 55, 'ui_btn_2');
+          selectBtnImage.setDisplaySize(140, 45);
+        } else {
+          btnBg.fillStyle(tierColor, 0.8);
+          btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+        }
+        const btnText = this.add.text(0, cardHeight / 2 - 55, 'SELECT', {
+          font: 'bold 24px NeoDGM', color: '#1a1a2e',
+        });
+        btnText.setOrigin(0.5, 0.5);
+
+        const items: Phaser.GameObjects.GameObject[] = [bg, tierBadgeBg, tierText, iconBg, icon, nameText, descText, btnBg, btnText];
+        if (selectBtnImage) items.splice(items.length - 1, 0, selectBtnImage);
+        container.add(items);
+      } else {
+        // LevelUp-style: no tier badge, icon area at top
+        const iconBg = this.add.graphics();
+        iconBg.fillStyle(0x34495e, 1);
+        iconBg.fillRoundedRect(-cardWidth / 2 + 20, -cardHeight / 2 + 20, cardWidth - 40, 120, 12);
+
+        const icon = this.add.text(0, -cardHeight / 2 + 80, choice.icon, { font: '48px NeoDGM' });
+        icon.setOrigin(0.5, 0.5);
+
+        const nameText = this.add.text(0, -cardHeight / 2 + 180, choice.name, {
+          font: 'bold 28px NeoDGM', color: '#ffffff',
+        });
+        nameText.setOrigin(0.5, 0.5);
+
+        const descText = this.add.text(0, -cardHeight / 2 + 230, choice.description, {
+          font: '22px NeoDGM', color: '#3498db',
+        });
+        descText.setOrigin(0.5, 0.5);
+
+        let lvlSelectBtnImage: Phaser.GameObjects.Image | undefined;
+        const btnBg = this.add.graphics();
+        if (this.textures.exists('ui_btn_2')) {
+          lvlSelectBtnImage = this.add.image(0, cardHeight / 2 - 55, 'ui_btn_2');
+          lvlSelectBtnImage.setDisplaySize(140, 45);
+        } else {
+          btnBg.fillStyle(0x27ae60, 1);
+          btnBg.fillRoundedRect(-80, cardHeight / 2 - 80, 160, 50, 10);
+        }
+        const btnText = this.add.text(0, cardHeight / 2 - 55, 'SELECT', {
+          font: 'bold 24px NeoDGM', color: '#1a1a2e',
+        });
+        btnText.setOrigin(0.5, 0.5);
+
+        const items: Phaser.GameObjects.GameObject[] = [bg, iconBg, icon, nameText, descText, btnBg, btnText];
+        if (lvlSelectBtnImage) items.splice(items.length - 1, 0, lvlSelectBtnImage);
+        container.add(items);
+      }
+
+      const hitArea = this.add.rectangle(x, cardY, cardWidth, cardHeight);
+      hitArea.setDepth(503);
+      hitArea.setInteractive({ useHandCursor: true });
+      hitArea.setName(`${config.prefix}ChoiceHit${index}`);
+
+      hitArea.on('pointerover', () => {
+        if (cardBgImage) {
+          cardBgImage.setTint(0xffd700);
+        } else {
+          bg.clear();
+          bg.fillStyle(0x34495e, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+          bg.lineStyle(4, choice.rarity ? tierColor : 0xffd700, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        }
+        container.setScale(1.02);
+      });
+
+      hitArea.on('pointerout', () => {
+        if (cardBgImage) {
+          cardBgImage.clearTint();
+        } else {
+          bg.clear();
+          bg.fillStyle(0x2c3e50, 1);
+          bg.fillRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+          bg.lineStyle(3, borderColor, 1);
+          bg.strokeRoundedRect(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, 16);
+        }
+        container.setScale(1);
+      });
+
+      hitArea.on('pointerup', () => {
+        choice.onSelect();
+      });
+    });
+  }
+
+  private closeModal(prefix: string, choiceCount: number): void {
+    [`${prefix}Overlay`, `${prefix}Title`, `${prefix}Subtitle`].forEach((name) => {
       const el = this.children.getByName(name);
       if (el) el.destroy();
     });
-
-    for (let i = 0; i < 3; i++) {
-      const choice = this.children.getByName(`augmentChoice${i}`);
-      const hitArea = this.children.getByName(`augmentChoiceHit${i}`);
+    for (let i = 0; i < choiceCount; i++) {
+      const choice = this.children.getByName(`${prefix}Choice${i}`);
+      const hitArea = this.children.getByName(`${prefix}ChoiceHit${i}`);
       if (choice) choice.destroy();
       if (hitArea) hitArea.destroy();
     }

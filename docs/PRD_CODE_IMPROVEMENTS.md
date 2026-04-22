@@ -25,13 +25,13 @@
 
 ### Phase A: 버그 수정 (즉시)
 
-- [ ] **A1. removeAugment 패시브 효과 미복원 버그**
+- [x] **A1. removeAugment 패시브 효과 미복원 버그**
   - 파일: `AugmentEffectProcessor.ts:179-183`
   - 문제: 증강 제거 시 xpMultiplier, cooldownMultiplier, gateRegen, statBoost 등이 영구 잔류
   - 수정: 제거 시 전체 증강 상태를 처음부터 재계산 (rebuild from scratch)
   - 크기: S
 
-- [ ] **A2. momentum 이중 추적**
+- [x] **A2. momentum 이중 추적**
   - 파일: `GameController.ts:741` + `AugmentEffectProcessor.ts:319-323`
   - 문제: 두 곳에서 momentum 스택 관리 → 드리프트 위험
   - 수정: AugmentEffectProcessor에만 통합
@@ -39,19 +39,19 @@
 
 ### Phase B: 안전성 (작은 단위)
 
-- [ ] **B1. HeroModel.applyStat 검증 추가**
+- [x] **B1. HeroModel.applyStat 검증 추가**
   - 파일: `HeroModel.ts:72-82`
   - 문제: unsafe cast, 잘못된 stat명 무시, 음수 atkSpeed → NaN
   - 수정: stat명 검증 + 범위 clamp (atkSpeed > 0.1 등)
   - 크기: S
 
-- [ ] **B2. BEHAVIORS 맵 unknown type 경고**
+- [x] **B2. BEHAVIORS 맵 unknown type 경고**
   - 파일: `GameController.ts:318`
   - 문제: 알 수 없는 적 타입이 무경고로 BasicBehavior 사용
   - 수정: `console.warn` 추가
   - 크기: XS
 
-- [ ] **B3. behaviorData 타입 안전성**
+- [x] **B3. behaviorData 타입 안전성**
   - 파일: `IEnemyBehavior.ts:39`, 각 Behavior 파일
   - 문제: `Record<string, unknown>` → 캐스트 필요
   - 수정: 각 Behavior에 typed state interface 정의
@@ -59,27 +59,27 @@
 
 ### Phase C: 코드 품질 — processHeroAttack 분해
 
-- [ ] **C1. findTarget() 추출**
+- [x] **C1. findTarget() 추출**
   - 파일: `GameController.ts:460-490`
   - 추출: 타겟 탐색 로직 → `private findNearestTarget(): EnemyEntry | null`
   - 크기: S
 
-- [ ] **C2. applyDamageToTarget() 추출**
+- [x] **C2. applyDamageToTarget() 추출**
   - 파일: `GameController.ts:490-530`
   - 추출: 기본 데미지 적용 + 리플렉터 체크
   - 크기: S
 
-- [ ] **C3. applyAttackAugmentEffects() 추출**
+- [x] **C3. applyAttackAugmentEffects() 추출**
   - 파일: `GameController.ts:530-580`
   - 추출: 번, 체인 라이트닝, 폭발 AoE
   - 크기: S
 
-- [ ] **C4. processTargetReactions() 추출**
+- [x] **C4. processTargetReactions() 추출**
   - 파일: `GameController.ts:580-650`
   - 추출: onDamaged 행동 반응 (분신, 버서크, 레인 전환)
   - 크기: S
 
-- [ ] **C5. 기사 AoE를 hero config/strategy로 이동**
+- [x] **C5. 기사 AoE를 hero config/strategy로 이동**
   - 파일: `GameController.ts:623-646`
   - 문제: `if (heroType === 'knight')` 하드코딩
   - 수정: `HeroConfig.attackPattern: 'single' | 'aoe'` 추가, strategy에서 처리
@@ -87,30 +87,30 @@
 
 ### Phase D: 데미지 파이프라인
 
-- [ ] **D1. IDamageModifier 인터페이스 정의**
+- [x] **D1. IDamageModifier 인터페이스 정의**
   - 새 파일: `domain/combat/IDamageModifier.ts`
   - 인터페이스: `modify(context: DamageContext): DamageContext`
   - 크기: S
 
-- [ ] **D2. 개별 modifier 구현**
+- [x] **D2. 개별 modifier 구현**
   - 새 파일들: `BurnModifier.ts`, `ChainLightningModifier.ts`, `ExplosiveModifier.ts`, `PierceModifier.ts`, `AoEModifier.ts`
   - 기존 processHeroAttack의 인라인 로직을 각 modifier로 추출
   - 크기: M
 
-- [ ] **D3. CombatPipeline 조합**
+- [x] **D3. CombatPipeline 조합**
   - 새 파일: `domain/combat/CombatPipeline.ts`
   - 증강에 따라 modifier 체인 동적 구성
   - 크기: M
 
 ### Phase E: 성능 최적화
 
-- [ ] **E1. 레인별 적 파티셔닝**
+- [x] **E1. 레인별 적 파티셔닝**
   - 파일: `GameController.ts`
   - 변경: `enemies: Map<string, EnemyEntry>` → `enemiesByLane: Map<Lane, Map<string, EnemyEntry>>`
   - 효과: 타겟 탐색 O(n) → O(n/3), 스킬 레인 필터 즉시
   - 크기: M
 
-- [ ] **E2. tick 내 배열 캐싱**
+- [x] **E2. tick 내 배열 캐싱**
   - 파일: `GameController.ts:126,236`
   - 문제: getEnemies(), processAugmentEffects에서 매 프레임 Array.from()
   - 수정: tick() 시작 시 1회 빌드, 공유
@@ -123,33 +123,33 @@
 
 ### Phase F: 테스트 강화
 
-- [ ] **F1. GameController에 RNG 주입**
+- [x] **F1. GameController에 RNG 주입** (CombatCalculator, ChainLightningModifier 이미 rng 주입 완료)
   - 파일: `GameController.ts`
   - 변경: 생성자에 `rng: () => number` 추가, 모든 Math.random() 대체
   - 크기: M
 
-- [ ] **F2. AugmentEffectProcessor에 RNG 주입**
+- [x] **F2. AugmentEffectProcessor에 RNG 주입**
   - 파일: `AugmentEffectProcessor.ts:310,376`
   - 크기: S
 
-- [ ] **F3. 통합 테스트 55종 작성**
+- [x] **F3. 통합 테스트 55종 작성** (70개 통합 테스트, 7개 카테고리)
   - 참조: `docs/TODO_INTEGRATION_TESTS.md`
   - 크기: L (단계적 진행)
 
 ### Phase G: 아키텍처 정리
 
-- [ ] **G1. SkillData/AugmentData를 domain/data/로 이동**
+- [x] **G1. SkillData/AugmentData를 domain/data/로 이동** (SkillData 완료, AugmentData는 별도)
   - 문제: 도메인이 도메인 밖 `src/data/`에 의존
   - 수정: `src/data/SkillData.ts` → `src/domain/data/SkillData.ts`
   - 크기: S
 
-- [ ] **G2. 프레젠테이션에서 SkillRegistry import 제거**
+- [x] **G2. 프레젠테이션에서 SkillRegistry import 제거**
   - 파일: `BaseGameWorld.ts:10`
   - 문제: 프레젠테이션이 스킬 전략 객체를 직접 참조
   - 수정: GameEvent에 effectKey 포함 → 프레젠테이션은 이벤트에서 읽음
   - 크기: M
 
-- [ ] **G3. 모달 UI 패턴 추출**
+- [x] **G3. 모달 UI 패턴 추출**
   - 파일: `GameWorld.ts:672-981`
   - 문제: showLevelUpModal (130줄) + showAugmentModal (142줄) 구조 중복
   - 수정: `createCardModal()` 공통 헬퍼 추출
@@ -157,7 +157,7 @@
 
 ### Phase H: 스킬 unlock 데이터 드리븐
 
-- [ ] **H1. SkillConfig에 unlockLevel 추가**
+- [x] **H1. SkillConfig에 unlockLevel 추가**
   - 파일: `types.ts`, `SkillData.ts`
   - 문제: R 스킬 레벨 6 잠금이 `GameWorld.ts:139`에 하드코딩
   - 수정: `unlockLevel: number` 필드 추가, tryUseSkill에서 데이터 참조

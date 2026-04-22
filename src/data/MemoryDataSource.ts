@@ -28,7 +28,7 @@ import {
   PROJECTILE_CONFIG,
 } from '../config/Constants';
 
-import { getSkillsForHero } from './SkillData';
+import { getSkillsForHero } from '../domain/data/SkillData';
 
 export class MemoryDataSource implements IGameDataSource {
   private ready = true;

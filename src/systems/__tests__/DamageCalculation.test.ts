@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { CombatSystem } from '../CombatSystem';
 import GameStateManager from '../../managers/GameStateManager';
 import { HERO_STATS, KNIGHT_STATS, ARCHER_STATS } from '../../config/Constants';
-import { getSkill } from '../../data/SkillData';
-import type { HeroType } from '../../data/SkillData';
+import { getSkill } from '../../domain/data/SkillData';
+import type { HeroType } from '../../domain/data/SkillData';
 
 /**
  * DamageCalculation Tests

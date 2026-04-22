@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { HeroModel } from '../../models/HeroModel';
 import { HERO_CONFIGS } from '../../constants/BalanceConstants';
 
@@ -15,6 +15,20 @@ describe('HeroModel', () => {
       expect(stats.critDamage).toBe(expected.critDamage); // 1.5
       expect(stats.def).toBe(expected.def);      // 8
       expect(stats.range).toBe(expected.range);  // 180
+    });
+  });
+
+  describe('attackType and aoeRadius', () => {
+    it('knight has attackType melee_aoe and aoeRadius 50', () => {
+      const hero = new HeroModel('knight');
+      expect(hero.getAttackType()).toBe('melee_aoe');
+      expect(hero.getAoeRadius()).toBe(50);
+    });
+
+    it('archer has attackType ranged_single and aoeRadius 0', () => {
+      const hero = new HeroModel('archer');
+      expect(hero.getAttackType()).toBe('ranged_single');
+      expect(hero.getAoeRadius()).toBe(0);
     });
   });
 
@@ -75,6 +89,30 @@ describe('HeroModel', () => {
       const hero = new HeroModel('knight');
       hero.applyStat('atkSpeed', 0.15, false);
       expect(hero.getStats().atkSpeed).toBeCloseTo(0.95);
+    });
+
+    it('unknown stat warns and does not change stats', () => {
+      const hero = new HeroModel('knight');
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const statsBefore = { ...hero.getStats() };
+      hero.applyStat('notAStat', 99, false);
+      expect(warnSpy).toHaveBeenCalledWith('[HeroModel] Unknown stat: "notAStat"');
+      expect(hero.getStats()).toEqual(statsBefore);
+      warnSpy.mockRestore();
+    });
+
+    it('atkSpeed clamped to minimum 0.1 when result would be lower', () => {
+      const hero = new HeroModel('knight');
+      // knight atkSpeed = 0.8, subtract 1.0 flat → would be -0.2, clamp to 0.1
+      hero.applyStat('atkSpeed', -1.0, false);
+      expect(hero.getStats().atkSpeed).toBe(0.1);
+    });
+
+    it('critDamage clamped to minimum 1 when result would be lower', () => {
+      const hero = new HeroModel('knight');
+      // knight critDamage = 1.5, subtract 1.0 flat → 0.5, clamp to 1
+      hero.applyStat('critDamage', -1.0, false);
+      expect(hero.getStats().critDamage).toBe(1);
     });
   });
 

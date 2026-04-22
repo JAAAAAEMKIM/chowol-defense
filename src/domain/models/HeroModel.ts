@@ -1,4 +1,4 @@
-import type { HeroType, Lane, SkillKey, HeroBaseStats, ActiveBuff } from '../interfaces/types';
+import type { HeroType, Lane, SkillKey, HeroBaseStats, ActiveBuff, AttackType } from '../interfaces/types';
 import { HERO_CONFIGS } from '../constants/BalanceConstants';
 
 export class HeroModel {
@@ -7,6 +7,8 @@ export class HeroModel {
   private lane: Lane;
   private cooldowns: Record<SkillKey, number>;
   private buffs: ActiveBuff[];
+  private readonly attackType: AttackType;
+  private readonly aoeRadius: number;
 
   constructor(heroType: HeroType) {
     this.heroType = heroType;
@@ -15,6 +17,8 @@ export class HeroModel {
     this.lane = 'mid';
     this.cooldowns = { Q: 0, W: 0, E: 0, R: 0 };
     this.buffs = [];
+    this.attackType = config.attackType;
+    this.aoeRadius = config.aoeRadius ?? 0;
   }
 
   getStats(): Readonly<HeroBaseStats & { maxHp: number }> {
@@ -23,6 +27,14 @@ export class HeroModel {
 
   getLane(): Lane {
     return this.lane;
+  }
+
+  getAttackType(): AttackType {
+    return this.attackType;
+  }
+
+  getAoeRadius(): number {
+    return this.aoeRadius;
   }
 
   setLane(lane: Lane): void {
@@ -69,15 +81,32 @@ export class HeroModel {
     return Math.floor((base + additive) * multiplier);
   }
 
+  private static readonly VALID_STATS: ReadonlySet<string> = new Set<string>([
+    'hp', 'atk', 'atkSpeed', 'critChance', 'critDamage', 'def', 'range',
+  ]);
+
+  private static readonly STAT_MINS: Partial<Record<keyof HeroBaseStats, number>> = {
+    atkSpeed: 0.1,
+    critChance: 0,
+    critDamage: 1,
+    hp: 1,
+    atk: 0,
+    def: 0,
+    range: 0,
+  };
+
   applyStat(stat: string, value: number, isPercent: boolean): void {
+    if (!HeroModel.VALID_STATS.has(stat)) {
+      console.warn(`[HeroModel] Unknown stat: "${stat}"`);
+      return;
+    }
     const key = stat as keyof HeroBaseStats;
-    if (key in this.stats) {
-      const current = (this.stats as unknown as Record<string, number>)[key];
-      if (isPercent) {
-        (this.stats as unknown as Record<string, number>)[key] = current * (1 + value);
-      } else {
-        (this.stats as unknown as Record<string, number>)[key] = current + value;
-      }
+    const current = this.stats[key];
+    const newValue = isPercent ? current * (1 + value) : current + value;
+    const min = HeroModel.STAT_MINS[key] ?? 0;
+    this.stats[key] = Math.max(min, newValue);
+    if (key === 'hp') {
+      this.stats.maxHp = Math.max(this.stats.maxHp, this.stats.hp);
     }
   }
 

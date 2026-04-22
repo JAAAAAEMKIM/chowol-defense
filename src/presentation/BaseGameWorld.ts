@@ -7,9 +7,8 @@ import type { GameEvent } from '../domain/services/GameController';
 import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
 import { EffectSystem } from '../systems/EffectSystem';
-import { getSkillStrategy } from '../domain/skills/SkillRegistry';
 import { getHeroRenderConfig, getEnemyRenderConfig } from '../domain/constants/HeroRenderConfig';
-import type { SkillKey } from '../data/SkillData';
+import type { SkillKey } from '../domain/data/SkillData';
 import type { Lane } from '../domain/interfaces/types';
 
 export abstract class BaseGameWorld extends Phaser.Scene {
@@ -405,7 +404,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     const heroX = this.heroSprite.x;
     const heroY = this.heroSprite.y;
     const lane = this.gameController.getHeroLane();
-    const strategy = getSkillStrategy(heroType, key);
+    const effectKey = `${heroType}_${key.toLowerCase()}`;
 
     const effectMap: Record<string, () => void> = {
       'knight_q': () => this.effectSystem.showKnightQEffect(heroX, heroY, lane),
@@ -421,7 +420,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       'archer_r': () => this.effectSystem.showArcherREffect(),
     };
 
-    const effectFn = effectMap[strategy.effectKey];
+    const effectFn = effectMap[effectKey];
     if (effectFn) effectFn();
   }
 

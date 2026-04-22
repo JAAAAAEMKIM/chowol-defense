@@ -29,8 +29,10 @@ export class AugmentEffectProcessor {
   private turrets: TurretModel[] = [];
   private auras: AuraModel[] = [];
   private groundEffects: GroundEffectModel[] = [];
-  private momentumStacks: number = 0;
+  private baseMomentumStacks: number = 0;
+  private augmentMomentumStacks: number = 0;
   private maxMomentumStacks: number = 0;
+  private static readonly BASE_MOMENTUM_MAX = 20;
   private momentumValuePerStack: number = 0;
   private xpMultiplier: number = 1;
   private cooldownMultiplier: number = 1;
@@ -39,6 +41,11 @@ export class AugmentEffectProcessor {
   private statBoosts: Array<{ stat: string; value: number; isPercent: boolean }> = [];
   private gateHpBonus: number = 0;
   private gateDamageReduction: number = 0;
+  private rng: () => number = Math.random;
+
+  constructor(rng?: () => number) {
+    if (rng) this.rng = rng;
+  }
 
   addAugment(augment: Augment, heroPosition: Position, gatePosition: Position, _heroAtk: number, hero?: HeroModel, gate?: GateModel): void {
     this.augments.push(augment);
@@ -181,6 +188,57 @@ export class AugmentEffectProcessor {
     if (idx !== -1) this.augments.splice(idx, 1);
     this.turrets = this.turrets.filter(t => !t.id.startsWith(id));
     this.auras = this.auras.filter(a => !a.id.startsWith(id));
+    this.groundEffects = this.groundEffects.filter(ge => !ge.id.startsWith(id));
+    this.rebuildPassiveState();
+  }
+
+  private rebuildPassiveState(): void {
+    this.xpMultiplier = 1;
+    this.cooldownMultiplier = 1;
+    this.gateRegenPerSec = 0;
+    this.gateReflectRatio = 0;
+    this.statBoosts = [];
+    this.gateHpBonus = 0;
+    this.gateDamageReduction = 0;
+    this.maxMomentumStacks = 0;
+    this.momentumValuePerStack = 0;
+    this.augmentMomentumStacks = 0;
+
+    for (const augment of this.augments) {
+      const effect = augment.effect;
+      switch (effect.type) {
+        case 'xp_boost':
+          this.xpMultiplier += effect.value;
+          break;
+        case 'cooldown_reduction':
+          this.cooldownMultiplier = Math.max(0, this.cooldownMultiplier - effect.value);
+          break;
+        case 'gate_regen':
+          this.gateRegenPerSec += effect.hpPerSec;
+          break;
+        case 'gate_reflect':
+          this.gateReflectRatio += effect.damage;
+          break;
+        case 'on_kill':
+          if (effect.effect === 'atk_stack') {
+            this.maxMomentumStacks = effect.maxStack;
+            this.momentumValuePerStack = effect.value;
+          }
+          break;
+        case 'stat_boost':
+          this.statBoosts.push({ stat: effect.stat, value: effect.value, isPercent: effect.isPercent });
+          if (effect.cooldownReduction) {
+            this.cooldownMultiplier = Math.max(0, this.cooldownMultiplier - effect.cooldownReduction);
+          }
+          break;
+        case 'gate_boost':
+          this.gateHpBonus += effect.value;
+          if (effect.damageReduction) {
+            this.gateDamageReduction = Math.min(0.9, this.gateDamageReduction + effect.damageReduction);
+          }
+          break;
+      }
+    }
   }
 
   getAttackModifiers(): AttackModifiers {
@@ -307,7 +365,7 @@ export class AugmentEffectProcessor {
           const effect = aura.getEffect();
           const entry: { enemyId: string; slow?: number; freeze?: boolean } = { enemyId: enemy.id };
           if (effect.type === 'slow') entry.slow = effect.value;
-          if (effect.type === 'freeze_chance') entry.freeze = Math.random() < effect.value;
+          if (effect.type === 'freeze_chance') entry.freeze = this.rng() < effect.value;
           result.auraEffects.push(entry);
         }
       }
@@ -317,9 +375,14 @@ export class AugmentEffectProcessor {
   }
 
   onKill(): void {
+    this.baseMomentumStacks = Math.min(this.baseMomentumStacks + 1, AugmentEffectProcessor.BASE_MOMENTUM_MAX);
     if (this.maxMomentumStacks > 0) {
-      this.momentumStacks = Math.min(this.momentumStacks + 1, this.maxMomentumStacks);
+      this.augmentMomentumStacks = Math.min(this.augmentMomentumStacks + 1, this.maxMomentumStacks);
     }
+  }
+
+  getBaseMomentumStacks(): number {
+    return this.baseMomentumStacks;
   }
 
   getXPMultiplier(): number {
@@ -331,7 +394,7 @@ export class AugmentEffectProcessor {
   }
 
   getMomentumAtkBonus(): number {
-    return this.momentumStacks * this.momentumValuePerStack;
+    return this.augmentMomentumStacks * this.momentumValuePerStack;
   }
 
   processGateReflect(incomingDamage: number): number {
@@ -373,7 +436,7 @@ export class AugmentEffectProcessor {
         const effect = aura.getEffect();
         const entry: { slow?: number; freeze?: boolean } = {};
         if (effect.type === 'slow') entry.slow = effect.value;
-        if (effect.type === 'freeze_chance') entry.freeze = Math.random() < effect.value;
+        if (effect.type === 'freeze_chance') entry.freeze = this.rng() < effect.value;
         results.push(entry);
       }
     }
@@ -385,7 +448,8 @@ export class AugmentEffectProcessor {
     this.turrets = [];
     this.auras = [];
     this.groundEffects = [];
-    this.momentumStacks = 0;
+    this.baseMomentumStacks = 0;
+    this.augmentMomentumStacks = 0;
     this.maxMomentumStacks = 0;
     this.momentumValuePerStack = 0;
     this.xpMultiplier = 1;

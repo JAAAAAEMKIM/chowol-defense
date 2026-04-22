@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { getSkillsForHero, getSkill, getSkillById } from '../SkillData';
-import type { SkillKey } from '../SkillData';
+import { getSkillsForHero, getSkill, getSkillById } from '../../domain/data/SkillData';
+import type { SkillKey } from '../../domain/data/SkillData';
 
 describe('SkillData', () => {
   describe('getSkillsForHero', () => {

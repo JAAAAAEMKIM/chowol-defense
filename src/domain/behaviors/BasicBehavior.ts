@@ -2,6 +2,11 @@ import type { IEnemyBehavior, BehaviorState, EnemyTickContext, EnemyAction } fro
 
 const ATTACK_COOLDOWN_MS = 1000;
 
+export interface BasicBehaviorData {
+  elapsedTime: number;
+  lastAttackTime: number;
+}
+
 export class BasicBehavior implements IEnemyBehavior {
   onTick(state: BehaviorState, context: EnemyTickContext): EnemyAction[] {
     if (state.isFrozen) return [];
@@ -14,13 +19,14 @@ export class BasicBehavior implements IEnemyBehavior {
     }
 
     // In attack range — accumulate elapsed time and check cooldown
-    const elapsed: number = ((state.behaviorData.elapsedTime as number) ?? 0) + deltaMs;
-    state.behaviorData.elapsedTime = elapsed;
+    const data = state.behaviorData as unknown as BasicBehaviorData;
+    const elapsed = (data.elapsedTime ?? 0) + deltaMs;
+    data.elapsedTime = elapsed;
 
-    const lastAttackTime: number = (state.behaviorData.lastAttackTime as number) ?? -ATTACK_COOLDOWN_MS;
+    const lastAttackTime = data.lastAttackTime ?? -ATTACK_COOLDOWN_MS;
 
     if (elapsed - lastAttackTime >= ATTACK_COOLDOWN_MS) {
-      state.behaviorData.lastAttackTime = elapsed;
+      data.lastAttackTime = elapsed;
       return [{ type: 'attack_gate', damage: state.atk }];
     }
 

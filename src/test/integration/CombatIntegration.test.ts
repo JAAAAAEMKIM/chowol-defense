@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { CombatSimulator } from '../mocks/CombatSimulator';
 import { gameState } from '../../managers/GameStateManager';
 import { ALL_AUGMENTS } from '../../data/AugmentData';
-import { getSkill, type HeroType, type SkillKey } from '../../data/SkillData';
+import { getSkill, type HeroType, type SkillKey } from '../../domain/data/SkillData';
 import { ENEMY_STATS } from '../../config/Constants';
 
 describe('Combat Integration Tests', () => {

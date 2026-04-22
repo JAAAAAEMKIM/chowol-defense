@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getSkill, getSkillsForHero, getSkillById } from '../../data/SkillData';
-import type { HeroType } from '../../data/SkillData';
+import { getSkill, getSkillsForHero, getSkillById } from '../../domain/data/SkillData';
+import type { HeroType } from '../../domain/data/SkillData';
 import GameStateManager from '../../managers/GameStateManager';
 import { HERO_STATS } from '../../config/Constants';
 
