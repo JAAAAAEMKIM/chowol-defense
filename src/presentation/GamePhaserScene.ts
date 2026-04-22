@@ -83,6 +83,18 @@ export class GamePhaserScene extends Phaser.Scene {
 
   init(data: { heroType?: 'knight' | 'archer' }) {
     this.gameController = new GameController({ heroType: data.heroType || 'knight' });
+    // Reset all state for scene restart
+    this.isPaused = false;
+    this.totalKills = 0;
+    this.breakthroughShown = false;
+    this.lastPhase = 0;
+    this.lastCycle = 0;
+    this.enemySprites = new Map();
+    this.enemyHealthBars = new Map();
+    this.skillButtons = [];
+    this.pauseModalElements = [];
+    this.augmentSlotGraphics = [];
+    this.isMovingLane = false;
   }
 
   create() {
