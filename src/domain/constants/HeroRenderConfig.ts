@@ -32,10 +32,31 @@ export interface EnemyRenderConfig {
   runTexture: string;
   idleTexture: string;
   scale: number;
+  /** Optional: animation keys for GDD §4.7 state machine (attack/attacked/death).
+   *  When present the renderer switches animation per model.animState. */
+  stateMachine?: {
+    idleKey: string;
+    walkKey: string;
+    attackKey: string;
+    attackedKey: string;
+    deathKey: string;
+  };
 }
 
 export const ENEMY_RENDER_CONFIGS: Record<string, EnemyRenderConfig> = {
-  basic:      { runTexture: 'enemy_basic_run',  idleTexture: 'enemy_basic_idle',  scale: 1.575 },
+  // LF2 Bandit sprites replace the old Red Pawn — exercises state machine (idle/walk/attack/attacked/death).
+  basic: {
+    runTexture: 'bandit_walk',
+    idleTexture: 'bandit_idle',
+    scale: 2.5,
+    stateMachine: {
+      idleKey: 'bandit_idle',
+      walkKey: 'bandit_walk',
+      attackKey: 'bandit_attack',
+      attackedKey: 'bandit_attacked',
+      deathKey: 'bandit_death',
+    },
+  },
   rush:       { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575 },
   tank:       { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
   split:      { runTexture: 'enemy_split_run',  idleTexture: 'enemy_split_idle',  scale: 1.575 },
@@ -45,6 +66,8 @@ export const ENEMY_RENDER_CONFIGS: Record<string, EnemyRenderConfig> = {
   phantom:    { runTexture: 'enemy_split_run',  idleTexture: 'enemy_split_idle',  scale: 1.575 },
   reflector:  { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575 },
   tunneler:   { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
+  archer:     { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575 },
+  thrower:    { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
 };
 
 /**

@@ -8,6 +8,7 @@ import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LAYOUT } from '../config/Consta
 import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
 import { EffectSystem } from '../systems/EffectSystem';
 import { getHeroRenderConfig, getEnemyRenderConfig } from '../domain/constants/HeroRenderConfig';
+import type { EnemyModel } from '../domain/models/EnemyModel';
 import type { SkillKey } from '../domain/data/SkillData';
 import type { Lane } from '../domain/interfaces/types';
 
@@ -21,6 +22,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   // Sprites
   protected heroSprite!: Phaser.GameObjects.Sprite;
   protected enemySprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
+  protected enemyProjectileSprites: Map<string, Phaser.GameObjects.Sprite> = new Map();
   protected enemyHealthBars: Map<string, Phaser.GameObjects.Graphics> = new Map();
 
   // Wall
@@ -62,6 +64,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     const result = this.gameController.tick(delta);
     this.processEvents(result.events);
     this.syncEnemies();
+    this.syncEnemyProjectiles();
     this.syncHero();
     this.updateHUD();
     this.updateWallVisual();
@@ -578,9 +581,57 @@ export abstract class BaseGameWorld extends Phaser.Scene {
         case 'portal_created':
           this.onPortalCreated(event.position, event.lane);
           break;
+        case 'enemy_projectile_spawned':
+          this.onEnemyProjectileSpawned(event);
+          break;
+        case 'enemy_projectile_hit_gate':
+        case 'enemy_projectile_expired':
+          this.onEnemyProjectileEnded(event.projectileId);
+          break;
         default:
           this.onGameEvent(event);
           break;
+      }
+    }
+  }
+
+  // =============================================
+  // ENEMY PROJECTILES (§4.6 ranged attacks)
+  // =============================================
+
+  protected onEnemyProjectileSpawned(event: { projectileId: string; x: number; y: number; lane: Lane }): void {
+    const texKey = this.textures.exists('arrow_red') ? 'arrow_red' : 'arrow';
+    const sprite = this.add.sprite(event.x, event.y, texKey);
+    sprite.setDepth(6);
+    // Ranged projectiles travel leftward (toward gate). Flip so arrow points left.
+    sprite.setFlipX(true);
+    sprite.setScale(0.8);
+    this.enemyProjectileSprites.set(event.projectileId, sprite);
+  }
+
+  protected onEnemyProjectileEnded(projectileId: string): void {
+    const sprite = this.enemyProjectileSprites.get(projectileId);
+    if (!sprite) return;
+    this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 0.6 });
+    sprite.destroy();
+    this.enemyProjectileSprites.delete(projectileId);
+  }
+
+  protected syncEnemyProjectiles(): void {
+    const projectiles = this.gameController.getEnemyProjectiles();
+    const live = new Set(projectiles.map(p => p.id));
+    for (const p of projectiles) {
+      const sprite = this.enemyProjectileSprites.get(p.id);
+      if (sprite) {
+        sprite.x = p.x;
+        sprite.y = p.y;
+      }
+    }
+    // Safety cleanup: any sprite whose projectile no longer exists.
+    for (const [id, sprite] of this.enemyProjectileSprites) {
+      if (!live.has(id)) {
+        sprite.destroy();
+        this.enemyProjectileSprites.delete(id);
       }
     }
   }
@@ -616,9 +667,10 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       sprite.setScale(baseScale);
     }
 
-    // Play run animation
-    if (this.anims.exists(runKey)) {
-      sprite.play(runKey);
+    // Initial animation — state machine enemies start in walk, legacy enemies in run.
+    const initialAnim = enemyConfig.stateMachine ? enemyConfig.stateMachine.walkKey : runKey;
+    if (this.anims.exists(initialAnim)) {
+      sprite.play(initialAnim);
     }
 
     this.enemySprites.set(event.enemyId, sprite);
@@ -640,31 +692,40 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     // Damage number via EffectSystem
     this.effectSystem.showDamageNumber(sprite.x, sprite.y - 30, event.damage, event.isCrit);
 
-    // Hit feedback: white flash + knockback
+    // White flash is universal.
     sprite.setTint(0xffffff);
-    const knockbackDist = event.isCrit ? 25 : 12;
 
-    this.tweens.add({
-      targets: sprite,
-      x: sprite.x + knockbackDist,
-      duration: 80,
-      ease: 'Power2',
-      yoyo: true,
-      onComplete: () => {
-        if (sprite.active) {
-          this.restoreEnemyTint(event.enemyId);
-        }
-      },
-    });
-
-    // Extra bounce on crit
-    if (event.isCrit) {
+    // State-machine enemies: model handles knockback via enterAttacked + tickKnockback;
+    // syncEnemies will drive position + 'attacked' anim. Skip the manual tween to avoid fighting it.
+    const enemy = this.gameController.getEnemies().find(e => e.id === event.enemyId);
+    const config = enemy ? getEnemyRenderConfig(enemy.type) : null;
+    if (!config?.stateMachine) {
+      const knockbackDist = event.isCrit ? 25 : 12;
       this.tweens.add({
         targets: sprite,
-        y: sprite.y - 5,
-        duration: 50,
+        x: sprite.x + knockbackDist,
+        duration: 80,
+        ease: 'Power2',
         yoyo: true,
-        repeat: 2,
+        onComplete: () => {
+          if (sprite.active) {
+            this.restoreEnemyTint(event.enemyId);
+          }
+        },
+      });
+      if (event.isCrit) {
+        this.tweens.add({
+          targets: sprite,
+          y: sprite.y - 5,
+          duration: 50,
+          yoyo: true,
+          repeat: 2,
+        });
+      }
+    } else {
+      // Restore tint after brief flash; state-machine anim switch happens in syncEnemies.
+      this.time.delayedCall(80, () => {
+        if (sprite.active) this.restoreEnemyTint(event.enemyId);
       });
     }
 
@@ -704,27 +765,39 @@ export abstract class BaseGameWorld extends Phaser.Scene {
 
   protected onEnemyKilled(event: { enemyId: string }): void {
     const sprite = this.enemySprites.get(event.enemyId);
-    if (sprite && sprite.active) {
-      this.enemySprites.delete(event.enemyId);
+    if (!sprite || !sprite.active) return;
 
-      this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
+    this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
 
-      sprite.setTint(0xff0000);
-      this.tweens.add({
-        targets: sprite,
-        alpha: 0,
-        scaleX: sprite.scaleX * 0.3,
-        scaleY: sprite.scaleY * 0.3,
-        y: sprite.y + 10,
-        duration: 300,
-        ease: 'Power2',
-        onComplete: () => {
-          sprite.destroy();
-        },
-      });
-    } else {
-      this.enemySprites.delete(event.enemyId);
+    // State-machine enemies: syncEnemies drives death anim + blink; keep sprite in map
+    // until the model is removed from GameController (at 2000ms despawn).
+    const enemy = this.gameController.getEnemies().find(e => e.id === event.enemyId);
+    const config = enemy ? getEnemyRenderConfig(enemy.type) : null;
+    if (config?.stateMachine) {
+      // No tween here — death anim + blink are handled per-tick by syncEnemies.
+      // Health bar hidden while dying.
+      const hb = this.enemyHealthBars.get(event.enemyId);
+      if (hb) {
+        hb.destroy();
+        this.enemyHealthBars.delete(event.enemyId);
+      }
+      return;
     }
+
+    this.enemySprites.delete(event.enemyId);
+    sprite.setTint(0xff0000);
+    this.tweens.add({
+      targets: sprite,
+      alpha: 0,
+      scaleX: sprite.scaleX * 0.3,
+      scaleY: sprite.scaleY * 0.3,
+      y: sprite.y + 10,
+      duration: 300,
+      ease: 'Power2',
+      onComplete: () => {
+        sprite.destroy();
+      },
+    });
 
     const healthBar = this.enemyHealthBars.get(event.enemyId);
     if (healthBar) {
@@ -815,10 +888,14 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   protected syncEnemies(): void {
     const enemies = this.gameController.getEnemies();
     const enemyMap = new Map(enemies.map(e => [e.id, e]));
+    const elapsed = this.gameController.getElapsedMs();
 
     for (const [id, sprite] of this.enemySprites) {
       const enemy = enemyMap.get(id);
-      if (!enemy || !enemy.isAlive()) {
+      const config = enemy ? getEnemyRenderConfig(enemy.type) : null;
+
+      // Enemy removed from controller → destroy sprite (state-machine: after 2000ms despawn).
+      if (!enemy) {
         sprite.destroy();
         this.enemySprites.delete(id);
         const hb = this.enemyHealthBars.get(id);
@@ -826,9 +903,24 @@ export abstract class BaseGameWorld extends Phaser.Scene {
         continue;
       }
 
+      // Legacy path: non-state-machine enemies destroy on HP 0.
+      if (!config?.stateMachine && !enemy.isAlive()) {
+        sprite.destroy();
+        this.enemySprites.delete(id);
+        const hb = this.enemyHealthBars.get(id);
+        if (hb) { hb.destroy(); this.enemyHealthBars.delete(id); }
+        continue;
+      }
+
+      // Position sync (model handles knockback during 'attacked').
       const pos = enemy.getPosition();
       sprite.x = pos.x;
       sprite.y = pos.y;
+
+      // State-machine enemies: drive animation by current animState + blink in dying phase 2.
+      if (config?.stateMachine) {
+        this.syncStateMachineAnim(sprite, enemy, config.stateMachine, elapsed);
+      }
 
       if (enemy.isFrozen()) {
         sprite.setTint(0x00ffff);
@@ -838,7 +930,9 @@ export abstract class BaseGameWorld extends Phaser.Scene {
         sprite.setTint(0xff6600);
       }
 
-      this.updateEnemyHealthBar(id, enemy.getHp(), enemy.getMaxHp(), pos.x, pos.y, enemy.isElite);
+      if (enemy.isAlive()) {
+        this.updateEnemyHealthBar(id, enemy.getHp(), enemy.getMaxHp(), pos.x, pos.y, enemy.isElite);
+      }
     }
 
     for (const enemy of enemies) {
@@ -852,6 +946,41 @@ export abstract class BaseGameWorld extends Phaser.Scene {
           y: pos.y,
         });
       }
+    }
+  }
+
+  /** GDD §4.7: Switch sprite animation per enemy state + alpha blink during dying phase 2. */
+  private syncStateMachineAnim(
+    sprite: Phaser.GameObjects.Sprite,
+    enemy: EnemyModel,
+    sm: NonNullable<ReturnType<typeof getEnemyRenderConfig>['stateMachine']>,
+    nowMs: number,
+  ): void {
+    const state = enemy.getAnimState();
+    const targetKey =
+      state === 'walking'   ? sm.walkKey :
+      state === 'attacking' ? sm.attackKey :
+      state === 'attacked'  ? sm.attackedKey :
+      /* dying */             sm.deathKey;
+
+    const currentKey = sprite.anims.currentAnim?.key;
+    if (currentKey !== targetKey && this.anims.exists(targetKey)) {
+      // `true` = ignoreIfPlaying=false so same-key replays are fine; walking→attack still snaps.
+      sprite.play(targetKey, true);
+    }
+
+    // Dying: after the 800ms death anim finishes, freeze on last frame. After 1000ms, blink alpha at 8Hz.
+    if (state === 'dying') {
+      const elapsedInState = enemy.getStateElapsedMs(nowMs);
+      if (elapsedInState >= 1000) {
+        // 8Hz flicker: alpha toggles every 1/(2*8) = 62.5ms.
+        const on = Math.floor(elapsedInState / 62.5) % 2 === 0;
+        sprite.setAlpha(on ? 1 : 0.3);
+      } else {
+        sprite.setAlpha(1);
+      }
+    } else if (sprite.alpha !== 1) {
+      sprite.setAlpha(1);
     }
   }
 
@@ -924,5 +1053,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     this.enemySprites.clear();
     this.enemyHealthBars.forEach(h => h.destroy());
     this.enemyHealthBars.clear();
+    this.enemyProjectileSprites.forEach(s => s.destroy());
+    this.enemyProjectileSprites.clear();
   }
 }

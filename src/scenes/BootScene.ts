@@ -101,6 +101,14 @@ export default class BootScene extends Phaser.Scene {
       frameHeight: 192,
     });
 
+    // Bandit (LF2) — 5 animation spritesheets, 80×80 cells (GDD §4.7 state machine sprites)
+    const banditPath = `assets/sprites/lf2/bandit`;
+    this.load.spritesheet('bandit_idle',     `${banditPath}/idle.png`,     { frameWidth: 80, frameHeight: 80 });
+    this.load.spritesheet('bandit_walk',     `${banditPath}/walk.png`,     { frameWidth: 80, frameHeight: 80 });
+    this.load.spritesheet('bandit_attack',   `${banditPath}/attack.png`,   { frameWidth: 80, frameHeight: 80 });
+    this.load.spritesheet('bandit_attacked', `${banditPath}/attacked.png`, { frameWidth: 80, frameHeight: 80 });
+    this.load.spritesheet('bandit_death',    `${banditPath}/death.png`,    { frameWidth: 80, frameHeight: 80 });
+
     // Rush - Red Archer (fast)
     this.load.spritesheet('enemy_rush_run', `${unitsPath}/Red Units/Archer/Archer_Run.png`, {
       frameWidth: 192,
@@ -446,6 +454,35 @@ export default class BootScene extends Phaser.Scene {
         frames: this.anims.generateFrameNumbers('archer_shoot', { start: 0, end: 3 }),
         frameRate: 12,
         repeat: 0,
+      });
+    }
+
+    // Bandit (LF2) animations — GDD §4.7 state machine (10fps global)
+    if (this.textures.exists('bandit_idle')) {
+      this.anims.create({
+        key: 'bandit_idle',
+        frames: this.anims.generateFrameNumbers('bandit_idle', { start: 0, end: 3 }),
+        frameRate: 10, repeat: -1,
+      });
+      this.anims.create({
+        key: 'bandit_walk',
+        frames: this.anims.generateFrameNumbers('bandit_walk', { start: 0, end: 3 }),
+        frameRate: 10, repeat: -1,
+      });
+      this.anims.create({
+        key: 'bandit_attack',
+        frames: this.anims.generateFrameNumbers('bandit_attack', { start: 0, end: 3 }),
+        frameRate: 10, repeat: 0,
+      });
+      this.anims.create({
+        key: 'bandit_attacked',
+        frames: this.anims.generateFrameNumbers('bandit_attacked', { start: 0, end: 3 }),
+        frameRate: 10, repeat: 0,
+      });
+      this.anims.create({
+        key: 'bandit_death',
+        frames: this.anims.generateFrameNumbers('bandit_death', { start: 0, end: 7 }),
+        frameRate: 10, repeat: 0,
       });
     }
 
