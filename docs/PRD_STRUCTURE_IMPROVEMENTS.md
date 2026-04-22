@@ -48,16 +48,33 @@
 
 ### Phase B: 9.0 도전 — 중-고노력 고효과
 
-- [ ] **B1. EnemyActionProcessor 분리**
-  - 파일: `GameController.ts` (신규: `domain/services/EnemyActionProcessor.ts`)
-  - 문제: `processEnemies()`(120줄)의 9종 action type switch가 GameController 안에 인라인
-  - 문제: 새 action type 추가 시 반드시 GameController 수정 → Open-Closed 위반
+- [ ] **B1. IEnemyActionContext 인터페이스 주입 — EnemyAction 유니온 + switch 제거**
+  - 파일: `IEnemyBehavior.ts`, `GameController.ts`, 9개 Behavior 파일
+  - 신규: `domain/interfaces/IEnemyActionContext.ts`
+  - 문제: Behavior가 `EnemyAction[]` 데이터를 반환 → GameController가 switch로 해석 (9종)
+  - 문제: 새 action type 추가 시 EnemyAction 유니온 + GameController switch 동시 수정 → OCP 위반
+  - 문제: Tell, Don't Ask 위반 — Behavior가 요청만 하고 Controller가 해석
   - 수정:
-    - `EnemyActionProcessor` 클래스 생성
-    - `handlers: Record<string, ActionHandler>` 맵으로 각 action type 처리
-    - GameController는 `actionProcessor.process(actions, ...)` 호출만
-  - 효과: GameController 500줄 이하로 축소
-  - 크기: M
+    ```
+    interface IEnemyActionContext {
+      shiftLane(enemyId: string, toLane: Lane): void;
+      damageGate(damage: number): void;
+      spawnClone(config: CloneConfig): void;
+      activateBerserk(enemyId: string, speedMult: number, atkMult: number): void;
+      createPortal(position: Position, lane: Lane): void;
+      splitEnemy(parentId: string, children: ChildConfig[]): void;
+      reflectStart(enemyId: string): void;
+      reflectEnd(enemyId: string): void;
+      moveEnemy(enemyId: string, dx: number): void;
+    }
+    ```
+    - `IEnemyBehavior.onTick(state, context, actions: IEnemyActionContext)` — Behavior가 직접 실행
+    - `EnemyAction` 유니온 타입 제거, processEnemies의 switch 제거
+    - GameController가 `IEnemyActionContext` 구현체를 Behavior에 주입
+    - 테스트: action 데이터 검증 → context mock 호출 검증으로 전환
+  - 효과: GameController 500줄 이하 축소, 새 action 추가 시 context 메서드만 추가
+  - 참고: Unity/Unreal 게임 엔진의 표준 패턴 (Context injection)
+  - 크기: M-L (9개 Behavior + 테스트 수정 포함)
 
 - [ ] **B2. IAugmentHandler 패턴으로 3중 switch 제거**
   - 파일: `AugmentEffectProcessor.ts` (신규: `domain/augments/IAugmentHandler.ts` + 개별 handler)
