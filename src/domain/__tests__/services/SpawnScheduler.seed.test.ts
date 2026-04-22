@@ -38,6 +38,18 @@ describe('SpawnScheduler Seed Events', () => {
     }
   });
 
+  it('rush_berserker_combo at cycle 3 phase 5: only rush or berserker (GDD §5.2)', () => {
+    const ms = msAt(3, 5);
+    const types = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      types.add(scheduler.getEnemyType(ms, () => Math.random()));
+    }
+    expect(types.size).toBeLessThanOrEqual(2);
+    for (const t of types) {
+      expect(['rush', 'berserker']).toContain(t);
+    }
+  });
+
   it('all_elite at cycle 5 phase 4: 100% elite', () => {
     const ms = msAt(5, 4);
     for (let i = 0; i < 10; i++) {

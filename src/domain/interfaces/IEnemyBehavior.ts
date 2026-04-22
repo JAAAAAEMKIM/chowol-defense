@@ -14,7 +14,7 @@ export interface IEnemyBehavior {
   /** Called when enemy dies */
   onDeath(state: BehaviorState, actions: IEnemyActionContext): void;
   /** Optional: returns true if this enemy currently reflects damage back to gate */
-  isReflecting?(behaviorData: Record<string, unknown>): boolean;
+  isReflecting?(): boolean;
 }
 
 export interface BehaviorState {
@@ -28,6 +28,4 @@ export interface BehaviorState {
   position: Position;
   lane: Lane;
   isFrozen: boolean;
-  // For tracking internal behavior state
-  behaviorData: Record<string, unknown>;
 }

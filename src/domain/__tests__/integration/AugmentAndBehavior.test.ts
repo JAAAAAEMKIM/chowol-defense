@@ -57,8 +57,7 @@ function injectEnemy(
     isElite: false,
   });
   const behavior = new BehaviorMap[type]();
-  // Access the private addEnemy via a cast to any
-  (gc as any).addEnemy(id, { model, behavior, behaviorData: {} });
+  gc.injectEnemyForTest(id, model, behavior);
   return id;
 }
 
@@ -293,7 +292,7 @@ describe('Category 5: Special Enemy Behavior Integration', () => {
       isElite: false,
     });
     const behavior = new TunnelerBehavior();
-    (gc as any).addEnemy(id, { model, behavior, behaviorData: {} });
+    gc.injectEnemyForTest(id, model, behavior);
 
     // At 400px/s, 300px takes 750ms; give ample time
     const events = tickMs(gc, 5000);

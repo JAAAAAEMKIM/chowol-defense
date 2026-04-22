@@ -80,16 +80,7 @@ describe('ScoreService', () => {
       // We need to pass a timeSurvivedMs that produces timeScore=570
       // 570s < 600s → timeScore = 570 * 1 = 570
       // floor((4500+570)*1.75) = floor(5070*1.75) = floor(8872.5) = 8872
-      const augTiers = ['silver', 'gold', 'gold', 'platinum', 'platinum'] as const; // 1.65 is not 1.75
-      // Build tiers for 1.75: need bonus = 0.75
-      // e.g. 3 gold (0.30) + 3 platinum (0.60) = 0.90 → too much
-      // 1 silver(0.05) + 2 gold(0.20) + 2 platinum(0.40) + 1 platinum(0.20) = need exact 0.75
-      // silver=0.05, gold=0.10, platinum=0.20
-      // Let's try: 1 silver + 2 gold + 2 platinum + 1 platinum = 0.05+0.20+0.60 = 0.85... no
-      // Actually: augmentMult=1.75 = 1 + 0.75
-      // 0.75 = 1*silver(0.05) + 3*gold(0.30) + 2*platinum(0.40) = 0.75 ✓
-      // But we can't pass a multiplier directly; we need to pass tiers
-      // The test says augmentMult=1.75, so let's use tiers: 1 silver + 3 gold + 2 platinum
+      // augmentMult=1.75 = 1 + 0.75 where 0.75 = 1×silver(0.05) + 3×gold(0.30) + 2×platinum(0.40)
       const tiers = ['silver', 'gold', 'gold', 'gold', 'platinum', 'platinum'] as const;
       // 570s = 570_000ms (no breakthrough)
       const score = svc.calculateFinalScore(4500, 570_000, [...tiers]);

@@ -38,7 +38,6 @@ function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
     position: { x: 500, y: 300 },
     lane: 'mid',
     isFrozen: false,
-    behaviorData: {},
     ...overrides,
   };
 }
@@ -85,7 +84,6 @@ describe('BasicBehavior', () => {
         position: { x: 100, y: 300 },
         atk: 8,
         atkRange: 80,
-        behaviorData: {},
       });
       const ctx = { deltaMs: 16, gateX: 50 };
       const actions = createMockActionContext();
@@ -103,18 +101,13 @@ describe('BasicBehavior', () => {
         position: { x: 100, y: 300 },
         atk: 8,
         atkRange: 80,
-        behaviorData: {},
       });
-      const ctx = { deltaMs: 16, gateX: 50 };
       const actions1 = createMockActionContext();
-      behavior.onTick(state, ctx, actions1); // first attack sets lastAttackTime
+      behavior.onTick(state, { deltaMs: 16, gateX: 50 }, actions1); // first attack
 
-      // Simulate 1000ms+ passing
-      const lastAttackTime = state.behaviorData.lastAttackTime as number;
-      state.behaviorData.lastAttackTime = lastAttackTime - 1001;
-
+      // Advance 1001ms to expire cooldown
       const actions2 = createMockActionContext();
-      behavior.onTick(state, { deltaMs: 16, gateX: 50 }, actions2);
+      behavior.onTick(state, { deltaMs: 1001, gateX: 50 }, actions2);
       expect(actions2.attackGate).toHaveBeenCalledWith('test-id', 8);
     });
   });

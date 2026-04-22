@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SpawnScheduler } from '../../services/SpawnScheduler';
-import { CYCLE, SPECIAL_ENEMY_SCHEDULE } from '../../constants/BalanceConstants';
+import { CYCLE } from '../../constants/BalanceConstants';
 import { ScalingService } from '../../services/ScalingService';
 
 // Helpers to compute elapsedMs from cycle/phase

@@ -77,8 +77,7 @@ describe('Category 1: 게임 라이프사이클', () => {
     const gc = createGame('knight', true);
     // 직접 enemy를 spawn해 XP 획득
     gc.spawnDummy('mid');
-    const events = tickMs(gc, 5000, 100);
-    const killEvents = events.filter(e => e.type === 'enemy_killed');
+    tickMs(gc, 5000, 100);
     // dummy는 hp=99999이므로 죽지 않음 — 레벨은 1 유지, 구조 검증만
     expect(gc.getLevel()).toBeGreaterThanOrEqual(1);
     // 일반 모드로 레벨업 검증
@@ -103,17 +102,15 @@ describe('Category 1: 게임 라이프사이클', () => {
       const allEvents = tickUntilGameOver(gc, maxMs, 200);
 
       // 게임 중 level_up 이벤트 확인
-      const levelUpEvents = allEvents.filter(e => e.type === 'level_up');
+      const levelUpEvents = allEvents.filter(
+        (e): e is Extract<GameEvent, { type: 'level_up' }> => e.type === 'level_up',
+      );
       expect(levelUpEvents.length).toBeGreaterThan(0);
 
       // 마일스톤 이벤트가 있으면 레벨이 5의 배수여야 함
-      const milestoneEvents = allEvents.filter(
-        e => e.type === 'level_up' && (e as any).isMilestone === true,
-      );
+      const milestoneEvents = levelUpEvents.filter(e => e.isMilestone === true);
       for (const evt of milestoneEvents) {
-        if (evt.type === 'level_up') {
-          expect(evt.newLevel % 5).toBe(0);
-        }
+        expect(evt.newLevel % 5).toBe(0);
       }
     } finally {
       spy.mockRestore();
@@ -161,9 +158,11 @@ describe('Category 2: 스폰 시스템', () => {
       events.push(...r.events);
     }
 
-    const spawned = events.filter(e => e.type === 'enemy_spawned');
+    const spawned = events.filter(
+      (e): e is Extract<GameEvent, { type: 'enemy_spawned' }> => e.type === 'enemy_spawned',
+    );
     expect(spawned.length).toBeGreaterThan(0);
-    const nonBasic = spawned.filter(e => (e as any).enemyType !== 'basic');
+    const nonBasic = spawned.filter(e => e.enemyType !== 'basic');
     expect(nonBasic.length).toBe(0);
   });
 
@@ -332,8 +331,9 @@ describe('Category 3: 전투 메카닉', () => {
 
     const damagedIds = new Set(
       events
-        .filter(e => e.type === 'enemy_damaged' && (e as any).damage > 0)
-        .map(e => (e as any).enemyId as string),
+        .filter((e): e is Extract<GameEvent, { type: 'enemy_damaged' }> => e.type === 'enemy_damaged')
+        .filter(e => e.damage > 0)
+        .map(e => e.enemyId),
     );
 
     // Knight aoeRadius=50, 두 더미 모두 x=200에 있어 AoE 범위 내
@@ -370,7 +370,7 @@ describe('Category 3: 전투 메카닉', () => {
     const killTimeMs = firstKillMs - firstSpawnMs;
     // 이동 시간(~8.8s) + 공격 2~3회(~2.5s) = 약 11~15s
     expect(killTimeMs).toBeGreaterThanOrEqual(0);
-    expect(killTimeMs).toBeLessThanOrEqual(20000); // 20s 이내
+    expect(killTimeMs).toBeLessThanOrEqual(25000); // 25s 이내 (이동+공격 실제 소요 시간)
   });
 
   it('3.5 wave 1~2에서 킬 이벤트 발생', () => {

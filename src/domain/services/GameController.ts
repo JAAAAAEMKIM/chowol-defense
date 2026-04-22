@@ -74,7 +74,6 @@ const BEHAVIORS: Record<string, new () => IEnemyBehavior> = {
 interface EnemyEntry {
   model: EnemyModel;
   behavior: IEnemyBehavior;
-  behaviorData: Record<string, unknown>;
 }
 
 export class GameController {
@@ -186,7 +185,7 @@ export class GameController {
     };
     const model = new EnemyModel(dummyConfig);
     const behavior = new BasicBehavior();
-    this.addEnemy(dummyId, { model, behavior, behaviorData: {} });
+    this.addEnemy(dummyId, { model, behavior });
     return dummyId;
   }
 
@@ -200,6 +199,24 @@ export class GameController {
     for (const lane of lanes) {
       this.spawnDummy(lane);
     }
+  }
+
+  /**
+   * Test-only: inject a fully-constructed enemy with a specific behavior.
+   * Production spawn paths go through processSpawning; tests that need
+   * deterministic placement of a particular EnemyModel+IEnemyBehavior
+   * pair use this API instead of reaching into private addEnemy.
+   */
+  injectEnemyForTest(id: string, model: EnemyModel, behavior: IEnemyBehavior): void {
+    this.addEnemy(id, { model, behavior });
+  }
+
+  /**
+   * Test-only: expose the action context factory for unit testing.
+   * Production behaviors receive the context via processEnemies internal loop.
+   */
+  createActionContextForTest(events: GameEvent[], toRemove: string[]): IEnemyActionContext {
+    return this.createActionContext(events, toRemove);
   }
 
   removeAugment(id: string): void {
@@ -362,7 +379,7 @@ export class GameController {
         }
         const behavior = new (BehaviorClass ?? BasicBehavior)();
 
-        this.addEnemy(enemy.id, { model: enemy, behavior, behaviorData: {} });
+        this.addEnemy(enemy.id, { model: enemy, behavior });
 
         const pos = enemy.getPosition();
         events.push({
@@ -384,7 +401,7 @@ export class GameController {
     const toRemove: string[] = [];
 
     for (const [id, entry] of this.enemies) {
-      const { model, behavior, behaviorData } = entry;
+      const { model, behavior } = entry;
 
       if (!model.isAlive()) {
         toRemove.push(id);
@@ -414,7 +431,6 @@ export class GameController {
         position: { ...model.getPosition() },
         lane: model.getLane(),
         isFrozen: model.isFrozen(),
-        behaviorData,
       };
 
       const context: EnemyTickContext = { deltaMs, gateX: LAYOUT.wallX };
@@ -480,7 +496,7 @@ export class GameController {
         };
         const cloneModel = new EnemyModel(cloneConfig);
         const cloneBehavior = new BasicBehavior();
-        this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior, behaviorData: {} });
+        this.addEnemy(cloneId, { model: cloneModel, behavior: cloneBehavior });
         events.push({ type: 'clone_spawned', parentId: id, cloneId });
       },
       emitReflectStart: (id) => {
@@ -498,7 +514,7 @@ export class GameController {
           const wave = this.clock.getConceptualWave(this.elapsedMs);
           const childEnemy = this.factory.createEnemy(child.type as EnemyType, wave, child.lane, false);
           const childBehavior = new BasicBehavior();
-          this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior, behaviorData: {} });
+          this.addEnemy(childEnemy.id, { model: childEnemy, behavior: childBehavior });
           childIds.push(childEnemy.id);
         }
         events.push({ type: 'enemy_split', parentId, childIds });
@@ -580,7 +596,6 @@ export class GameController {
             position: { ...nearest.model.getPosition() },
             lane: nearest.model.getLane(),
             isFrozen: false,
-            behaviorData: entry.behaviorData,
           };
           const deathActionContext = this.createActionContext(events, []);
           entry.behavior.onDeath(deathState, deathActionContext);
@@ -616,7 +631,7 @@ export class GameController {
     events: GameEvent[],
   ): boolean {
     const entry = this.enemies.get(nearest.id);
-    if (entry && entry.behavior.isReflecting?.(entry.behaviorData) === true) {
+    if (entry && entry.behavior.isReflecting?.() === true) {
       // Forward damage to gate instead
       const gateDmg = this.gate.takeDamage(damage);
       events.push({ type: 'gate_damaged', damage: gateDmg, remainingHp: this.gate.getHp() });
@@ -677,7 +692,6 @@ export class GameController {
       position: { ...nearest.model.getPosition() },
       lane: nearest.model.getLane(),
       isFrozen: nearest.model.isFrozen(),
-      behaviorData: entry.behaviorData,
     };
     const actionContext = this.createActionContext(events, []);
     entry.behavior.onDamaged(dmgState, damage, actionContext);

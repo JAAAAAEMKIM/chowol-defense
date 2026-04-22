@@ -30,7 +30,6 @@ function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
     position: { x: 600, y: 200 },
     lane: 'mid',
     isFrozen: false,
-    behaviorData: {},
     ...overrides,
   };
 }
@@ -52,7 +51,7 @@ describe('ShifterBehavior', () => {
 
     it('calls attackGate when in range', () => {
       const state = makeState({ position: { x: 100, y: 200 } });
-      state.behaviorData.tickTime = 2000;
+      // First tick: attacks immediately (elapsedTime starts at 0, lastAttackTime at -1000)
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
       expect(actions.attackGate).toHaveBeenCalledWith('test-id', 7);
@@ -97,8 +96,8 @@ describe('ShifterBehavior', () => {
       behavior.onDamaged(state, 10, actions1);
       const firstLane = (actions1.shiftLane as ReturnType<typeof vi.fn>).mock.calls[0][1];
 
-      // expire cooldown
-      state.behaviorData.tickTime = 3000;
+      // expire cooldown by advancing tickTime 2000ms via onTick
+      behavior.onTick(state, { deltaMs: 2000, gateX: 50 }, createMockActionContext());
       const actions2 = createMockActionContext();
       behavior.onDamaged(state, 10, actions2);
       const secondLane = (actions2.shiftLane as ReturnType<typeof vi.fn>).mock.calls[0][1];
@@ -110,11 +109,13 @@ describe('ShifterBehavior', () => {
 
     it('respects 2s cooldown — does nothing within cooldown', () => {
       const state = makeState();
-      state.behaviorData.tickTime = 1000;
+      // Advance 1000ms then shift
+      behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, createMockActionContext());
       const actions1 = createMockActionContext();
       behavior.onDamaged(state, 10, actions1); // first shift at t=1000
 
-      state.behaviorData.tickTime = 2500; // only 1500ms elapsed < 2000ms
+      // Advance 1500ms more — only 1500ms elapsed since shift < 2000ms cooldown
+      behavior.onTick(state, { deltaMs: 1500, gateX: 50 }, createMockActionContext());
       const actions2 = createMockActionContext();
       behavior.onDamaged(state, 10, actions2);
       expect(actions2.shiftLane).not.toHaveBeenCalled();
@@ -122,11 +123,11 @@ describe('ShifterBehavior', () => {
 
     it('can shift again after cooldown expires', () => {
       const state = makeState();
-      state.behaviorData.tickTime = 0;
       const actions1 = createMockActionContext();
       behavior.onDamaged(state, 10, actions1); // shift at t=0
 
-      state.behaviorData.tickTime = 2000; // exactly 2000ms elapsed
+      // Advance exactly 2000ms
+      behavior.onTick(state, { deltaMs: 2000, gateX: 50 }, createMockActionContext());
       const actions2 = createMockActionContext();
       behavior.onDamaged(state, 10, actions2);
       expect(actions2.shiftLane).toHaveBeenCalledTimes(1);

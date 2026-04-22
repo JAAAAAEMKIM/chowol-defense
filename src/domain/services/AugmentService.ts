@@ -25,7 +25,7 @@ export class AugmentService {
       const j = Math.floor(rng() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    return shuffled.slice(0, Math.min(3, shuffled.length)) as unknown as Augment[];
+    return shuffled.slice(0, Math.min(3, shuffled.length));
   }
 
   canAddAugment(): boolean {

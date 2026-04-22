@@ -31,7 +31,6 @@ function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
     position: { x: 800, y: 200 },
     lane: 'mid',
     isFrozen: false,
-    behaviorData: {},
     ...overrides,
   };
 }
@@ -44,18 +43,21 @@ describe('TunnelerBehavior', () => {
   });
 
   describe('onTick initialization', () => {
-    it('initializes distanceTraveled = 0 on first tick', () => {
+    it('initializes distanceTraveled = 0 on first tick (no portal yet)', () => {
       const state = makeState();
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
-      expect(state.behaviorData.distanceTraveled).toBeDefined();
+      // distanceTraveled initialized — portal not yet created (need 300px)
+      expect(actions.createPortal).not.toHaveBeenCalled();
     });
 
-    it('records spawnX on first tick', () => {
-      const state = makeState({ position: { x: 800, y: 200 } });
+    it('records spawnX on first tick — portal uses current position', () => {
+      const state = makeState({ speed: 100, position: { x: 800, y: 200 } });
       const actions = createMockActionContext();
-      behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
-      expect(state.behaviorData.spawnX).toBe(800);
+      // Travel exactly portalDistance in one tick
+      behavior.onTick(state, { deltaMs: SPECIAL_MECHANICS.tunneler.portalDistance * 10, gateX: 50 }, actions);
+      // Portal created with a position derived from x=800
+      expect(actions.createPortal).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -67,22 +69,22 @@ describe('TunnelerBehavior', () => {
       expect(actions.moveEnemy).toHaveBeenCalledWith('test-id', 100);
     });
 
-    it('tracks distance traveled in behaviorData', () => {
+    it('tracks distance traveled (100px/s * 1000ms = 100px)', () => {
       const state = makeState({ speed: 100 }); // 100px/s
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, actions); // moves 100px
-      expect(state.behaviorData.distanceTraveled as number).toBeCloseTo(100);
+      // Portal threshold is 300px — 100px < 300px so no portal yet
+      expect(actions.createPortal).not.toHaveBeenCalled();
     });
 
     it('accumulates distance across multiple ticks', () => {
       const state = makeState({ speed: 100 });
-      const actions1 = createMockActionContext();
-      behavior.onTick(state, { deltaMs: 500, gateX: 50 }, actions1); // 50px
-      // simulate position update
+      behavior.onTick(state, { deltaMs: 500, gateX: 50 }, createMockActionContext()); // 50px
       state.position.x -= 50;
       const actions2 = createMockActionContext();
-      behavior.onTick(state, { deltaMs: 500, gateX: 50 }, actions2); // 50px more
-      expect(state.behaviorData.distanceTraveled as number).toBeCloseTo(100);
+      behavior.onTick(state, { deltaMs: 500, gateX: 50 }, actions2); // 50px more = 100px total
+      // Still under 300px threshold
+      expect(actions2.createPortal).not.toHaveBeenCalled();
     });
   });
 
@@ -117,11 +119,13 @@ describe('TunnelerBehavior', () => {
       expect(actions2.createPortal).not.toHaveBeenCalled();
     });
 
-    it('sets portalCreated flag after creating portal', () => {
+    it('sets portalCreated flag after creating portal — no further portal on repeat ticks', () => {
       const state = makeState({ speed: 100 });
-      const actions = createMockActionContext();
-      behavior.onTick(state, { deltaMs: 3000, gateX: 50 }, actions);
-      expect(state.behaviorData.portalCreated).toBe(true);
+      behavior.onTick(state, { deltaMs: 3000, gateX: 50 }, createMockActionContext());
+
+      const actions2 = createMockActionContext();
+      behavior.onTick(state, { deltaMs: 3000, gateX: 50 }, actions2);
+      expect(actions2.createPortal).not.toHaveBeenCalled();
     });
 
     it('continues moving after portal created', () => {
@@ -154,7 +158,6 @@ describe('TunnelerBehavior', () => {
     });
 
     it('portalCreated 플래그로 포탈은 1회만 생성됨 (portalCreated=true 이후 미호출)', () => {
-      // maxPortalPairs 구현이 portalCreated 플래그 방식으로 1회 제한 적용됨
       const state = makeState({ speed: 100 });
       const actions1 = createMockActionContext();
       behavior.onTick(state, { deltaMs: 3000, gateX: 50 }, actions1); // 300px → portal 생성

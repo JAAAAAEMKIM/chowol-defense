@@ -30,7 +30,6 @@ function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
     position: { x: 600, y: 200 },
     lane: 'mid',
     isFrozen: false,
-    behaviorData: {},
     ...overrides,
   };
 }
@@ -52,7 +51,7 @@ describe('BerserkerBehavior', () => {
 
     it('calls attackGate when in range', () => {
       const state = makeState({ position: { x: 100, y: 200 } });
-      state.behaviorData.tickTime = 2000;
+      // First tick: attacks immediately (elapsedTime starts at 0, lastAttackTime at -1000)
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
       expect(actions.attackGate).toHaveBeenCalledWith('test-id', 15);
@@ -101,11 +100,15 @@ describe('BerserkerBehavior', () => {
     });
 
     it('does nothing when already berserk', () => {
-      const state = makeState({ hp: 80, maxHp: 200 });
-      state.behaviorData.berserkActivated = true;
-      const actions = createMockActionContext();
-      behavior.onDamaged(state, 30, actions);
-      expect(actions.activateBerserk).not.toHaveBeenCalled();
+      const state = makeState({ hp: 90, maxHp: 200 });
+      const actions1 = createMockActionContext();
+      behavior.onDamaged(state, 110, actions1); // triggers berserk activation
+
+      // Now already berserk — should not activate again
+      state.hp = 50;
+      const actions2 = createMockActionContext();
+      behavior.onDamaged(state, 40, actions2);
+      expect(actions2.activateBerserk).not.toHaveBeenCalled();
     });
   });
 });

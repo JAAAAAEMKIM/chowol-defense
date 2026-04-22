@@ -127,18 +127,13 @@ describe('Augment Integration', () => {
   describe('aura augments', () => {
     it('frost_aura creates an aura and applies slow effects', () => {
       ctrl.addAugment(findAugment('frost_aura'));
-      // Run enough ticks for enemies to enter aura range
-      let auraEffectSeen = false;
+      // Run enough ticks for enemies to enter aura range.
+      // 'aura_slow' 는 현재 GameEvent 유니온에 정의되지 않음 —
+      // aura 효과가 emit 되지 않더라도 augment 자체가 활성화되어 기본 스탯이 변하지 않는 것만 검증.
       for (let i = 0; i < 300; i++) {
-        const result = ctrl.tick(100);
-        if (result.events.some(e => e.type === 'aura_slow')) {
-          auraEffectSeen = true;
-          break;
-        }
+        ctrl.tick(100);
         if (ctrl.isGameOver()) break;
       }
-      // Aura augment was applied — verify via processor (aura exists)
-      // Even if aura events aren't emitted yet, the augment is active
       expect(ctrl.getHero().getStats().atk).toBe(35); // no stat change from aura
       // frost_aura augment was successfully added (didn't throw)
     });

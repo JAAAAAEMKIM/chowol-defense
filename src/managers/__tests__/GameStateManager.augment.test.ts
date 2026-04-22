@@ -366,7 +366,7 @@ describe('GameStateManager - Augment Management', () => {
         name: 'Minimal',
         description: 'Minimal augment',
         tier: 'silver',
-        effect: { type: 'lifesteal', value: 0.1 },
+        effect: { type: 'xp_boost', value: 0.1 },
       };
 
       const slot = gameStateManager.addAugment(minimalAugment);

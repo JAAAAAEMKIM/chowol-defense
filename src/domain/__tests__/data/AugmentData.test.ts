@@ -7,7 +7,31 @@ import {
   getAugmentsByTier,
   getRandomAugments,
 } from '../../data/AugmentData';
+import type { Augment, AugmentEffect } from '../../interfaces/types';
 import { AUGMENT_PROBABILITIES } from '../../../config/Constants';
+
+// Helper: discriminated union narrowing via type predicate
+type EffectOfType<T extends AugmentEffect['type']> = Extract<AugmentEffect, { type: T }>;
+type AugmentWithEffect<T extends AugmentEffect['type']> = Augment & { effect: EffectOfType<T> };
+
+function filterByEffectType<T extends AugmentEffect['type']>(
+  list: readonly Augment[],
+  type: T,
+): AugmentWithEffect<T>[] {
+  return list.filter((a): a is AugmentWithEffect<T> => a.effect.type === type);
+}
+
+function findWithEffectType<T extends AugmentEffect['type']>(
+  list: readonly Augment[],
+  predicate: (a: Augment) => boolean,
+  type: T,
+): AugmentWithEffect<T> | undefined {
+  const found = list.find(predicate);
+  if (found && found.effect.type === type) {
+    return found as AugmentWithEffect<T>;
+  }
+  return undefined;
+}
 
 describe('AugmentData', () => {
   describe('Data Integrity', () => {
@@ -154,10 +178,8 @@ describe('AugmentData', () => {
     });
 
     it('should have stat_boost effects with required fields', () => {
-      const statBoostAugments = ALL_AUGMENTS.filter((a) => a.effect.type === 'stat_boost');
-
-      statBoostAugments.forEach((augment) => {
-        const effect = augment.effect as any;
+      filterByEffectType(ALL_AUGMENTS, 'stat_boost').forEach((augment) => {
+        const effect = augment.effect;
         expect(effect.stat).toBeDefined();
         expect(effect.value).toBeDefined();
         expect(typeof effect.value).toBe('number');
@@ -166,10 +188,8 @@ describe('AugmentData', () => {
     });
 
     it('should have projectile_multi effects with count and damageRatio', () => {
-      const multiShotAugments = ALL_AUGMENTS.filter((a) => a.effect.type === 'projectile_multi');
-
-      multiShotAugments.forEach((augment) => {
-        const effect = augment.effect as any;
+      filterByEffectType(ALL_AUGMENTS, 'projectile_multi').forEach((augment) => {
+        const effect = augment.effect;
         expect(effect.count).toBeDefined();
         expect(effect.count).toBeGreaterThan(0);
         expect(effect.damageRatio).toBeDefined();
@@ -179,10 +199,8 @@ describe('AugmentData', () => {
     });
 
     it('should have projectile_pierce effects with pierceCount and damageDecay', () => {
-      const pierceAugments = ALL_AUGMENTS.filter((a) => a.effect.type === 'projectile_pierce');
-
-      pierceAugments.forEach((augment) => {
-        const effect = augment.effect as any;
+      filterByEffectType(ALL_AUGMENTS, 'projectile_pierce').forEach((augment) => {
+        const effect = augment.effect;
         expect(effect.pierceCount).toBeDefined();
         expect(effect.pierceCount).toBeGreaterThan(0);
         expect(effect.damageDecay).toBeDefined();
@@ -191,10 +209,8 @@ describe('AugmentData', () => {
     });
 
     it('should have magic_burn effects with duration and dps', () => {
-      const burnAugments = ALL_AUGMENTS.filter((a) => a.effect.type === 'magic_burn');
-
-      burnAugments.forEach((augment) => {
-        const effect = augment.effect as any;
+      filterByEffectType(ALL_AUGMENTS, 'magic_burn').forEach((augment) => {
+        const effect = augment.effect;
         expect(effect.duration).toBeDefined();
         expect(effect.duration).toBeGreaterThan(0);
         expect(effect.dps).toBeDefined();
@@ -203,10 +219,8 @@ describe('AugmentData', () => {
     });
 
     it('should have gate_boost effects with positive value', () => {
-      const gateBoostAugments = ALL_AUGMENTS.filter((a) => a.effect.type === 'gate_boost');
-
-      gateBoostAugments.forEach((augment) => {
-        const effect = augment.effect as any;
+      filterByEffectType(ALL_AUGMENTS, 'gate_boost').forEach((augment) => {
+        const effect = augment.effect;
         expect(effect.value).toBeDefined();
         expect(effect.value).toBeGreaterThan(0);
       });
@@ -223,45 +237,33 @@ describe('AugmentData', () => {
     });
 
     it('should have double_shot augment with correct values', () => {
-      const augment = SILVER_AUGMENTS.find((a) => a.id === 'double_shot');
+      const augment = findWithEffectType(SILVER_AUGMENTS, (a) => a.id === 'double_shot', 'projectile_multi');
       expect(augment).toBeDefined();
-
-      const effect = augment?.effect as any;
-      expect(effect.type).toBe('projectile_multi');
-      expect(effect.count).toBe(2);
-      expect(effect.damageRatio).toBe(0.7);
+      expect(augment!.effect.count).toBe(2);
+      expect(augment!.effect.damageRatio).toBe(0.7);
     });
 
     it('should have triple_shot augment in gold tier', () => {
-      const augment = GOLD_AUGMENTS.find((a) => a.id === 'triple_shot');
+      const augment = findWithEffectType(GOLD_AUGMENTS, (a) => a.id === 'triple_shot', 'projectile_multi');
       expect(augment).toBeDefined();
-      expect(augment?.tier).toBe('gold');
-
-      const effect = augment?.effect as any;
-      expect(effect.type).toBe('projectile_multi');
-      expect(effect.count).toBe(3);
-      expect(effect.damageRatio).toBe(0.6);
+      expect(augment!.tier).toBe('gold');
+      expect(augment!.effect.count).toBe(3);
+      expect(augment!.effect.damageRatio).toBe(0.6);
     });
 
     it('should have railgun augment in platinum tier', () => {
-      const augment = PLATINUM_AUGMENTS.find((a) => a.id === 'railgun');
+      const augment = findWithEffectType(PLATINUM_AUGMENTS, (a) => a.id === 'railgun', 'projectile_pierce');
       expect(augment).toBeDefined();
-      expect(augment?.tier).toBe('platinum');
-
-      const effect = augment?.effect as any;
-      expect(effect.type).toBe('projectile_pierce');
-      expect(effect.pierceCount).toBe(999);
-      expect(effect.damageDecay).toBe(0);
+      expect(augment!.tier).toBe('platinum');
+      expect(augment!.effect.pierceCount).toBe(999);
+      expect(augment!.effect.damageDecay).toBe(0);
     });
 
     it('should have transcendence augment with combined effects', () => {
-      const augment = PLATINUM_AUGMENTS.find((a) => a.id === 'transcendence');
+      const augment = findWithEffectType(PLATINUM_AUGMENTS, (a) => a.id === 'transcendence', 'stat_boost');
       expect(augment).toBeDefined();
-
-      const effect = augment?.effect as any;
-      expect(effect.type).toBe('stat_boost');
-      expect(effect.value).toBe(0.50);
-      expect(effect.cooldownReduction).toBe(0.30);
+      expect(augment!.effect.value).toBe(0.50);
+      expect(augment!.effect.cooldownReduction).toBe(0.30);
     });
   });
 
@@ -399,31 +401,25 @@ describe('AugmentData', () => {
 
   describe('Balance Verification', () => {
     it('should have silver augments with moderate power level', () => {
-      const statBoostAugments = SILVER_AUGMENTS.filter((a) => a.effect.type === 'stat_boost');
-
-      statBoostAugments.forEach((augment) => {
-        const effect = augment.effect as any;
-        if (effect.isPercent) {
-          expect(effect.value).toBeLessThanOrEqual(0.3);
+      filterByEffectType(SILVER_AUGMENTS, 'stat_boost').forEach((augment) => {
+        if (augment.effect.isPercent) {
+          expect(augment.effect.value).toBeLessThanOrEqual(0.3);
         }
       });
     });
 
     it('should have gold augments more powerful than silver', () => {
-      const silverMultiShot = SILVER_AUGMENTS.find((a) => a.id === 'double_shot');
-      const goldMultiShot = GOLD_AUGMENTS.find((a) => a.id === 'triple_shot');
-
-      const silverEffect = silverMultiShot?.effect as any;
-      const goldEffect = goldMultiShot?.effect as any;
-
-      expect(goldEffect.count).toBeGreaterThan(silverEffect.count);
+      const silverMultiShot = findWithEffectType(SILVER_AUGMENTS, (a) => a.id === 'double_shot', 'projectile_multi');
+      const goldMultiShot = findWithEffectType(GOLD_AUGMENTS, (a) => a.id === 'triple_shot', 'projectile_multi');
+      expect(silverMultiShot).toBeDefined();
+      expect(goldMultiShot).toBeDefined();
+      expect(goldMultiShot!.effect.count).toBeGreaterThan(silverMultiShot!.effect.count);
     });
 
     it('should have platinum augments as most powerful', () => {
-      const platinumMultiShot = PLATINUM_AUGMENTS.find((a) => a.id === 'bullet_hell');
-      const effect = platinumMultiShot?.effect as any;
-
-      expect(effect.count).toBeGreaterThanOrEqual(5);
+      const platinumMultiShot = findWithEffectType(PLATINUM_AUGMENTS, (a) => a.id === 'bullet_hell', 'projectile_multi');
+      expect(platinumMultiShot).toBeDefined();
+      expect(platinumMultiShot!.effect.count).toBeGreaterThanOrEqual(5);
     });
   });
 });

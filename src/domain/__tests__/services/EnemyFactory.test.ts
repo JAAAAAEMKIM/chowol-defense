@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { EnemyFactory } from '../../services/EnemyFactory';
 import { EnemyModel } from '../../models/EnemyModel';
 import { ScalingService } from '../../services/ScalingService';
-import { ENEMY_BASE_STATS, SPECIAL_ENEMY_BASE_STATS, LAYOUT, ELITE } from '../../constants/BalanceConstants';
+import { ENEMY_BASE_STATS, LAYOUT, ELITE } from '../../constants/BalanceConstants';
 
 const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
 

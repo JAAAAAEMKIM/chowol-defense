@@ -30,7 +30,6 @@ function makeState(overrides: Partial<BehaviorState> = {}): BehaviorState {
     position: { x: 500, y: 300 },
     lane: 'mid',
     isFrozen: false,
-    behaviorData: {},
     ...overrides,
   };
 }
@@ -52,7 +51,7 @@ describe('PhantomBehavior', () => {
 
     it('calls attackGate when in range', () => {
       const state = makeState({ position: { x: 100, y: 200 } });
-      state.behaviorData.tickTime = 2000;
+      // First tick attacks immediately (elapsedTime=0 >= lastAttackTime=-1000 → fire)
       const actions = createMockActionContext();
       behavior.onTick(state, { deltaMs: 100, gateX: 50 }, actions);
       expect(actions.attackGate).toHaveBeenCalledWith('test-id', 8);
@@ -78,36 +77,39 @@ describe('PhantomBehavior', () => {
     });
 
     it('respects 5s cooldown — returns [] within cooldown', () => {
-      const state = makeState();
-      state.behaviorData.tickTime = 0;
+      const state = makeState({ position: { x: 500, y: 300 } });
+      // Advance tickTime to 0 (no tick needed — tickTime starts at 0)
       const actions1 = createMockActionContext();
       behavior.onDamaged(state, 10, actions1); // clone at t=0
 
-      state.behaviorData.tickTime = 4000; // 4000ms < 5000ms
+      // Advance 4000ms (still within 5000ms cooldown)
+      behavior.onTick(state, { deltaMs: 4000, gateX: 50 }, createMockActionContext());
       const actions2 = createMockActionContext();
       behavior.onDamaged(state, 10, actions2);
       expect(actions2.spawnClone).not.toHaveBeenCalled();
     });
 
     it('does nothing within cooldown period', () => {
-      const state = makeState();
-      state.behaviorData.tickTime = 1000;
+      const state = makeState({ position: { x: 500, y: 300 } });
+      // Advance tickTime to 1000ms before first clone
+      behavior.onTick(state, { deltaMs: 1000, gateX: 50 }, createMockActionContext());
       const actions1 = createMockActionContext();
       behavior.onDamaged(state, 10, actions1); // clone at t=1000
 
-      state.behaviorData.tickTime = 5999; // 4999ms < 5000ms
+      // Advance 4999ms more (total 5999ms, only 4999ms since clone)
+      behavior.onTick(state, { deltaMs: 4999, gateX: 50 }, createMockActionContext());
       const actions2 = createMockActionContext();
       behavior.onDamaged(state, 10, actions2);
       expect(actions2.spawnClone).not.toHaveBeenCalled();
     });
 
     it('can spawn again after cooldown expires', () => {
-      const state = makeState();
-      state.behaviorData.tickTime = 0;
+      const state = makeState({ position: { x: 500, y: 300 } });
       const actions1 = createMockActionContext();
       behavior.onDamaged(state, 10, actions1); // clone at t=0
 
-      state.behaviorData.tickTime = 5000; // exactly 5000ms
+      // Advance exactly 5000ms
+      behavior.onTick(state, { deltaMs: 5000, gateX: 50 }, createMockActionContext());
       const actions2 = createMockActionContext();
       behavior.onDamaged(state, 10, actions2);
       expect(actions2.spawnClone).toHaveBeenCalledTimes(1);

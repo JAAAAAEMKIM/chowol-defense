@@ -440,7 +440,6 @@ class GameStateManager {
         console.log(`[Augment] Cooldown reduction ${effect.value * 100}% stored`);
         break;
 
-      case 'lifesteal':
       case 'on_kill':
       case 'conditional':
       case 'aura':
@@ -453,7 +452,6 @@ class GameStateManager {
       case 'projectile_pierce':
       case 'projectile_explosive':
       case 'projectile_split':
-      case 'projectile_homing':
         console.log(`[Augment] Projectile effect stored: ${effect.type}`);
         break;
 
@@ -465,7 +463,6 @@ class GameStateManager {
         break;
 
       // Secondary weapons - handled in GameScene
-      case 'secondary_orbital':
       case 'secondary_drone':
       case 'secondary_mirror':
       case 'secondary_melee':

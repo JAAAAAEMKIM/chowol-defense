@@ -5,8 +5,13 @@ import { ExplosiveModifier } from '../../combat/ExplosiveModifier';
 import { CombatPipeline } from '../../combat/CombatPipeline';
 import type { DamageContext } from '../../combat/IDamageModifier';
 import type { AttackModifiers } from '../../services/AugmentEffectProcessor';
+import type { EnemyModel } from '../../models/EnemyModel';
 
 // ─── Mock EnemyModel factory ──────────────────────────────────────────────────
+// 테스트에서 접근하는 EnemyModel 의 subset 만 stub. takeDamage/applyBurn 호출
+// 검증과 getPosition/getLane/isAlive/getHp 응답만 있으면 충분.
+type MockEnemy = Pick<EnemyModel, 'isAlive' | 'getHp' | 'takeDamage' | 'applyBurn' | 'getPosition' | 'getLane'>;
+
 function makeMockEnemy(opts: {
   id?: string;
   hp?: number;
@@ -14,10 +19,10 @@ function makeMockEnemy(opts: {
   x?: number;
   y?: number;
   lane?: string;
-}) {
+}): MockEnemy & { takeDamage: ReturnType<typeof vi.fn>; applyBurn: ReturnType<typeof vi.fn>; isAlive: ReturnType<typeof vi.fn> } {
   let hp = opts.hp ?? 100;
   const alive = opts.alive ?? true;
-  return {
+  const mock = {
     isAlive: vi.fn(() => alive && hp > 0),
     getHp: vi.fn(() => hp),
     takeDamage: vi.fn((dmg: number) => { hp = Math.max(0, hp - dmg); }),
@@ -25,13 +30,20 @@ function makeMockEnemy(opts: {
     getPosition: vi.fn(() => ({ x: opts.x ?? 0, y: opts.y ?? 0 })),
     getLane: vi.fn(() => opts.lane ?? 'mid'),
   };
+  return mock as typeof mock & MockEnemy;
+}
+
+// DamageContext.primaryTarget.model 은 EnemyModel 전체를 기대하지만 테스트
+// 에선 위 subset 만 사용. 경계에서 한 번 narrowing helper 로 변환.
+function asEnemyModel(m: MockEnemy): EnemyModel {
+  return m as unknown as EnemyModel;
 }
 
 // ─── Shared context builder ───────────────────────────────────────────────────
 function makeContext(overrides: Partial<DamageContext> = {}): DamageContext {
   const primary = makeMockEnemy({ id: 'primary', hp: 200 });
   return {
-    primaryTarget: { id: 'primary', model: primary as any },
+    primaryTarget: { id: 'primary', model: asEnemyModel(primary) },
     baseDamage: 100,
     heroLane: 'mid',
     getEnemiesInLane: vi.fn(() => []),
@@ -66,10 +78,10 @@ describe('ChainLightningModifier', () => {
     const enemy2 = makeMockEnemy({ hp: 100 });
     const enemy3 = makeMockEnemy({ hp: 100 });
 
-    const laneEntries: [string, { model: any }][] = [
-      ['e1', { model: enemy1 }],
-      ['e2', { model: enemy2 }],
-      ['e3', { model: enemy3 }],
+    const laneEntries: [string, { model: EnemyModel }][] = [
+      ['e1', { model: asEnemyModel(enemy1) }],
+      ['e2', { model: asEnemyModel(enemy2) }],
+      ['e3', { model: asEnemyModel(enemy3) }],
     ];
 
     const ctx = makeContext({
@@ -91,10 +103,10 @@ describe('ChainLightningModifier', () => {
     const alive = makeMockEnemy({ hp: 100 });
     dead.isAlive.mockReturnValue(false);
 
-    const laneEntries: [string, { model: any }][] = [
-      ['primary', { model: dead }],   // same id as primary — skip
-      ['dead1', { model: dead }],      // dead — skip
-      ['alive1', { model: alive }],
+    const laneEntries: [string, { model: EnemyModel }][] = [
+      ['primary', { model: asEnemyModel(dead) }],   // same id as primary — skip
+      ['dead1', { model: asEnemyModel(dead) }],      // dead — skip
+      ['alive1', { model: asEnemyModel(alive) }],
     ];
 
     const ctx = makeContext({
@@ -114,8 +126,8 @@ describe('ChainLightningModifier', () => {
       .mockReturnValueOnce(true)   // alive check before hit
       .mockReturnValue(false);     // dead after damage
 
-    const laneEntries: [string, { model: any }][] = [
-      ['dying1', { model: dying }],
+    const laneEntries: [string, { model: EnemyModel }][] = [
+      ['dying1', { model: asEnemyModel(dying) }],
     ];
 
     const ctx = makeContext({
@@ -190,12 +202,12 @@ describe('ExplosiveModifier', () => {
 
   it('skips the primary target', () => {
     const primary = makeMockEnemy({ x: 0, y: 0, hp: 200 });
-    const allEnemies: [string, { model: any }][] = [
-      ['primary', { model: primary }],
+    const allEnemies: [string, { model: EnemyModel }][] = [
+      ['primary', { model: asEnemyModel(primary) }],
     ];
 
     const ctx = makeContext({
-      primaryTarget: { id: 'primary', model: primary as any },
+      primaryTarget: { id: 'primary', model: asEnemyModel(primary) },
       getAllEnemies: vi.fn(() => allEnemies),
     });
     ctx.primaryTarget.model.getPosition = vi.fn(() => ({ x: 0, y: 0 }));
@@ -243,8 +255,8 @@ describe('CombatPipeline.fromAttackModifiers', () => {
 
   it('constructs ChainLightningModifier when chainTargets is set', () => {
     const chain1 = makeMockEnemy({ hp: 100 });
-    const laneEntries: [string, { model: any }][] = [
-      ['e1', { model: chain1 }],
+    const laneEntries: [string, { model: EnemyModel }][] = [
+      ['e1', { model: asEnemyModel(chain1) }],
     ];
 
     const mods: AttackModifiers = {

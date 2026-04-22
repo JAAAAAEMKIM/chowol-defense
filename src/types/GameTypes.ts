@@ -124,7 +124,6 @@ export type AugmentEffect =
   | { type: 'gate_boost'; value: number; damageReduction?: number }
   | { type: 'xp_boost'; value: number }
   | { type: 'cooldown_reduction'; value: number }
-  | { type: 'lifesteal'; value: number }
   | { type: 'conditional'; condition: string; effect: AugmentEffect }
   | { type: 'on_kill'; effect: string; value: number; maxStack?: number }
   | { type: 'aura'; effect: string; value: number; atkSpeedReduction?: number }
@@ -134,7 +133,6 @@ export type AugmentEffect =
   | { type: 'projectile_pierce'; pierceCount: number; damageDecay: number }
   | { type: 'projectile_explosive'; radius: number; splashRatio: number }
   | { type: 'projectile_split'; splitCount: number; splitRatio: number }
-  | { type: 'projectile_homing' }
 
   // 마법 효과
   | { type: 'magic_chain'; chainCount: number; chainRatio: number; chance?: number }
@@ -142,7 +140,6 @@ export type AugmentEffect =
   | { type: 'magic_periodic'; interval: number; effect: string; damage: number }
 
   // 보조무기
-  | { type: 'secondary_orbital'; count: number; damage: number; radius: number }
   | { type: 'secondary_drone'; count: number; damage: number; interval: number }
   | { type: 'secondary_mirror'; damageRatio: number; atkSpeedRatio: number }
   | { type: 'secondary_melee'; count: number; damage: number; range: number; interval?: number }

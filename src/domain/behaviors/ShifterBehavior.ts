@@ -1,40 +1,42 @@
-import type { IEnemyBehavior, BehaviorState } from '../interfaces/IEnemyBehavior';
+import type { IEnemyBehavior, BehaviorState, EnemyTickContext } from '../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import type { Lane } from '../interfaces/types';
 import { SPECIAL_MECHANICS } from '../constants/BalanceConstants';
 import { BasicBehavior } from './BasicBehavior';
 
-export interface ShifterBehaviorData {
-  tickTime: number;
-  lastShiftTime: number | undefined;
-  lastShiftDir: Lane | undefined;
-}
-
 export class ShifterBehavior extends BasicBehavior implements IEnemyBehavior {
+  private tickTime = 0;
+  private lastShiftTime: number | undefined = undefined;
+  private lastShiftDir: Lane | undefined = undefined;
+
+  override onTick(state: BehaviorState, context: EnemyTickContext, actions: IEnemyActionContext): void {
+    this.tickTime += context.deltaMs;
+    super.onTick(state, context, actions);
+  }
+
   override onDamaged(state: BehaviorState, _damage: number, actions: IEnemyActionContext): void {
-    const data = state.behaviorData as unknown as ShifterBehaviorData;
-    const now = data.tickTime || 0;
+    const now = this.tickTime;
     const cooldown = SPECIAL_MECHANICS.shifter.laneShiftCooldown;
 
-    if (data.lastShiftTime !== undefined && now - data.lastShiftTime < cooldown) {
+    if (this.lastShiftTime !== undefined && now - this.lastShiftTime < cooldown) {
       return;
     }
 
-    data.lastShiftTime = now;
+    this.lastShiftTime = now;
 
-    const toLane = this._nextLane(state.lane, data);
+    const toLane = this._nextLane(state.lane);
     actions.shiftLane(state.enemyId, toLane);
   }
 
-  private _nextLane(currentLane: Lane, data: ShifterBehaviorData): Lane {
+  private _nextLane(currentLane: Lane): Lane {
     if (currentLane === 'top') return 'mid';
     if (currentLane === 'bottom') return 'mid';
     // mid: alternate between top and bottom
-    if (data.lastShiftDir === 'top') {
-      data.lastShiftDir = 'bottom';
+    if (this.lastShiftDir === 'top') {
+      this.lastShiftDir = 'bottom';
       return 'bottom';
     }
-    data.lastShiftDir = 'top';
+    this.lastShiftDir = 'top';
     return 'top';
   }
 }
