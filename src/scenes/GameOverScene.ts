@@ -199,8 +199,7 @@ export default class GameOverScene extends Phaser.Scene {
     // Retry button
     this.createButton(centerX - 120, y, '다시 하기', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
-      this.scene.start('GameScene');
-      this.scene.launch('UIScene');
+      this.scene.start('HeroSelectScene', { targetScene: 'GamePhaserScene' });
     });
 
     // Menu button
