@@ -21,7 +21,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // Title
     const title = this.add.text(centerX, centerY - 150, '지켜라! 초월', {
-      font: 'bold 64px NeoDGM',
+      font: 'bold 96px NeoDGM',
       color: '#ffffff',
       stroke: '#9b59b6',
       strokeThickness: 4,
