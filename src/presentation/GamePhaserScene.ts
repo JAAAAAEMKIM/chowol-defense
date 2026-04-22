@@ -7,6 +7,7 @@ import type { GameEvent } from '../domain/services/GameController';
 import { GAME_CONFIG, COLORS, LANES, LANE_ORDER, LANE_DIVIDER_Y, LAYOUT } from '../config/Constants';
 import { LAYOUT as DOMAIN_LAYOUT, STAT_UPGRADES, AUGMENT_CONFIG } from '../domain/constants/BalanceConstants';
 import { EffectSystem } from '../systems/EffectSystem';
+import { audioManager } from '../managers/AudioManager';
 import { getSkill, getSkillsForHero } from '../data/SkillData';
 import { getAugmentsByTier } from '../data/AugmentData';
 import type { SkillKey } from '../data/SkillData';
@@ -55,6 +56,26 @@ export class GamePhaserScene extends Phaser.Scene {
   // Lane indicator graphics
   private laneIndicators: Map<Lane, Phaser.GameObjects.Graphics> = new Map();
 
+  // Augment slot graphics
+  private augmentSlotGraphics: Phaser.GameObjects.Graphics[] = [];
+
+  // Pause state
+  private isPaused: boolean = false;
+  private pauseModalElements: Phaser.GameObjects.GameObject[] = [];
+
+  // Kill counter
+  private totalKills: number = 0;
+
+  // Phase tracking for announcements
+  private lastPhase: number = 0;
+  private lastCycle: number = 0;
+
+  // Breakthrough tracking
+  private breakthroughShown: boolean = false;
+
+  // R skill lock text
+  private rSkillLockText: Phaser.GameObjects.Text | null = null;
+
   // Hero movement animation tracking
   private isMovingLane: boolean = false;
 
@@ -100,10 +121,22 @@ export class GamePhaserScene extends Phaser.Scene {
 
     // Visibility handler
     this.setupVisibilityHandler();
+
+    // Audio
+    audioManager.init(this);
+    audioManager.playBGM();
+
+    // Pause button
+    this.createPauseButton();
+
+    // Initial augment selection (like old GameScene)
+    this.time.delayedCall(500, () => {
+      this.showAugmentModal(1);
+    });
   }
 
   update(_time: number, delta: number) {
-    if (!this.gameController || this.gameController.isGameOver()) return;
+    if (!this.gameController || this.gameController.isGameOver() || this.isPaused) return;
 
     const result = this.gameController.tick(delta);
     this.processEvents(result.events);
@@ -410,6 +443,15 @@ export class GamePhaserScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-E', () => this.tryUseSkill('E'));
     this.input.keyboard?.on('keydown-R', () => this.tryUseSkill('R'));
 
+    // ESC to toggle pause
+    this.input.keyboard?.on('keydown-ESC', () => {
+      if (this.isPaused && this.pauseModalElements.length > 0) {
+        this.resumeGame();
+      } else if (!this.isPaused) {
+        this.showPauseModal();
+      }
+    });
+
     // Touch/click lane movement
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       // Ignore bottom UI area
@@ -479,8 +521,8 @@ export class GamePhaserScene extends Phaser.Scene {
 
   private setupVisibilityHandler(): void {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        // Could pause game here
+      if (document.hidden && !this.isPaused) {
+        this.showPauseModal();
       }
     });
   }
@@ -490,6 +532,9 @@ export class GamePhaserScene extends Phaser.Scene {
   // =============================================
 
   private tryUseSkill(key: SkillKey): void {
+    // R skill locked until level 6
+    if (key === 'R' && this.gameController.getLevel() < 6) return;
+
     const used = this.gameController.useSkill(key);
     if (used) {
       this.showSkillEffect(key);
@@ -533,6 +578,7 @@ export class GamePhaserScene extends Phaser.Scene {
           this.onEnemyDamaged(event);
           break;
         case 'enemy_killed':
+          this.totalKills++;
           this.onEnemyKilled(event);
           break;
         case 'gate_damaged':
@@ -911,6 +957,8 @@ export class GamePhaserScene extends Phaser.Scene {
   }
 
   private showLevelUpModal(level: number, isMilestone: boolean): void {
+    this.isPaused = true;
+
     // Pick 3 random upgrades
     const allUpgrades = [...STAT_UPGRADES];
     const choices: StatUpgrade[] = [];
@@ -1034,9 +1082,11 @@ export class GamePhaserScene extends Phaser.Scene {
     // Close level up modal
     this.closeLevelUpModal();
 
-    // If milestone, show augment selection
+    // If milestone, show augment selection (keep paused)
     if (isMilestone) {
       this.showAugmentModal(level);
+    } else {
+      this.isPaused = false;
     }
   }
 
@@ -1059,6 +1109,8 @@ export class GamePhaserScene extends Phaser.Scene {
   // =============================================
 
   private showAugmentModal(level: number): void {
+    this.isPaused = true;
+
     const probConfig = AUGMENT_CONFIG.probabilities;
     const probs = probConfig[level as keyof typeof probConfig];
     if (!probs) return;
@@ -1207,6 +1259,7 @@ export class GamePhaserScene extends Phaser.Scene {
   private selectAugment(augment: Augment): void {
     this.gameController.addAugment(augment as any);
     this.closeAugmentModal();
+    this.isPaused = false;
   }
 
   private closeAugmentModal(): void {
@@ -1398,6 +1451,18 @@ export class GamePhaserScene extends Phaser.Scene {
 
     // Gate HP bar (graphics created but managed via separate hpBarFill image)
     this.add.graphics().setDepth(100);
+
+    // Augment slot indicators (Fix 7)
+    const slotStartX = GAME_CONFIG.WIDTH / 2 - 60;
+    const slotY = LAYOUT.BOTTOM_UI_START_Y - 25;
+    for (let i = 0; i < 5; i++) {
+      const slot = this.add.graphics().setDepth(100);
+      slot.fillStyle(0x333333, 0.6);
+      slot.fillRect(slotStartX + i * 28, slotY, 24, 24);
+      slot.lineStyle(1, 0x666666);
+      slot.strokeRect(slotStartX + i * 28, slotY, 24, 24);
+      this.augmentSlotGraphics.push(slot);
+    }
   }
 
   private createSkillButtons(): void {
@@ -1588,8 +1653,16 @@ export class GamePhaserScene extends Phaser.Scene {
     const phase = Math.floor((elapsed % 120000) / 20000) + 1;
     this.hudTexts.wave.setText(`C${cycle}-P${phase}`);
 
-    // Kill count
-    this.hudTexts.kills.setText(`적: ${ctrl.getEnemyCount()}`);
+    // Kill count (Fix 9: use totalKills instead of live enemy count)
+    this.hudTexts.kills.setText(`Kills: ${this.totalKills}`);
+
+    // HP bar (Fix 5)
+    if (this.hpBarFill && this.hpBarFill.active) {
+      const hero = ctrl.getHero();
+      const hpRatio = Math.max(0, Math.min(1, hero.getStats().hp / hero.getStats().maxHp));
+      const hpFrame = this.hpBarFill.frame;
+      this.hpBarFill.setCrop(0, 0, hpFrame.width * hpRatio, hpFrame.height);
+    }
 
     // XP bar
     if (this.xpBarFill) {
@@ -1625,8 +1698,182 @@ export class GamePhaserScene extends Phaser.Scene {
       }
     }
 
+    // R skill lock state (Fix 8)
+    const rButton = this.skillButtons.find(b => b.key === 'R');
+    if (rButton) {
+      if (ctrl.getLevel() < 6) {
+        rButton.background.setTint(0x444444);
+        if (!this.rSkillLockText) {
+          const rPos = rButton.container;
+          this.rSkillLockText = this.add.text(rPos.x, rPos.y + 12, 'Lv.6', {
+            fontSize: '10px', color: '#ff6666',
+          }).setOrigin(0.5).setDepth(104);
+        }
+      } else if (this.rSkillLockText) {
+        this.rSkillLockText.destroy();
+        this.rSkillLockText = null;
+      }
+    }
+
+    // Augment slot display (Fix 7)
+    const augments = ctrl.getAugmentService().getAugments();
+    const slotStartX = GAME_CONFIG.WIDTH / 2 - 60;
+    const slotY = LAYOUT.BOTTOM_UI_START_Y - 25;
+    const tierColors: Record<string, number> = { silver: 0xc0c0c0, gold: 0xffd700, platinum: 0x00ffff };
+    for (let i = 0; i < 5; i++) {
+      const slot = this.augmentSlotGraphics[i];
+      if (!slot) continue;
+      slot.clear();
+      if (i < augments.length) {
+        const color = tierColors[augments[i].tier] || 0x333333;
+        slot.fillStyle(color, 0.8);
+      } else {
+        slot.fillStyle(0x333333, 0.4);
+      }
+      slot.fillRect(slotStartX + i * 28, slotY, 24, 24);
+      slot.lineStyle(1, 0x666666);
+      slot.strokeRect(slotStartX + i * 28, slotY, 24, 24);
+    }
+
+    // Phase announcement (Fix 10)
+    if (phase !== this.lastPhase || cycle !== this.lastCycle) {
+      if (this.lastPhase !== 0) {
+        this.showPhaseAnnouncement(cycle, phase);
+      }
+      this.lastPhase = phase;
+      this.lastCycle = cycle;
+    }
+
+    // Breakthrough announcement (Fix 11)
+    if (ctrl.getElapsedMs() > 600000 && !this.breakthroughShown) {
+      this.breakthroughShown = true;
+      this.showBreakthroughAnnouncement();
+    }
+
     // Lane indicators
     this.updateLaneIndicators();
+  }
+
+  // =============================================
+  // PAUSE (Fix 3)
+  // =============================================
+
+  private createPauseButton(): void {
+    const btn = this.add.text(GAME_CONFIG.WIDTH - 50, 15, '⏸', {
+      fontSize: '28px', color: '#ffffff',
+    }).setDepth(200).setInteractive({ useHandCursor: true });
+
+    btn.on('pointerdown', () => this.showPauseModal());
+  }
+
+  private showPauseModal(): void {
+    if (this.isPaused) return;
+    this.isPaused = true;
+    audioManager.pauseBGM();
+
+    const overlay = this.add.rectangle(
+      GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2,
+      GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x000000, 0.7,
+    ).setDepth(600);
+    this.pauseModalElements.push(overlay);
+
+    const title = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, '일시정지', {
+      font: 'bold 48px Arial', color: '#ffffff',
+      stroke: '#000000', strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(601);
+    this.pauseModalElements.push(title);
+
+    // Resume button
+    const resumeBg = this.add.graphics().setDepth(601);
+    resumeBg.fillStyle(0x27ae60, 1);
+    resumeBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 100, GAME_CONFIG.HEIGHT / 2 - 10, 200, 50, 10);
+    this.pauseModalElements.push(resumeBg);
+
+    const resumeBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 15, '계속하기', {
+      font: 'bold 24px Arial', color: '#ffffff',
+    }).setOrigin(0.5).setDepth(602).setInteractive({ useHandCursor: true });
+    resumeBtn.on('pointerdown', () => this.resumeGame());
+    this.pauseModalElements.push(resumeBtn);
+
+    // Menu button
+    const menuBg = this.add.graphics().setDepth(601);
+    menuBg.fillStyle(0xe74c3c, 1);
+    menuBg.fillRoundedRect(GAME_CONFIG.WIDTH / 2 - 100, GAME_CONFIG.HEIGHT / 2 + 60, 200, 50, 10);
+    this.pauseModalElements.push(menuBg);
+
+    const menuBtn = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 + 85, '메뉴로', {
+      font: 'bold 24px Arial', color: '#ffffff',
+    }).setOrigin(0.5).setDepth(602).setInteractive({ useHandCursor: true });
+    menuBtn.on('pointerdown', () => {
+      audioManager.stopAll();
+      this.scene.start('MenuScene');
+    });
+    this.pauseModalElements.push(menuBtn);
+  }
+
+  private resumeGame(): void {
+    this.pauseModalElements.forEach(el => el.destroy());
+    this.pauseModalElements = [];
+    this.isPaused = false;
+    audioManager.resumeBGM();
+  }
+
+  // =============================================
+  // ANNOUNCEMENTS (Fix 10, 11)
+  // =============================================
+
+  private showPhaseAnnouncement(cycle: number, phase: number): void {
+    const text = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 60, `Cycle ${cycle} - Phase ${phase}`, {
+      font: 'bold 36px Arial', color: '#ff6b6b',
+      stroke: '#000000', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(300).setAlpha(0);
+
+    this.tweens.add({
+      targets: text,
+      alpha: 1,
+      scale: { from: 0.8, to: 1.1 },
+      duration: 300,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          alpha: 0,
+          y: text.y - 40,
+          duration: 600,
+          delay: 800,
+          onComplete: () => text.destroy(),
+        });
+      },
+    });
+  }
+
+  private showBreakthroughAnnouncement(): void {
+    const text = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 80, 'BREAKTHROUGH!', {
+      font: 'bold 56px Arial', color: '#ffd700',
+      stroke: '#000000', strokeThickness: 5,
+    }).setOrigin(0.5).setDepth(300).setAlpha(0);
+
+    const sub = this.add.text(GAME_CONFIG.WIDTH / 2, GAME_CONFIG.HEIGHT / 2 - 30, '10분 돌파! 난이도가 급격히 상승합니다!', {
+      font: '24px Arial', color: '#ffffff',
+      stroke: '#000000', strokeThickness: 2,
+    }).setOrigin(0.5).setDepth(300).setAlpha(0);
+
+    this.tweens.add({
+      targets: [text, sub],
+      alpha: 1,
+      scale: { from: 0.5, to: 1.2 },
+      duration: 500,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: [text, sub],
+          alpha: 0,
+          duration: 1000,
+          delay: 2000,
+          onComplete: () => { text.destroy(); sub.destroy(); },
+        });
+      },
+    });
   }
 
   // =============================================

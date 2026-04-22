@@ -154,6 +154,7 @@ export const STAT_UPGRADES: StatUpgrade[] = [
 export const AUGMENT_CONFIG = {
   maxSlots: 5,
   probabilities: {
+    1:  { silver: 0.70, gold: 0.25, platinum: 0.05 },  // Initial augment selection
     5:  { silver: 0.80, gold: 0.20, platinum: 0.00 },
     10: { silver: 0.40, gold: 0.50, platinum: 0.10 },
     15: { silver: 0.10, gold: 0.50, platinum: 0.40 },
