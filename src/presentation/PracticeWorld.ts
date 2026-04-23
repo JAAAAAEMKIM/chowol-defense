@@ -135,10 +135,11 @@ export class PracticeWorld extends BaseGameWorld {
     });
 
     // Rocks in lanes
+    const lm = this.gameController.getLaneManager();
     const rockData = [
-      { x: 600, y: LANES['top'].y + 50, key: 'rock1', scale: 0.45 },
-      { x: 900, y: LANES['mid'].y + 55, key: 'rock2', scale: 0.4 },
-      { x: 700, y: LANES['bottom'].y + 60, key: 'rock1', scale: 0.42 },
+      { x: 600, y: lm.laneY('top') + 50, key: 'rock1', scale: 0.45 },
+      { x: 900, y: lm.laneY('mid') + 55, key: 'rock2', scale: 0.4 },
+      { x: 700, y: lm.laneY('bottom') + 60, key: 'rock1', scale: 0.42 },
     ];
 
     rockData.forEach((data) => {
@@ -330,8 +331,9 @@ export class PracticeWorld extends BaseGameWorld {
 
     const dummyX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.7;
 
+    const lm2 = this.gameController.getLaneManager();
     LANE_ORDER.forEach((lane) => {
-      const y = LANES[lane].y;
+      const y = lm2.laneY(lane);
 
       const idleKey = 'enemy_tank_idle';
       let sprite: Phaser.GameObjects.Sprite;
@@ -746,12 +748,13 @@ export class PracticeWorld extends BaseGameWorld {
   private createLaneControlsPractice(): void {
     const x = GAME_CONFIG.WIDTH - 50;
 
-    this.createButtonPractice(x, LANES['top'].y, '\u25b2', () => {
+    const lm3 = this.gameController.getLaneManager();
+    this.createButtonPractice(x, lm3.laneY('top'), '\u25b2', () => {
       this.gameController.moveHeroUp();
       this.animateHeroMove();
     }, 50, 50);
 
-    this.createButtonPractice(x, LANES['bottom'].y, '\u25bc', () => {
+    this.createButtonPractice(x, lm3.laneY('bottom'), '\u25bc', () => {
       this.gameController.moveHeroDown();
       this.animateHeroMove();
     }, 50, 50);

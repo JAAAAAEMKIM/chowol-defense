@@ -37,7 +37,7 @@ export class HeroRenderer implements IRenderer {
   syncPerTick(gc: GameController, _elapsedMs: number): void {
     if (!this.heroSprite || !this.heroSprite.active) return;
     const lane = gc.getHeroLane();
-    const targetY = LANES[lane].y;
+    const targetY = gc.getLaneManager().laneY(lane);
     if (!this.isMovingLane && Math.abs(this.heroSprite.y - targetY) > 1) {
       this.heroSprite.y = targetY;
     }
@@ -52,7 +52,7 @@ export class HeroRenderer implements IRenderer {
 
   animateHeroMove(): void {
     const lane = this.gc.getHeroLane();
-    const targetY = LANES[lane].y;
+    const targetY = this.gc.getLaneManager().laneY(lane);
     this.isMovingLane = true;
     this.scene.tweens.add({
       targets: this.heroSprite,

@@ -125,21 +125,9 @@ export class GameController {
 
     this.heroCombat.wireProcessKill(pk);
     this.heroCombat.wireBeginDyingFor(bd);
-    this.heroCombat.wireSpawnClone((id, cfg, ms, ev) => this.spawnClone(id, cfg, ms, ev));
 
     this.augmentApplier.wireProcessKill(pk);
     this.augmentApplier.wireBeginDyingFor(bd);
-  }
-
-  private spawnClone(id: string, cfg: import('../interfaces/IEnemyActionContext').CloneConfig, ms: number, events: GameEvent[]): void {
-    const parent = this.laneManager.getAllEnemies().get(id);
-    if (!parent) return;
-    const cloneId = `clone_${id}_${ms}`;
-    const m = new EnemyModel({ id: cloneId, type: 'basic' as EnemyType,
-      stats: { hp: 1, speed: parent.model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
-      lane: cfg.lane, position: cfg.position, isElite: false });
-    this.laneManager.addEnemy({ id: cloneId, model: m, behavior: new BasicBehavior() });
-    events.push({ type: 'clone_spawned', parentId: id, cloneId });
   }
 
   // === Public API ===
@@ -158,6 +146,7 @@ export class GameController {
   getHero(): HeroModel { return this.hero; }
   getGate(): GateModel { return this.gate; }
   getAugmentService(): AugmentService { return this.augmentService; }
+  getLaneManager(): LaneManager { return this.laneManager; }
   getXP(): number { return this.xp; }
   getXPToNext(): number { return this.xpService.xpToNextLevel(this.level); }
   getCooldownMultiplier(): number { return this.augmentProcessor.getCooldownMultiplier(); }

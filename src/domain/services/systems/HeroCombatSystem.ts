@@ -1,11 +1,12 @@
 import { LAYOUT, HERO_ATTACK, HERO_CONFIGS } from '../../constants/BalanceConstants';
 import { CombatPipeline } from '../../combat/CombatPipeline';
-import type { EnemyModel } from '../../models/EnemyModel';
+import { EnemyModel } from '../../models/EnemyModel';
+import { BasicBehavior } from '../../behaviors/BasicBehavior';
 import type { GameEvent } from '../GameController';
 import type { SystemContext } from './SystemContext';
 import type { AttackModifiers } from '../AugmentEffectProcessor';
 import type { DamageContext } from '../../combat/IDamageModifier';
-import type { Lane } from '../../interfaces/types';
+import type { Lane, EnemyType } from '../../interfaces/types';
 import type { BehaviorState } from '../../interfaces/IEnemyBehavior';
 import type { CloneConfig } from '../../interfaces/IEnemyActionContext';
 import type { ProjectileSystem } from './ProjectileSystem';
@@ -39,7 +40,6 @@ export class HeroCombatSystem {
   // Callbacks wired by GameController
   private _processKillFn!: (enemy: EnemyModel, events: GameEvent[]) => void;
   private _beginDyingForFn!: (id: string, events: GameEvent[], elapsedMs: number) => void;
-  private _spawnCloneFn: (id: string, config: CloneConfig, elapsedMs: number, events: GameEvent[]) => void = () => {};
 
   constructor(projectileSystem: ProjectileSystem) {
     this.projectileSystem = projectileSystem;
@@ -51,10 +51,6 @@ export class HeroCombatSystem {
 
   wireBeginDyingFor(fn: (id: string, events: GameEvent[], elapsedMs: number) => void): void {
     this._beginDyingForFn = fn;
-  }
-
-  wireSpawnClone(fn: (id: string, config: CloneConfig, elapsedMs: number, events: GameEvent[]) => void): void {
-    this._spawnCloneFn = fn;
   }
 
   getTotalDamageDealt(): number { return this.totalDamageDealt; }
@@ -290,7 +286,16 @@ export class HeroCombatSystem {
         }
       },
       spawnClone: (id: string, config: CloneConfig) => {
-        this._spawnCloneFn(id, config, ctx.elapsedMs, ctx.events);
+        const parent = ctx.laneManager.getAllEnemies().get(id);
+        if (!parent) return;
+        const cloneId = `clone_${id}_${ctx.elapsedMs}`;
+        const cloneModel = new EnemyModel({
+          id: cloneId, type: 'basic' as EnemyType,
+          stats: { hp: 1, speed: parent.model.getSpeed(), atk: 0, atkRange: 0, xp: 0, score: 0 },
+          lane: config.lane, position: config.position, isElite: false,
+        });
+        ctx.laneManager.addEnemy({ id: cloneId, model: cloneModel, behavior: new BasicBehavior() });
+        ctx.events.push({ type: 'clone_spawned', parentId: id, cloneId });
       },
       emitReflectStart: (id: string) => { ctx.events.push({ type: 'reflect_start', enemyId: id }); },
       emitReflectEnd: (id: string) => { ctx.events.push({ type: 'reflect_end', enemyId: id }); },

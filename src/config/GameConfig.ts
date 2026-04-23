@@ -9,6 +9,7 @@ import { StoryScene } from '../presentation/story/StoryScene';
 import HeroSelectScene from '../scenes/HeroSelectScene';
 import GameOverScene from '../scenes/GameOverScene';
 import { GameWorld } from '../presentation/GameWorld';
+import UIScene from '../scenes/UIScene';
 import { PracticeWorld } from '../presentation/PracticeWorld';
 
 export const phaserConfig: Phaser.Types.Core.GameConfig = {
@@ -28,7 +29,7 @@ export const phaserConfig: Phaser.Types.Core.GameConfig = {
       debug: import.meta.env.DEV,
     },
   },
-  scene: [BootScene, MenuScene, StoryScene, HeroSelectScene, GameWorld, GameOverScene, PracticeWorld],
+  scene: [BootScene, MenuScene, StoryScene, HeroSelectScene, GameWorld, UIScene, GameOverScene, PracticeWorld],
   render: {
     pixelArt: false,
     antialias: true,

@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import { GameController } from '../domain/services/GameController';
 import type { GameEvent } from '../domain/services/GameController';
-import { GAME_CONFIG, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
+import { GAME_CONFIG, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
 import type { SkillKey } from '../domain/data/SkillData';
 
@@ -271,13 +271,14 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   }
 
   private createRocks(): void {
+    const lm = this.gameController.getLaneManager();
     const rockPositions = [
-      { x: 350, y: LANES['top'].y + 50, key: 'rock1', scale: 0.5 },
-      { x: 750, y: LANES['top'].y + 45, key: 'rock2', scale: 0.45 },
-      { x: 500, y: LANES['mid'].y + 55, key: 'rock1', scale: 0.48 },
-      { x: 950, y: LANES['mid'].y + 50, key: 'rock2', scale: 0.42 },
-      { x: 400, y: LANES['bottom'].y + 60, key: 'rock2', scale: 0.46 },
-      { x: 850, y: LANES['bottom'].y + 52, key: 'rock1', scale: 0.44 },
+      { x: 350, y: lm.laneY('top') + 50, key: 'rock1', scale: 0.5 },
+      { x: 750, y: lm.laneY('top') + 45, key: 'rock2', scale: 0.45 },
+      { x: 500, y: lm.laneY('mid') + 55, key: 'rock1', scale: 0.48 },
+      { x: 950, y: lm.laneY('mid') + 50, key: 'rock2', scale: 0.42 },
+      { x: 400, y: lm.laneY('bottom') + 60, key: 'rock2', scale: 0.46 },
+      { x: 850, y: lm.laneY('bottom') + 52, key: 'rock1', scale: 0.44 },
     ];
 
     rockPositions.forEach((data) => {
@@ -298,13 +299,14 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     const graphics = this.add.graphics();
     graphics.setDepth(1);
 
+    const lm2 = this.gameController.getLaneManager();
     graphics.lineStyle(2, 0x555555, 0.5);
-    graphics.lineBetween(0, LANES.top.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.top.y + LAYOUT.GAME_AREA_PX / 6);
-    graphics.lineBetween(0, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6);
+    graphics.lineBetween(0, lm2.laneY('top') + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, lm2.laneY('top') + LAYOUT.GAME_AREA_PX / 6);
+    graphics.lineBetween(0, lm2.laneY('mid') + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, lm2.laneY('mid') + LAYOUT.GAME_AREA_PX / 6);
 
     const laneNames = ['TOP', 'MID', 'BOT'];
     LANE_ORDER.forEach((lane, index) => {
-      const y = LANES[lane].y;
+      const y = lm2.laneY(lane);
       const label = this.add.text(GAME_CONFIG.WIDTH - 50, y, laneNames[index], {
         font: 'bold 14px NeoDGM',
         color: '#888888',
@@ -359,8 +361,9 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     if (!this.textures.exists('tower')) return;
 
     const wallX = DOMAIN_LAYOUT.wallX;
+    const lm3 = this.gameController.getLaneManager();
     LANE_ORDER.forEach((lane) => {
-      const y = LANES[lane].y;
+      const y = lm3.laneY(lane);
       const tower = this.add.sprite(wallX + 50, y, 'tower');
       tower.setScale(0.525);
       tower.setDepth(3);

@@ -21,7 +21,8 @@ tasks/
 | # | 제목 | 상태 | 링크 |
 |---|------|------|------|
 | 001 | 아키텍처 리팩토링 R1~R8 | ✅ 완료 (2026-04-23) | [prd](task-001/prd.md) · [adr](task-001/adr.md) |
-| 002 | Legacy Migration R9 (GameStateManager/DataManager/LANES) | 📋 계획 | 미생성 |
+| 002 | Legacy Migration Phase 1 (LANES.y 치환 / UIScene 등록 / MED-2) | ✅ 완료 (2026-04-23) | [prd](task-002/prd.md) |
+| 003+ | Legacy Migration Phase 2 (GameStateManager/DataManager 마이그레이션) | 📋 계획 | 미생성 |
 
 ## 전체 아키텍처(횡단) 문서
 
