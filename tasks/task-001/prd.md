@@ -1,4 +1,4 @@
-# Feature-001 — 아키텍처 리팩토링 R1~R8
+# Task-001 — 아키텍처 리팩토링 R1~R8
 
 - **상태**: ✅ 완료 (2026-04-23)
 - **작성·실행**: 2026-04-23 단일 세션
@@ -33,7 +33,7 @@ Phase 1~3(상태 머신 + 원거리 적 + 영웅 windup + 신부 freeze_ball) �
 6. 테스트 결합도 완화 (이벤트 관측 기반 헬퍼)
 7. Dead code 축소판 정리
 
-(R9 — UI/Scene 마이그레이션 포함 대작업 — 은 **feature-002**로 분리)
+(R9 — UI/Scene 마이그레이션 포함 대작업 — 은 **task-002**로 분리)
 
 ## 3. Phase 구성 및 결과
 
@@ -131,9 +131,9 @@ Phase 1~3(상태 머신 + 원거리 적 + 영웅 windup + 신부 freeze_ball) �
 - `artifacts/r6-sprite-audit.md` — R6 사전 감사
 - `artifacts/legacy-runtime-audit.md` — R8/R9 사전 감사
 
-## 8. 후속 feature
+## 8. 후속 task
 
-- **feature-002**: Legacy Migration R9
+- **task-002**: Legacy Migration R9
   - UI/Scene 5곳(MenuScene/GameOverScene/UIScene/StatsPanel/SkillPanel) `GameStateManager` 의존 제거
   - BootScene `DataManager.initialize()` 경로 치환
   - `src/entities/`·`src/data/`·`src/managers/` 빈 스텁화

@@ -1,6 +1,6 @@
-# Feature-001 ADR — 아키텍처 리팩토링 R1~R8
+# Task-001 ADR — 아키텍처 리팩토링 R1~R8
 
-본 문서는 feature-001에서 확정된 결정들을 기록합니다. 프로젝트 전반의 ADR은 `docs/ADR.md` 참조.
+본 문서는 task-001에서 확정된 결정들을 기록합니다. 프로젝트 전반의 ADR은 `docs/ADR.md` 참조.
 
 ---
 

@@ -32,11 +32,14 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   protected isPaused: boolean = false;
   protected totalKills: number = 0;
 
-  // Subclass compat: proxy getters for hero state used by GameWorld/PracticeWorld
+  // Subclass compat: proxy getters for hero state used by GameWorld/PracticeWorld.
+  // HeroRenderer is instantiated in create(); Phaser calls init() BEFORE create(),
+  // so subclass init() may touch these setters while heroRenderer is still undefined.
+  // All accessors must null-guard to keep scene boot from crashing.
   protected get heroSprite(): Phaser.GameObjects.Sprite { return this.heroRenderer.heroSprite; }
-  protected get isMovingLane(): boolean { return this.heroRenderer.isMovingLane; }
-  protected set isMovingLane(v: boolean) { this.heroRenderer.isMovingLane = v; }
-  protected get buffAura(): Phaser.GameObjects.Graphics | null { return this.heroRenderer.buffAura; }
+  protected get isMovingLane(): boolean { return this.heroRenderer?.isMovingLane ?? false; }
+  protected set isMovingLane(v: boolean) { if (this.heroRenderer) this.heroRenderer.isMovingLane = v; }
+  protected get buffAura(): Phaser.GameObjects.Graphics | null { return this.heroRenderer?.buffAura ?? null; }
 
   constructor(config: Phaser.Types.Scenes.SettingsConfig) {
     super(config);
