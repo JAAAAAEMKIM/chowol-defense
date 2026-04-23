@@ -649,21 +649,26 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     this.heroProjectileSprites.set(event.projectileId, sprite);
   }
 
-  protected onHeroProjectileHit(event: { projectileId: string; x: number; y: number }): void {
+  protected onHeroProjectileHit(event: { projectileId: string; targetId: string; x: number; y: number }): void {
     const sprite = this.heroProjectileSprites.get(event.projectileId);
     if (sprite) {
       sprite.destroy();
       this.heroProjectileSprites.delete(event.projectileId);
     }
-    // Play freeze impact burst at target position.
+    // Aim impact at target's BODY (mid of sprite) rather than feet.
+    const targetSprite = this.enemySprites.get(event.targetId);
+    const impactX = targetSprite ? targetSprite.x : event.x;
+    const impactY = targetSprite
+      ? targetSprite.y - targetSprite.displayHeight * 0.4  // ~body center
+      : event.y;
     if (this.anims.exists('freeze_impact_burst')) {
-      const impact = this.add.sprite(event.x, event.y, 'freeze_impact');
+      const impact = this.add.sprite(impactX, impactY, 'freeze_impact');
       impact.setDepth(8);
       impact.setScale(1.2);
       impact.play('freeze_impact_burst');
       impact.once('animationcomplete', () => impact.destroy());
     } else {
-      this.effectSystem.showImpact(event.x, event.y, { scale: 0.8 });
+      this.effectSystem.showImpact(impactX, impactY, { scale: 0.8 });
     }
   }
 
@@ -837,12 +842,17 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     const sprite = this.enemySprites.get(event.enemyId);
     if (!sprite || !sprite.active) return;
 
-    this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
-
     // State-machine enemies: syncEnemies drives death anim + blink; keep sprite in map
     // until the model is removed from GameController (at 2000ms despawn).
     const enemy = this.gameController.getEnemies().find(e => e.id === event.enemyId);
     const config = enemy ? getEnemyRenderConfig(enemy.type) : null;
+
+    // Legacy enemies get the yellow showImpact burst here. State-machine ones don't
+    // because freeze_impact / death animation already provides the feedback.
+    if (!config?.stateMachine) {
+      this.effectSystem.showImpact(sprite.x, sprite.y, { scale: 1.0 });
+    }
+
     if (config?.stateMachine) {
       // No tween here — death anim + blink are handled per-tick by syncEnemies.
       // Health bar hidden while dying.

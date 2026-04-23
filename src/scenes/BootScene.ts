@@ -98,8 +98,8 @@ export default class BootScene extends Phaser.Scene {
 
     // Freeze Ball + Impact (LF2 Effects) — bride ranged projectile
     const lf2FxPath = 'assets/sprites/effects/lf2';
-    this.load.spritesheet('freeze_ball',   `${lf2FxPath}/freeze_ball.png`,   { frameWidth: 92, frameHeight: 66 });
-    this.load.spritesheet('freeze_impact', `${lf2FxPath}/freeze_impact.png`, { frameWidth: 92, frameHeight: 79 });
+    this.load.spritesheet('freeze_ball',   `${lf2FxPath}/freeze_ball.png`,   { frameWidth: 86, frameHeight: 60 });
+    this.load.spritesheet('freeze_impact', `${lf2FxPath}/freeze_impact.png`, { frameWidth: 86, frameHeight: 73 });
 
     // Bandit (LF2) — 5 animation spritesheets, 80×80 cells (GDD §4.7 state machine sprites)
     const banditPath = `assets/sprites/lf2/bandit`;
