@@ -1,0 +1,11 @@
+{
+  "_note": "LF2 enemy sheet 공통 매핑 가정. 원본 좌측 800×1120 영역, 80×80 cell 기준 (col, row). 수동 육안 분석(Bandit)으로 도출 — Hunter/Jack/Jan/Justin/Knight/Mark 에 동일 적용 시도 후 Sprite Lab 검증 예정.",
+  "frameSize": 80,
+  "states": {
+    "idle":     { "row": 0,  "cols": [0, 1, 2, 3, 2, 1] },
+    "walk":     { "row": 0,  "cols": [4, 5, 6, 7, 6, 5] },
+    "attack":   { "row": 5,  "cols": [0, 1, 2, 3] },
+    "attacked": { "row": 12, "cols": [4, 5, 6, 7] },
+    "death":    { "row": 13, "cols": [0, 1, 2, 3, 4] }
+  }
+}

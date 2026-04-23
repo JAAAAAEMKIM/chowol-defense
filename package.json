@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:lab": "vite --config vite.lab.config.ts",
     "build": "tsc && vite build",
+    "build:lab": "vite build --config vite.lab.config.ts",
     "preview": "vite preview",
+    "preview:lab": "vite preview --config vite.lab.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest"
   },
@@ -24,6 +27,8 @@
     "@vitest/ui": "^4.0.18",
     "jsdom": "^28.1.0",
     "phaser": "^3.90.0",
+    "sharp": "^0.34.5",
+    "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.1",
     "vitest": "^4.0.18"

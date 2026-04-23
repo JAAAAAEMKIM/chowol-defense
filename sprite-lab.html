@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sprite Lab — 지켜라! 초월</title>
+    <link rel="stylesheet" href="/src/spriteLab/ui/styles.css" />
+  </head>
+  <body>
+    <div id="sprite-lab-root">
+      <aside id="sl-sidebar">
+        <header class="sl-header">
+          <h1>🎞 Sprite Lab</h1>
+          <p class="sl-sub">애니메이션 프리뷰 / 개발자 도구</p>
+        </header>
+        <div class="sl-search">
+          <input id="sl-search-input" type="text" placeholder="검색 (이름/ID)" />
+        </div>
+        <nav id="sl-tree" class="sl-tree"></nav>
+      </aside>
+
+      <main id="sl-stage">
+        <div id="sl-canvas-wrap">
+          <div id="sl-canvas"></div>
+          <div id="sl-empty-hint">왼쪽에서 스프라이트를 선택하세요</div>
+        </div>
+
+        <section id="sl-controls" class="sl-controls">
+          <div class="sl-meta">
+            <div id="sl-title" class="sl-title">—</div>
+            <div id="sl-subtitle" class="sl-subtitle"></div>
+          </div>
+
+          <div class="sl-row" id="sl-state-row">
+            <label>상태</label>
+            <div id="sl-state-buttons" class="sl-chip-row"></div>
+          </div>
+
+          <div class="sl-row">
+            <label>FPS <span id="sl-fps-val">10</span></label>
+            <input id="sl-fps" type="range" min="1" max="60" step="1" value="10" />
+          </div>
+
+          <div class="sl-row">
+            <label>Scale <span id="sl-scale-val">1.0x</span></label>
+            <input id="sl-scale" type="range" min="0.5" max="6" step="0.1" value="2" />
+          </div>
+
+          <div class="sl-row sl-row-compact">
+            <label><input id="sl-loop" type="checkbox" checked /> Loop</label>
+            <label><input id="sl-flip" type="checkbox" /> Flip X</label>
+            <label><input id="sl-origin" type="checkbox" /> Origin 표시</label>
+            <label><input id="sl-bbox" type="checkbox" /> BBox</label>
+            <label><input id="sl-bg-dark" type="checkbox" checked /> 어두운 배경</label>
+          </div>
+
+          <div class="sl-row">
+            <button id="sl-replay" class="sl-btn">▶ 재생</button>
+            <button id="sl-pause" class="sl-btn">⏸ 일시정지</button>
+            <button id="sl-step-prev" class="sl-btn" title="이전 프레임 (←)">◀▏ 이전</button>
+            <button id="sl-step-next" class="sl-btn" title="다음 프레임 (→)">▏▶ 다음</button>
+          </div>
+
+          <div class="sl-row">
+            <label>속도 프리셋</label>
+            <div class="sl-chip-row" id="sl-fps-presets">
+              <button class="sl-chip" data-fps="1">1</button>
+              <button class="sl-chip" data-fps="4">4</button>
+              <button class="sl-chip" data-fps="8">8</button>
+              <button class="sl-chip" data-fps="10">10</button>
+              <button class="sl-chip" data-fps="15">15</button>
+              <button class="sl-chip" data-fps="24">24</button>
+              <button class="sl-chip" data-fps="30">30</button>
+              <button class="sl-chip" data-fps="60">60</button>
+            </div>
+          </div>
+
+          <div class="sl-row">
+            <label>Frame <span id="sl-frame-val">0 / 0</span></label>
+            <input id="sl-frame" type="range" min="0" max="0" step="1" value="0" disabled />
+          </div>
+
+          <details class="sl-details">
+            <summary>메타데이터</summary>
+            <pre id="sl-meta-json">—</pre>
+          </details>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="/src/spriteLab/main.ts"></script>
+  </body>
+</html>

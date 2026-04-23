@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-sprite-lab/
 .DS_Store
 *.log
 .omc/
@@ -11,3 +12,8 @@ dist/
 *.png
 !/public/**/*.png
 !/src/**/*.png
+
+# Sprite Lab dev artifacts (참고용 시트 / 디버그 row / 분석 결과)
+public/assets/sprites/lf2/*/_left_sheet.png
+scripts/rows/
+scripts/lf2-bandit-map.json
