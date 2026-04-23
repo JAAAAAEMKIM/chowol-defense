@@ -167,11 +167,11 @@ export class HeroCombatSystem {
     // Melee: apply damage + AoE immediately.
     const nearest = { id: p.targetId, model: entry.model };
     const attackMods = ctx.augment.getAttackModifiers();
-    const reflected = this._applyDamageToTarget(nearest, p.damage, p.isCrit, ctx);
+    const reflected = this.applyDamageToTarget(nearest, p.damage, p.isCrit, ctx);
     if (reflected) return;
 
-    this._applyAttackAugmentEffects(nearest, attackMods, p.damage, p.lane, ctx);
-    this._processTargetReactions(nearest, p.damage, ctx);
+    this.applyAttackAugmentEffects(nearest, attackMods, p.damage, p.lane, ctx);
+    this.processTargetReactions(nearest, p.damage, ctx);
 
     const aoeRadius = ctx.hero.getAoeRadius();
     if (aoeRadius > 0) {
@@ -199,7 +199,7 @@ export class HeroCombatSystem {
     }
   }
 
-  _applyDamageToTarget(
+  applyDamageToTarget(
     nearest: { id: string; model: EnemyModel },
     damage: number,
     isCrit: boolean,
@@ -225,7 +225,7 @@ export class HeroCombatSystem {
     return false;
   }
 
-  _applyAttackAugmentEffects(
+  applyAttackAugmentEffects(
     nearest: { id: string; model: EnemyModel },
     attackMods: AttackModifiers,
     baseDamage: number,
@@ -248,7 +248,7 @@ export class HeroCombatSystem {
     pipeline.execute(context);
   }
 
-  _processTargetReactions(
+  processTargetReactions(
     nearest: { id: string; model: EnemyModel },
     damage: number,
     ctx: SystemContext,

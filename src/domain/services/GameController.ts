@@ -119,9 +119,9 @@ export class GameController {
     this.projectileSystem.wireBeginDyingFor(bd);
     this.projectileSystem.wireDamageTracker((dmg) => this.heroCombat.trackDamage(dmg));
     this.projectileSystem.wireApplyAttackAugmentEffects((nearest, mods, dmg, lane, ev) =>
-      this.heroCombat._applyAttackAugmentEffects(nearest, mods, dmg, lane, bc(ev)));
+      this.heroCombat.applyAttackAugmentEffects(nearest, mods, dmg, lane, bc(ev)));
     this.projectileSystem.wireProcessTargetReactions((nearest, dmg, ev) =>
-      this.heroCombat._processTargetReactions(nearest, dmg, bc(ev)));
+      this.heroCombat.processTargetReactions(nearest, dmg, bc(ev)));
 
     this.heroCombat.wireProcessKill(pk);
     this.heroCombat.wireBeginDyingFor(bd);

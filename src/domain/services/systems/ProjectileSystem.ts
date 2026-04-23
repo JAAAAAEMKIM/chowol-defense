@@ -26,7 +26,7 @@ interface HeroProjectileView {
   damage: number;
   isCrit: boolean;
   lane: Lane;
-  traveledMs: number;
+  bornAtMs: number;
 }
 
 const PROJECTILE_HIT_RADIUS = 42;
@@ -106,7 +106,7 @@ export class ProjectileSystem {
     const result: HeroProjectileView[] = [];
     for (const p of this.projectiles.values()) {
       if (p.kind === 'hero_to_enemy') {
-        result.push({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy, damage: p.damage, isCrit: p.isCrit, lane: p.lane, traveledMs: p.bornAtMs });
+        result.push({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy, damage: p.damage, isCrit: p.isCrit, lane: p.lane, bornAtMs: p.bornAtMs });
       }
     }
     return result;

@@ -35,6 +35,7 @@ export class HeroRenderer implements IRenderer {
   }
 
   syncPerTick(gc: GameController, _elapsedMs: number): void {
+    if (!this.heroSprite || !this.heroSprite.active) return;
     const lane = gc.getHeroLane();
     const targetY = LANES[lane].y;
     if (!this.isMovingLane && Math.abs(this.heroSprite.y - targetY) > 1) {
