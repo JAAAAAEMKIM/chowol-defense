@@ -655,20 +655,16 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       sprite.destroy();
       this.heroProjectileSprites.delete(event.projectileId);
     }
-    // Aim impact at target's BODY (mid of sprite) rather than feet.
-    const targetSprite = this.enemySprites.get(event.targetId);
-    const impactX = targetSprite ? targetSprite.x : event.x;
-    const impactY = targetSprite
-      ? targetSprite.y - targetSprite.displayHeight * 0.4  // ~body center
-      : event.y;
+    // Domain already emits event at the body position the projectile flew toward,
+    // so there's no render-side offset needed.
     if (this.anims.exists('freeze_impact_burst')) {
-      const impact = this.add.sprite(impactX, impactY, 'freeze_impact');
+      const impact = this.add.sprite(event.x, event.y, 'freeze_impact');
       impact.setDepth(8);
       impact.setScale(1.2);
       impact.play('freeze_impact_burst');
       impact.once('animationcomplete', () => impact.destroy());
     } else {
-      this.effectSystem.showImpact(impactX, impactY, { scale: 0.8 });
+      this.effectSystem.showImpact(event.x, event.y, { scale: 0.8 });
     }
   }
 
@@ -724,11 +720,9 @@ export abstract class BaseGameWorld extends Phaser.Scene {
     const fallbackKey = `enemy_${event.enemyType}`;
     const textureKey = this.textures.exists(runKey) ? runKey : (this.textures.exists(fallbackKey) ? fallbackKey : 'enemy_basic_run');
 
-    // State-machine enemies use origin(0.5, 1.0) + visual lane center so feet land at lane center.
+    // State-machine enemies use origin(0.5, 1.0) so feet align with the model's y.
     const useStateMachine = !!enemyConfig.stateMachine;
-    const displayY = useStateMachine && event.lane ? this.getLaneFootY(event.lane) : event.y;
-
-    const sprite = this.add.sprite(event.x, displayY, textureKey);
+    const sprite = this.add.sprite(event.x, event.y, textureKey);
     sprite.setDepth(5);
     sprite.setFlipX(true);
     sprite.setOrigin(0.5, useStateMachine ? 1.0 : 0.75);
@@ -993,10 +987,12 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       }
 
       // Position sync (model handles knockback during 'attacked').
+      // Model y is now the canonical lane center (matching LANE_Y in domain constants) —
+      // no presentation override needed. Feet land at model.y via origin (0.5, 1.0) for
+      // state-machine enemies; legacy enemies keep origin (0.5, 0.75).
       const pos = enemy.getPosition();
       sprite.x = pos.x;
-      // State-machine enemies: override Y to visual lane center (feet-aligned).
-      sprite.y = config?.stateMachine ? this.getLaneFootY(enemy.getLane()) : pos.y;
+      sprite.y = pos.y;
 
       // State-machine enemies: drive animation by current animState + blink in dying phase 2.
       if (config?.stateMachine) {
@@ -1028,19 +1024,6 @@ export abstract class BaseGameWorld extends Phaser.Scene {
           lane: enemy.getLane(),
         });
       }
-    }
-  }
-
-  /** Visual lane foot-Y: centers between the lane's drawn divider lines so the
-   *  sprite's feet (origin at bottom) align with the middle of the visible lane.
-   *  Used for state-machine enemies to decouple render from the model's LANE_Y
-   *  (which doesn't match the visual divider positioning). */
-  protected getLaneFootY(lane: Lane): number {
-    const div = LAYOUT.GAME_AREA_PX / 6;  // divider offset used in createLanes
-    switch (lane) {
-      case 'top':    return (LAYOUT.GAME_AREA_START_Y + LANES.top.y + div) / 2;
-      case 'mid':    return (LANES.top.y + div + LANES.mid.y + div) / 2;
-      case 'bottom': return (LANES.mid.y + div + LAYOUT.GAME_AREA_START_Y + LAYOUT.GAME_AREA_PX) / 2;
     }
   }
 

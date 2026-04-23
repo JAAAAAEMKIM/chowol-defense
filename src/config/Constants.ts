@@ -158,14 +158,15 @@ export const LAYOUT = {
 // Lane System (within game area - bottom 70%)
 export type Lane = 'top' | 'mid' | 'bottom';
 
-// Game area: 216-720px (504px total), 3 lanes = 168px each
-const LANE_HEIGHT_PX = Math.floor(LAYOUT.GAME_AREA_PX / 3); // 168px per lane
+// Game area: GAME_AREA_START_Y..(GAME_AREA_START_Y + GAME_AREA_PX). 3 visible lanes.
+// LANES.y values match domain/constants/BalanceConstants.LANE_Y (single source of truth).
+const LANE_HEIGHT_PX = Math.floor(LAYOUT.GAME_AREA_PX / 3);   // ~141px per lane
 const GAME_START = LAYOUT.GAME_AREA_START_Y;
 
 export const LANES: Record<Lane, { y: number; index: number }> = {
-  top: { y: GAME_START + LANE_HEIGHT_PX * 0.5, index: 0 },      // 216 + 84 = 300
-  mid: { y: GAME_START + LANE_HEIGHT_PX * 1.5, index: 1 },      // 216 + 252 = 468
-  bottom: { y: GAME_START + LANE_HEIGHT_PX * 2.5, index: 2 },   // 216 + 420 = 636
+  top:    { y: 287, index: 0 },
+  mid:    { y: 428, index: 1 },
+  bottom: { y: 569, index: 2 },
 } as const;
 
 export const LANE_ORDER: Lane[] = ['top', 'mid', 'bottom'];

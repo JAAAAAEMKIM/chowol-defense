@@ -224,10 +224,29 @@ export const ANIM = {
 
 export const HERO_ATTACK = {
   windupRatio: 0.35,              // windup = 공격 간격 × 이 비율. 애니가 공속 따라 스케일.
-  windupMinMs: 120,               // 바닥값 — 너무 짧으면 애니가 스킵 수준이 되어버림
-  windupMaxMs: 500,               // 상한 — 공속 매우 느릴 때도 500ms 이상은 답답
-  rangedProjectileSpeed: 700,     // 신부 투사체 속도 (px/s), 적보다 빠름
-  handOffsetY: -40,               // 캐릭터 발(lane center)에서 위로 — 손 높이 근사
+  windupMinMs: 120,
+  windupMaxMs: 500,
+  rangedProjectileSpeed: 700,     // 신부 투사체 속도 (px/s)
+  handOffsetY: -40,               // 영웅 발(lane center)에서 위로 — 손 높이 근사 (스폰)
+  enemyBodyOffsetY: -40,          // 적 발(lane center)에서 위로 — 몸통 중앙 근사 (타겟/피격)
+} as const;
+
+// === 레인 Y (단일 진실 공급원) ===
+// 레인 중앙(발이 놓이는) y. 실제 게임 로직(레인 이동 등)에서 사용한다.
+export const LANE_Y = {
+  top: 287,
+  mid: 428,
+  bottom: 569,
+} as const;
+
+// === 가상 서브라인 (시각 위치 분산용) ===
+// 각 실 레인 내부에서 몹들이 시각적으로 뭉치지 않게 3개의 가상 라인에 분산 배치한다.
+// 하단 기준 35% / 50% / 65% 위치. 게임 로직과 무관하게 오직 몹 bounding box 하단이
+// 여기에 맞물리게 배치만 한다.
+export const LANE_SUBLANES_Y: Record<'top' | 'mid' | 'bottom', readonly [number, number, number]> = {
+  top:    [308, 287, 265],  // 35% / 50% / 65% from lane bottom
+  mid:    [449, 428, 406],
+  bottom: [590, 569, 547],
 } as const;
 
 // === 적 상태 시스템 — GDD §4.7 ===

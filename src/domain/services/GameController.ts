@@ -9,7 +9,7 @@ import { XPLevelService } from './XPLevelService';
 import { ScoreService } from './ScoreService';
 import { AugmentService } from './AugmentService';
 import { AugmentEffectProcessor } from './AugmentEffectProcessor';
-import { GATE, LAYOUT, HERO_ATTACK, HERO_CONFIGS } from '../constants/BalanceConstants';
+import { GATE, LAYOUT, HERO_ATTACK, HERO_CONFIGS, LANE_Y } from '../constants/BalanceConstants';
 import type { AttackModifiers } from './AugmentEffectProcessor';
 import { CombatPipeline } from '../combat/CombatPipeline';
 import type { DamageContext } from '../combat/IDamageModifier';
@@ -68,17 +68,23 @@ interface EnemyProjectile {
   fromEnemyId: string;
 }
 
-// Hero-side projectile (ranged basic attack). Homes on a specific target.
+// Hero-side projectile (ranged basic attack). Flies in a straight line set at spawn;
+// damages the first enemy in the same lane whose body bounding box it crosses.
 interface HeroProjectile {
   id: string;
   x: number;
   y: number;
-  speed: number;
+  vx: number;          // px/s (straight-line velocity)
+  vy: number;
   damage: number;
   isCrit: boolean;
-  targetId: string;
   lane: Lane;
+  traveledMs: number;  // for despawn if the projectile goes off-screen
 }
+
+// Half-size of the body hit-box used when a hero projectile checks collision.
+const PROJECTILE_HIT_RADIUS = 42;
+const PROJECTILE_MAX_LIFETIME_MS = 2500;
 
 // Pending hero attack (windup state between "attack start" and "damage applied").
 interface PendingHeroAttack {
@@ -226,7 +232,6 @@ export class GameController {
   spawnDummy(lane: Lane): string {
     // Unique id (counter-based) — multiple calls within the same tick must not collide.
     const dummyId = `dummy_${lane}_${this.elapsedMs}_${this.nextProjectileId++}`;
-    const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
     const dummyConfig = {
       id: dummyId,
       type: 'basic' as EnemyType,
@@ -768,19 +773,22 @@ export class GameController {
     if (!entry || !entry.model.isTargetable()) return;
 
     if (p.kind === 'ranged') {
-      // Spawn a homing projectile from the hero's HAND (not feet).
+      // Spawn a STRAIGHT-LINE projectile from hero's hand toward the target's body at
+      // this moment. Projectile doesn't home after spawn — whoever its trajectory
+      // crosses first gets hit. If target moves out of the way, projectile may miss.
       const heroX = LAYOUT.wallX + LAYOUT.heroXOffset;
-      const LANE_Y: Record<Lane, number> = { top: 300, mid: 468, bottom: 636 };
       const spawnY = LANE_Y[p.lane] + HERO_ATTACK.handOffsetY;
+      const targetPos = entry.model.getPosition();
+      const targetBodyY = targetPos.y + HERO_ATTACK.enemyBodyOffsetY;
+      const dx = targetPos.x - heroX;
+      const dy = targetBodyY - spawnY;
+      const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+      const vx = (dx / dist) * HERO_ATTACK.rangedProjectileSpeed;
+      const vy = (dy / dist) * HERO_ATTACK.rangedProjectileSpeed;
       const pid = `hproj_${this.nextProjectileId++}`;
       this.heroProjectiles.set(pid, {
-        id: pid,
-        x: heroX, y: spawnY,
-        speed: HERO_ATTACK.rangedProjectileSpeed,
-        damage: p.damage,
-        isCrit: p.isCrit,
-        targetId: p.targetId,
-        lane: p.lane,
+        id: pid, x: heroX, y: spawnY, vx, vy,
+        damage: p.damage, isCrit: p.isCrit, lane: p.lane, traveledMs: 0,
       });
       events.push({
         type: 'hero_projectile_spawned', projectileId: pid, targetId: p.targetId,
@@ -826,39 +834,48 @@ export class GameController {
     }
   }
 
-  /** Tick hero projectiles — home on target, damage + impact on contact. */
+  /** Tick hero projectiles — straight-line movement; collide with any enemy body box in the lane. */
   private processHeroProjectiles(deltaMs: number, events: GameEvent[]): void {
     const toRemove: string[] = [];
     for (const [pid, proj] of this.heroProjectiles) {
-      const targetEntry = this.enemies.get(proj.targetId);
-      if (!targetEntry || !targetEntry.model.isTargetable()) {
-        toRemove.push(pid);
-        continue;
+      proj.x += (proj.vx * deltaMs) / 1000;
+      proj.y += (proj.vy * deltaMs) / 1000;
+      proj.traveledMs += deltaMs;
+
+      // Check bounding-box collision with any targetable enemy in the same lane.
+      let hitEnemy: { id: string; model: EnemyModel } | null = null;
+      for (const [eid, entry] of this.getEnemiesInLane(proj.lane)) {
+        if (!entry.model.isTargetable()) continue;
+        const ePos = entry.model.getPosition();
+        const bodyY = ePos.y + HERO_ATTACK.enemyBodyOffsetY;
+        const dx = ePos.x - proj.x;
+        const dy = bodyY - proj.y;
+        if (dx * dx + dy * dy <= PROJECTILE_HIT_RADIUS * PROJECTILE_HIT_RADIUS) {
+          hitEnemy = { id: eid, model: entry.model };
+          break;
+        }
       }
-      const tpos = targetEntry.model.getPosition();
-      const dx = tpos.x - proj.x;
-      const dy = tpos.y - proj.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const step = (proj.speed * deltaMs) / 1000;
-      if (dist <= step + 10) {
-        // Contact — apply damage to target + AoE (if hero has any) + emit hit event.
-        const nearest = { id: proj.targetId, model: targetEntry.model };
-        const reflected = this.applyDamageToTarget(nearest, proj.damage, proj.isCrit, events);
+
+      if (hitEnemy) {
+        const reflected = this.applyDamageToTarget(hitEnemy, proj.damage, proj.isCrit, events);
         if (!reflected) {
-          this.applyAttackAugmentEffects(nearest, this.augmentProcessor.getAttackModifiers(), proj.damage, proj.lane, events);
-          this.processTargetReactions(nearest, proj.damage, events);
-          if (!nearest.model.isAlive()) {
-            this.processKill(nearest.model, events);
-            this.beginDyingFor(nearest.id, events);
+          this.applyAttackAugmentEffects(hitEnemy, this.augmentProcessor.getAttackModifiers(), proj.damage, proj.lane, events);
+          this.processTargetReactions(hitEnemy, proj.damage, events);
+          if (!hitEnemy.model.isAlive()) {
+            this.processKill(hitEnemy.model, events);
+            this.beginDyingFor(hitEnemy.id, events);
           }
         }
-        events.push({ type: 'hero_projectile_hit', projectileId: pid, targetId: proj.targetId, x: tpos.x, y: tpos.y });
+        // Impact at the projectile's current position (where it actually collided).
+        events.push({ type: 'hero_projectile_hit', projectileId: pid, targetId: hitEnemy.id, x: proj.x, y: proj.y });
         toRemove.push(pid);
         continue;
       }
-      // Move toward target.
-      proj.x += (dx / dist) * step;
-      proj.y += (dy / dist) * step;
+
+      // Despawn if off-screen or exceeded max lifetime.
+      if (proj.traveledMs > PROJECTILE_MAX_LIFETIME_MS || proj.x < -50 || proj.x > LAYOUT.width + 50) {
+        toRemove.push(pid);
+      }
     }
     for (const pid of toRemove) this.heroProjectiles.delete(pid);
   }

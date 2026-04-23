@@ -2,9 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { EnemyFactory } from '../../services/EnemyFactory';
 import { EnemyModel } from '../../models/EnemyModel';
 import { ScalingService } from '../../services/ScalingService';
-import { ENEMY_BASE_STATS, LAYOUT, ELITE } from '../../constants/BalanceConstants';
-
-const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
+import { ENEMY_BASE_STATS, LAYOUT, ELITE, LANE_SUBLANES_Y } from '../../constants/BalanceConstants';
 
 describe('EnemyFactory', () => {
   let factory: EnemyFactory;
@@ -49,19 +47,28 @@ describe('EnemyFactory', () => {
       expect(enemy.getPosition().x).toBe(LAYOUT.enemySpawnX);
     });
 
-    it('top lane → y = 300', () => {
+    it('top lane → y is one of the 3 virtual sub-lanes', () => {
       const enemy = factory.createEnemy('basic', 1, 'top');
-      expect(enemy.getPosition().y).toBe(LANE_Y.top);
+      expect(LANE_SUBLANES_Y.top).toContain(enemy.getPosition().y);
     });
 
-    it('mid lane → y = 468', () => {
+    it('mid lane → y is one of the 3 virtual sub-lanes', () => {
       const enemy = factory.createEnemy('basic', 1, 'mid');
-      expect(enemy.getPosition().y).toBe(LANE_Y.mid);
+      expect(LANE_SUBLANES_Y.mid).toContain(enemy.getPosition().y);
     });
 
-    it('bottom lane → y = 636', () => {
+    it('bottom lane → y is one of the 3 virtual sub-lanes', () => {
       const enemy = factory.createEnemy('basic', 1, 'bottom');
-      expect(enemy.getPosition().y).toBe(LANE_Y.bottom);
+      expect(LANE_SUBLANES_Y.bottom).toContain(enemy.getPosition().y);
+    });
+
+    it('consecutive spawns in same lane rotate through all 3 sub-lanes', () => {
+      const ys = [
+        factory.createEnemy('basic', 1, 'mid').getPosition().y,
+        factory.createEnemy('basic', 1, 'mid').getPosition().y,
+        factory.createEnemy('basic', 1, 'mid').getPosition().y,
+      ];
+      expect(new Set(ys).size).toBe(3);
     });
   });
 

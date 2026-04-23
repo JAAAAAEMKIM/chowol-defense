@@ -5,14 +5,15 @@ import {
   SPECIAL_ENEMY_BASE_STATS,
   RANGED_ENEMY_BASE_STATS,
   LAYOUT,
+  LANE_SUBLANES_Y,
 } from '../constants/BalanceConstants';
 import type { EnemyType, Lane } from '../interfaces/types';
 
-// Lane Y positions (from game layout)
-const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
-
 export class EnemyFactory {
   private nextId = 0;
+  // Per-lane rotation pointer into LANE_SUBLANES_Y so spawns spread across 3 virtual
+  // positions (35% / 50% / 65% from lane bottom) — purely visual, independent of logic.
+  private subLanePointer: Record<Lane, number> = { top: 0, mid: 0, bottom: 0 };
 
   createEnemy(type: EnemyType | string, wave: number, lane: Lane, isElite: boolean = false): EnemyModel {
     const baseStats =
@@ -32,12 +33,18 @@ export class EnemyFactory {
 
     const finalStats = isElite ? ScalingService.applyElite(scaled) : scaled;
 
+    // Virtual sub-lane rotation (deterministic round-robin). Each lane has 3 y positions;
+    // we cycle through them per spawn so enemies don't stack on identical y.
+    const idx = this.subLanePointer[lane];
+    this.subLanePointer[lane] = (idx + 1) % 3;
+    const spawnY = LANE_SUBLANES_Y[lane][idx];
+
     const config: EnemyConfig = {
       id: `enemy_${this.nextId++}`,
       type: type as EnemyType,
       stats: finalStats,
       lane,
-      position: { x: LAYOUT.enemySpawnX, y: LANE_Y[lane] },
+      position: { x: LAYOUT.enemySpawnX, y: spawnY },
       isElite,
     };
 
@@ -46,5 +53,6 @@ export class EnemyFactory {
 
   reset(): void {
     this.nextId = 0;
+    this.subLanePointer = { top: 0, mid: 0, bottom: 0 };
   }
 }
