@@ -5,17 +5,28 @@ import {
   SPECIAL_ENEMY_BASE_STATS,
   RANGED_ENEMY_BASE_STATS,
   LAYOUT,
-  LANE_SUBLANES_Y,
 } from '../constants/BalanceConstants';
 import type { EnemyType, Lane } from '../interfaces/types';
 
+/**
+ * EnemyFactory — pure stat + id + config builder.
+ *
+ * R1.4: the per-lane sub-lane rotation pointer has been moved to LaneManager
+ * (owns spawn-Y round-robin). Callers must compute `spawnY` via
+ * `laneManager.pickSpawnY(lane)` and pass it in explicitly. This keeps the
+ * factory side-effect-free aside from id counter increments, and lets tests
+ * deterministically place enemies without double-advancing any pointer.
+ */
 export class EnemyFactory {
   private nextId = 0;
-  // Per-lane rotation pointer into LANE_SUBLANES_Y so spawns spread across 3 virtual
-  // positions (35% / 50% / 65% from lane bottom) — purely visual, independent of logic.
-  private subLanePointer: Record<Lane, number> = { top: 0, mid: 0, bottom: 0 };
 
-  createEnemy(type: EnemyType | string, wave: number, lane: Lane, isElite: boolean = false): EnemyModel {
+  createEnemy(
+    type: EnemyType | string,
+    wave: number,
+    lane: Lane,
+    isElite: boolean,
+    spawnY: number,
+  ): EnemyModel {
     const baseStats =
       ENEMY_BASE_STATS[type] ??
       SPECIAL_ENEMY_BASE_STATS[type] ??
@@ -33,12 +44,6 @@ export class EnemyFactory {
 
     const finalStats = isElite ? ScalingService.applyElite(scaled) : scaled;
 
-    // Virtual sub-lane rotation (deterministic round-robin). Each lane has 3 y positions;
-    // we cycle through them per spawn so enemies don't stack on identical y.
-    const idx = this.subLanePointer[lane];
-    this.subLanePointer[lane] = (idx + 1) % 3;
-    const spawnY = LANE_SUBLANES_Y[lane][idx];
-
     const config: EnemyConfig = {
       id: `enemy_${this.nextId++}`,
       type: type as EnemyType,
@@ -53,6 +58,5 @@ export class EnemyFactory {
 
   reset(): void {
     this.nextId = 0;
-    this.subLanePointer = { top: 0, mid: 0, bottom: 0 };
   }
 }

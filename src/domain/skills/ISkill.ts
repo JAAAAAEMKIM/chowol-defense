@@ -8,7 +8,7 @@ export interface SkillContext {
   heroLane: Lane;
   heroX: number;
   hero: HeroModel;
-  enemies: Map<string, { model: EnemyModel }>;
+  enemies: ReadonlyMap<string, { model: EnemyModel }>;
   damage: number;
   elapsedMs: number;
   heroRange: number;

@@ -4,6 +4,7 @@ import type { GameEvent } from '../../services/GameController';
 import { EnemyModel } from '../../models/EnemyModel';
 import { BasicBehavior } from '../../behaviors/BasicBehavior';
 import type { IEnemyActionContext } from '../../interfaces/IEnemyActionContext';
+import { LANE_Y } from '../../constants/BalanceConstants';
 
 // B1 리팩토링 시 도입된 createActionContext 팩토리에 대한 직접 단위 검증.
 // Behavior 통합 테스트가 간접 검증하지만, 팩토리 메서드 자체의 계약이
@@ -16,7 +17,6 @@ describe('GameController.createActionContextForTest', () => {
   const ENEMY_ID = 'test-enemy-1';
 
   function injectBasicEnemy(id = ENEMY_ID, lane: 'top' | 'mid' | 'bottom' = 'mid') {
-    const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
     const model = new EnemyModel({
       id,
       type: 'basic',

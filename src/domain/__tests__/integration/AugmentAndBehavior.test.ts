@@ -8,6 +8,7 @@ import { ReflectorBehavior } from '../../behaviors/ReflectorBehavior';
 import { TunnelerBehavior } from '../../behaviors/TunnelerBehavior';
 import { SplitBehavior } from '../../behaviors/SplitBehavior';
 import type { Augment, Lane } from '../../interfaces/types';
+import { LANE_Y } from '../../constants/BalanceConstants';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -38,7 +39,6 @@ function injectEnemy(
   hp = 200,
   speed = 50,
 ): string {
-  const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
   const BehaviorMap = {
     berserker: BerserkerBehavior,
     shifter: ShifterBehavior,
@@ -281,7 +281,6 @@ describe('Category 5: Special Enemy Behavior Integration', () => {
     // Inject tunneler far right (x=800) with high speed so it travels 300px before reaching gate
     // wallX=50, atkRange=60 → attackThreshold=110; spawn at x=800 gives 690px to travel
     // At speed=400px/s it covers 300px in ~750ms → portal fires well before reaching gate
-    const LANE_Y: Record<string, number> = { top: 300, mid: 468, bottom: 636 };
     const id = `injected_tunneler_far_${Date.now()}`;
     const model = new EnemyModel({
       id,

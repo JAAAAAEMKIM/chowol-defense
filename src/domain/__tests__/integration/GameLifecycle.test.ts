@@ -219,7 +219,7 @@ describe('Category 2: 스폰 시스템', () => {
     // wave10 = cycle2 phase4 = 120s + 60s = 180s
     // floor(50 * 1.08^9) = 99
     const factory = new EnemyFactory();
-    const enemy = factory.createEnemy('basic', 10, 'mid', false);
+    const enemy = factory.createEnemy('basic', 10, 'mid', false, 0);
     const maxHp = enemy.getMaxHp();
     expect(maxHp).toBeGreaterThanOrEqual(80);
     expect(maxHp).toBeLessThanOrEqual(150);
@@ -228,7 +228,7 @@ describe('Category 2: 스폰 시스템', () => {
   it('2.7 적 HP 스케일링: wave 30에서 Basic HP ≈ 300~700', () => {
     // floor(50 * 1.08^29) ≈ 466
     const factory = new EnemyFactory();
-    const enemy = factory.createEnemy('basic', 30, 'mid', false);
+    const enemy = factory.createEnemy('basic', 30, 'mid', false, 0);
     const maxHp = enemy.getMaxHp();
     expect(maxHp).toBeGreaterThanOrEqual(300);
     expect(maxHp).toBeLessThanOrEqual(700);

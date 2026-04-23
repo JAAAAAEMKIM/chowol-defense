@@ -56,9 +56,6 @@ export class PracticeWorld extends BaseGameWorld {
     this.scrollY = 0;
     this.isPaused = false;
     this.totalKills = 0;
-    this.isMovingLane = false;
-    this.enemySprites = new Map();
-    this.enemyHealthBars = new Map();
     this.statValueTexts = new Map();
     this.augmentButtons = new Map();
     this.dummyLabels = new Map();
@@ -185,17 +182,8 @@ export class PracticeWorld extends BaseGameWorld {
   }
 
   protected createHero(): void {
-    const renderConfig = getHeroRenderConfig(this.gameController.getHeroType());
     const heroX = 280 + (GAME_CONFIG.WIDTH - 280) * 0.15;
-
-    this.heroSprite = this.add.sprite(heroX, LANES.mid.y, renderConfig.idleTexture);
-    this.heroSprite.setDepth(10);
-    this.heroSprite.setScale(renderConfig.scale);
-    this.heroSprite.setOrigin(0.5, 0.75);
-
-    if (this.anims.exists(renderConfig.idleTexture)) {
-      this.heroSprite.play(renderConfig.idleTexture);
-    }
+    this.heroRenderer.createHeroSprite(heroX);
   }
 
   // Practice doesn't need wall HP bar updates

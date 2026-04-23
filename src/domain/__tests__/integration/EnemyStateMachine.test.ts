@@ -4,7 +4,8 @@ import { EnemyModel } from '../../models/EnemyModel';
 import { BasicBehavior } from '../../behaviors/BasicBehavior';
 import { ArcherBehavior } from '../../behaviors/ArcherBehavior';
 import { ThrowerBehavior } from '../../behaviors/ThrowerBehavior';
-import { ENEMY_STATE, RANGED_ENEMY_MECHANICS, HERO_ATTACK } from '../../constants/BalanceConstants';
+import { ENEMY_STATE, RANGED_ENEMY_MECHANICS } from '../../constants/BalanceConstants';
+import { triggerFirstHeroHit } from '../helpers/game';
 
 /** GDD §4.7 integration: damage → attacked → dying → despawn flow. */
 describe('Enemy state machine integration', () => {
@@ -27,19 +28,9 @@ describe('Enemy state machine integration', () => {
     return model;
   }
 
-  // Knight: 1250ms attack interval; windup = interval × ratio (clamped).
-  const KNIGHT_INTERVAL = 1250;
-  const KNIGHT_WINDUP = Math.max(
-    HERO_ATTACK.windupMinMs,
-    Math.min(HERO_ATTACK.windupMaxMs, Math.floor(KNIGHT_INTERVAL * HERO_ATTACK.windupRatio)),
-  );
-  const FIRST_HIT_MS = 1300;                          // starts hero windup
-  const WINDUP_RESOLVE_MS = KNIGHT_WINDUP + 50;       // resolves the windup
-
-  /** Trigger one full hero hit (windup start + resolve). */
+  /** Trigger one full hero hit — advances until enemy_damaged fires. */
   function triggerHeroHit() {
-    controller.tick(FIRST_HIT_MS);
-    controller.tick(WINDUP_RESOLVE_MS);
+    triggerFirstHeroHit(controller);
   }
 
   describe('dying despawn delay (§4.7)', () => {
@@ -247,7 +238,7 @@ describe('Enemy state machine integration', () => {
       // (first at ~400ms windup, second starts at ~1500ms cooldown + 400ms windup = ~1900ms, etc).
       for (let i = 0; i < 35; i++) {
         const r = controller.tick(100);
-        totalSpawns += r.events.filter(e => e.type === 'enemy_projectile_spawned').length;
+        totalSpawns += r.events.filter(e => e.type === 'projectile_spawned' && e.kind === 'enemy_to_gate').length;
       }
 
       expect(totalSpawns).toBeGreaterThanOrEqual(2);

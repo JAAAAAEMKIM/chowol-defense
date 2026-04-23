@@ -67,8 +67,6 @@ export class GameWorld extends BaseGameWorld {
     this.breakthroughShown = false;
     this.lastPhase = 0;
     this.lastCycle = 0;
-    this.enemySprites = new Map();
-    this.enemyHealthBars = new Map();
     this.skillButtons = [];
     this.pauseModalElements = [];
     this.augmentSlotGraphics = [];

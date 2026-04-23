@@ -1,22 +1,3 @@
-// behaviors/index.ts - Hero Behavior Factory
-export type { HeroBehavior, AttackContext, SkillContext, BehaviorCallbacks, AttackTarget } from './HeroBehavior';
-export { KnightBehavior } from './KnightBehavior';
-export { ArcherBehavior } from './ArcherBehavior';
-
-import type { HeroBehavior } from './HeroBehavior';
-import { KnightBehavior } from './KnightBehavior';
-import { ArcherBehavior } from './ArcherBehavior';
-
-/**
- * Factory function to create hero behavior based on hero type
- */
-export function createHeroBehavior(heroType: 'knight' | 'archer'): HeroBehavior {
-  switch (heroType) {
-    case 'knight':
-      return new KnightBehavior();
-    case 'archer':
-      return new ArcherBehavior();
-    default:
-      throw new Error(`Unknown hero type: ${heroType}`);
-  }
-}
+// 삭제파일 (R8 Legacy 정리 2026-04-23)
+// 기존 createHeroBehavior 팩토리는 SkillRegistry + HeroModel + HeroCombatSystem 경유로 대체됨.
+export {};

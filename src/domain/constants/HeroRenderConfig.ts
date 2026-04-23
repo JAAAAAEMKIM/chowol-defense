@@ -8,6 +8,7 @@ export interface HeroRenderConfig {
   projectileTexture?: string;
   scale: number;
   displayName: string;
+  feetOriginY?: number;
 }
 
 export const HERO_RENDER_CONFIGS: Record<string, HeroRenderConfig> = {
@@ -17,6 +18,7 @@ export const HERO_RENDER_CONFIGS: Record<string, HeroRenderConfig> = {
     isRanged: false,
     scale: 0.75,
     displayName: 'Knight',
+    feetOriginY: 0.75,
   },
   archer: {
     idleTexture: 'archer_idle',
@@ -25,6 +27,7 @@ export const HERO_RENDER_CONFIGS: Record<string, HeroRenderConfig> = {
     projectileTexture: 'arrow',
     scale: 0.75,
     displayName: 'Archer',
+    feetOriginY: 0.75,
   },
 };
 
@@ -32,6 +35,7 @@ export interface EnemyRenderConfig {
   runTexture: string;
   idleTexture: string;
   scale: number;
+  feetOriginY?: number;
   /** Optional: animation keys for GDD §4.7 state machine (attack/attacked/death).
    *  When present the renderer switches animation per model.animState. */
   stateMachine?: {
@@ -49,6 +53,7 @@ export const ENEMY_RENDER_CONFIGS: Record<string, EnemyRenderConfig> = {
     runTexture: 'bandit_walk',
     idleTexture: 'bandit_idle',
     scale: 1.25,
+    feetOriginY: 1.0,
     stateMachine: {
       idleKey: 'bandit_idle',
       walkKey: 'bandit_walk',
@@ -57,17 +62,17 @@ export const ENEMY_RENDER_CONFIGS: Record<string, EnemyRenderConfig> = {
       deathKey: 'bandit_death',
     },
   },
-  rush:       { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575 },
-  tank:       { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
-  split:      { runTexture: 'enemy_split_run',  idleTexture: 'enemy_split_idle',  scale: 1.575 },
-  split_child: { runTexture: 'enemy_basic_run', idleTexture: 'enemy_basic_idle',  scale: 1.575 },
-  shifter:    { runTexture: 'enemy_basic_run',  idleTexture: 'enemy_basic_idle',  scale: 1.575 },
-  berserker:  { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
-  phantom:    { runTexture: 'enemy_split_run',  idleTexture: 'enemy_split_idle',  scale: 1.575 },
-  reflector:  { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575 },
-  tunneler:   { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
-  archer:     { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575 },
-  thrower:    { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575 },
+  rush:       { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575, feetOriginY: 0.75 },
+  tank:       { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575, feetOriginY: 0.75 },
+  split:      { runTexture: 'enemy_split_run',  idleTexture: 'enemy_split_idle',  scale: 1.575, feetOriginY: 0.75 },
+  split_child: { runTexture: 'enemy_basic_run', idleTexture: 'enemy_basic_idle',  scale: 1.575, feetOriginY: 0.75 },
+  shifter:    { runTexture: 'enemy_basic_run',  idleTexture: 'enemy_basic_idle',  scale: 1.575, feetOriginY: 0.75 },
+  berserker:  { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575, feetOriginY: 0.75 },
+  phantom:    { runTexture: 'enemy_split_run',  idleTexture: 'enemy_split_idle',  scale: 1.575, feetOriginY: 0.75 },
+  reflector:  { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575, feetOriginY: 0.75 },
+  tunneler:   { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575, feetOriginY: 0.75 },
+  archer:     { runTexture: 'enemy_rush_run',   idleTexture: 'enemy_rush_idle',   scale: 1.575, feetOriginY: 0.75 },
+  thrower:    { runTexture: 'enemy_tank_run',   idleTexture: 'enemy_tank_idle',   scale: 1.575, feetOriginY: 0.75 },
 };
 
 /**
