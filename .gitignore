@@ -4,6 +4,9 @@ dist/
 *.log
 .omc/
 
+# Playwright MCP traces
+.playwright-mcp/
+
 # Dev screenshots
 *.png
 !/public/**/*.png

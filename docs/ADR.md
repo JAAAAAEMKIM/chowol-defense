@@ -58,20 +58,20 @@
 
 ## ADR-004: Shell Architecture (Base + GameWorld + PracticeWorld)
 
-**Status:** Accepted
+**Status:** Accepted — **task-009 (2026-04-24) 재확인**: HUD/모달은 `GameWorld` 단독 소유 (27a3e84 원 의도). UIScene 오버레이는 없음.
 
 **Context:** Two play modes (Game and Practice) share 80% of rendering logic but differ in HUD, spawning, and input.
 
 **Decision:**
-- `BaseGameWorld` (abstract): shared rendering — background, lanes, wall, hero, enemies, event processing, input. Protected methods for override points.
-- `GameWorld` extends Base: game flow (continuous spawning, scoring, level-up modals, augment selection, pause).
+- `BaseGameWorld` (abstract): shared rendering — background, lanes, wall, hero, enemies, event processing, input. Protected methods for override points. **HUD/모달은 소유하지 않는다.** 외부 커맨드 진입점은 `moveHeroUp/Down`, `tryUseSkill`, `pause/resume` 만 public 으로 노출.
+- `GameWorld` extends Base: game flow (continuous spawning, scoring, level-up modals, augment selection, pause, stats) **+ HUD/모달 단독 소유 (UI_Flat 에셋 기반)**.
 - `PracticeWorld` extends Base: testing (augment panel, stat controls, DPS tracking, dummies).
 - Both call `super.create()` and `super.update()`. Child-specific behavior is added via:
   - Abstract methods (`createHUD`, `updateHUD`)
   - Protected override hooks (`onGameEvent`, `onEnemyDamaged`)
   - Protected method overrides (`createHero`, `setupInput`)
 
-**Consequence:** Zero code duplication between shells. Shared logic lives in one place (BaseGameWorld).
+**Consequence:** Zero code duplication between shells. Shared logic lives in one place (BaseGameWorld). UIScene 이중 렌더링 / 이중 모달 footgun 제거.
 
 ---
 
@@ -111,21 +111,27 @@
 
 ## ADR-007: World Interface Contract
 
-**Status:** Accepted — Extended 2026-04-23 (task-006) to formal `IWorld` interface.
+**Status:** Accepted — **task-009 (2026-04-24) 재축소**: UIScene 제거에 따라 `IWorld` 인터페이스 및 snapshot/eventBus 전량 폐기. World 클래스 public 표면은 **27a3e84 이전의 최소 계약** 으로 복귀.
 
 **Context:** UI elements (buttons, touch handlers) need a stable API to control gameplay without coupling to internal services.
 
-**Decision:**
-- Worlds expose public methods: `moveHeroUp()`, `moveHeroDown()`, `useSkill(key)`, `pause()/resume()`, `selectAugment(a)`, `selectStatUpgrade(u)`, `removeAugment(id)`, plus snapshot getters (`getHeroSnapshot()`, `getGateSnapshot()`, `getSessionSnapshot()`, `getAugmentSnapshot()`), scalar getters (`getLevel/getXP/getXPToNextLevel/getScore/getTime/getHeroType/getSkillCooldown/getCooldownMultiplier/isPaused/isGameOver/isReady/laneY`), and an event bus (`on(listener)/off(listener)`) that fans out domain `GameEvent` stream.
-- UI binds to `IWorld` methods, not `GameController` directly. `IWorld` is declared in `src/presentation/interfaces/IWorld.ts`; implementation is `BaseGameWorld` shared by `GameWorld` and `PracticeWorld`.
-- `GameController` is accessed only within World classes (protected member).
+**Decision (task-009 최종):**
+- `BaseGameWorld` 가 노출하는 public 표면은 다음으로 축소:
+  - 플로우: `pause()`, `resume()`, `isPaused()`, `isGameOver()`
+  - 커맨드: `moveHeroUp()`, `moveHeroDown()` + 내부 `tryUseSkill(key: SkillKey)` (serve subclass 확장)
+- 도메인 값 조회 (level/xp/score/cooldown/wave/hero/gate) 는 **서브클래스가 `this.gameController` 로 직접 접근**. snapshot value object 중간층 없음.
+- 도메인 이벤트 fan-out 은 `BaseGameWorld.update()` 가 subclass hook (`onGameEvent`) + renderer 경로 두 줄기로만 분배. 외부 `on/off` 버스 제거.
+- `GameController` 는 World 의 protected 필드. 서브클래스 내부 구현만 가시.
 - Worlds are independently testable: `GameController` runs headless, World methods delegate to it.
-- Task-006 (2026-04-23): legacy `gameState` singleton 과 `eventManager.on('hero:level_up')` 구독 경로는 전부 `IWorld` 로 이관. UI 가 도메인을 관측하는 유일 창구는 `IWorld`.
 
 **Consequence:**
-- Swappable UI: replace Phaser scenes with any renderer that calls the same World API.
-- Testable: GameController unit tests cover all game logic without Phaser.
-- UIScene/SkillPanel/StatsPanel 가 constructor 또는 `scene.init()` 에서 `IWorld` 를 주입받아 사용 (ADR-013).
+- UI 층과 도메인 층의 접점이 **단일 Scene (World)** 으로 복귀. 스냅샷 value-object 이중화 제거.
+- GameController 테스트는 여전히 headless 실행 가능 (도메인 테스트 900+ 건 유지).
+- 재차 UIScene/외부 Renderer 를 도입하고자 한다면 새 ADR 신설 후 복원할 것.
+
+**거절된 역사적 대안 (task-006~008 ADR-013/015/017 — task-009 에 의해 Superseded):**
+- `IWorld` 인터페이스 + snapshot value object + `on/off` 이벤트 버스 (UIScene 중간층 분리) — 이중 HUD/모달 리스크 + 런타임 race 로 인해 폐기.
+- UI 전용 도메인 이벤트 3종 (`wave_changed` / `breakthrough_reached` / `initial_augment_required`) — UIScene 구독처가 사라지면서 존재 이유 상실.
 
 ---
 
@@ -211,7 +217,7 @@
 
 ## ADR-012: Current Architecture Map (reading guide for agents)
 
-**Status:** Informational. Updated 2026-04-23 after Phase 1~3 (state machine + ranged + bride projectile).
+**Status:** Informational. **task-009 (2026-04-24) 갱신** — UIScene / IWorld 폐기 반영. HUD/모달 단독 소유자는 `GameWorld`.
 
 **Read this before editing code.**
 
@@ -243,19 +249,24 @@
 
 | Path | Responsibility |
 |------|----------------|
-| `BaseGameWorld.ts` | **Shared scene (bloated — R5 split target)** — listens to events, syncs sprites, draws effects |
-| `GameWorld.ts` | Regular gameplay shell |
+| `BaseGameWorld.ts` | Shared scene — listens to events, syncs sprites, draws effects. public 표면은 `pause/resume/isPaused/isGameOver/moveHeroUp/Down` 만 노출 (task-009 축소). |
+| `GameWorld.ts` | Regular gameplay shell. **HUD/모달/스킬 버튼/증강 슬롯/레인 컨트롤/스탯·일시정지·레벨업·증강 모달 단독 소유 (UI_Flat 에셋 기반, task-009 복원)**. |
 | `PracticeWorld.ts` | Practice mode shell |
 | `GamePhaserScene.ts`, `PracticeScene.ts` | Thin Phaser scene wrappers |
+| ~~`interfaces/IWorld.ts`~~ | **빈 스텁 (task-009 폐기)** — UIScene 제거로 계약 불필요. |
 
 ### Outside both layers
 
 | Path | Notes |
 |------|-------|
-| `src/scenes/` (Boot/Menu/HeroSelect/…) | Phaser scene graph + asset loading |
+| `src/scenes/` (Boot/Menu/HeroSelect/GameOver/…) | Phaser scene graph + asset loading. **~~`UIScene`~~ 빈 스텁 (task-009 폐기)**. |
 | `src/systems/EffectSystem.ts` | Visual effects (slash, impact, damage number) |
 | `src/managers/` | Singletons for `AudioManager`, `EventManager`, `StorageManager`, `EffectManager` 4종. `GameStateManager` / `DataManager` 는 task-006/007 에서 해체·삭제. |
-| `src/config/Constants.ts` | LAYOUT (LANES 는 task-003 에서 제거 — domain `LANE_Y` 가 SSoT) |
+| `src/config/Constants.ts` | `GAME_CONFIG / LAYOUT / LANE_ORDER / LANE_HEIGHT / LANE_DIVIDER_Y / COLORS / SCORE_CONFIG / AUGMENT_PROBABILITIES` 만 유지 (task-008 P3-d). 나머지 dead/중복 export 는 삭제. `MILESTONE_LEVELS` 는 domain 에서 re-export. |
+| `src/types/Events.ts` | **UI 커맨드 전용 이벤트** (`ui:modal_opened/closed`, `augment:selected`) 만 잔존 (task-008 P1). domain 이벤트는 `GameController` / `IWorld.on` 경유. |
+| ~~`src/types/GameTypes.ts`~~ | **빈 스텁 (task-008 P3-b)**. 타입 전수 `src/domain/interfaces/types.ts` 로 이관. 실제 `rm` 은 폐하 rm 블록. |
+| ~~`src/ui/`~~ | **빈 스텁 (task-008 P3-a)**. `SkillPanel` / `StatsPanel` / `index.ts` 소비자 0건. UIScene 이 HUD/모달 단독 소유. 실제 `rm` 은 폐하 rm 블록. |
+| ~~`src/services/`~~ | **빈 스텁 (task-008 P3-c)**. `CollisionService` + `interfaces.ts` (ITimer/ITween/ISprite/... ICollisionService 포함) 소비자 0건. 실제 `rm` 은 폐하 rm 블록. |
 | ~~`src/data/`~~ | **삭제됨 (task-004 α 해체 + task-007 rmdir)**. 상수 SSoT = `src/domain/constants/BalanceConstants.ts` |
 | ~~`src/entities/`~~ | **삭제됨 (task-005 빈 스텁 + task-007 rmdir)**. prod `new` 0건이었던 화석 계층. |
 | ~~`src/behaviors/` (top-level, NOT `domain/behaviors/`)~~ | **삭제됨 (task-005 빈 스텁 + task-007 rmdir)**. domain AI 는 `src/domain/behaviors/` (12 Strategy). |
@@ -319,7 +330,7 @@ tick:
 
 ## ADR-013: UIScene World Injection (scene data payload A안)
 
-**Status:** Accepted (2026-04-23, task-006)
+**Status:** **Superseded by task-009 (UI 복원, 2026-04-24)** — UIScene 및 `IWorld` 전량 폐기, HUD/모달은 `GameWorld` 단독 소유 (27a3e84 원 의도 복귀). 아래 기술은 **이력 참고용**.
 
 **Context:**
 - task-001~005 까지는 `UIScene` 이 `eventManager` + `gameState` singleton 을 통해 월드 상태를 간접 관측/변이. 결과:
@@ -402,7 +413,7 @@ tick:
 
 ## ADR-015: Domain Event as SSoT for UI State (`level_up_choices_offered` 신설 / entities 계층 빈 스텁화)
 
-**Status:** Accepted (2026-04-23, task-005)
+**Status:** **Partially Superseded by task-009 (UI 복원, 2026-04-24)** — UIScene 제거에 따라 UI 전용 도메인 이벤트 (`level_up_choices_offered`) 도 폐기. entities/objects/GraphicService 빈 스텁화 및 reflector damage reduction SSoT 일원화 부분은 **유지**. 아래 기술 중 "level_up_choices_offered" 관련 결정은 **이력 참고용**.
 
 **Context:**
 - task-001~004 완료 후에도 `src/entities/**` (15 파일) + `src/objects/**` (2 파일) + `src/services/GraphicService.ts` 는 "Phaser entity 계층" 으로 남아있었다. 프로덕션에서 `new KnightHero/ArcherHero/Hero/Gate/BasicEnemy/…` 호출 0건(실측). `src/services/interfaces.ts` 의 `ITarget/IGraphicService/IEffectService/IDamageService/IProjectileService/ITargetService` 인터페이스는 entities 가 유일 소비자.
@@ -420,7 +431,9 @@ tick:
    ```
    `GameController.processKill()` 에서 `level_up` emit 직후 **동일 tick 내** 에 emit. `XPLevelService.generateStatUpgradeChoices(3)` 이 choices 생성을 담당(StatUpgradeService 위임). **`level_up` payload 확장이 아닌 별도 이벤트** 로 추가한 이유: 기존 `level_up` 구독자(도메인 통합 테스트 등)에 파괴 없이 UI 전용 payload 를 분리 공급하기 위함.
 5. **Domain damage reduction SSoT 일원화**: `HeroCombatSystem.applyDamageToTarget` 과 `ProjectileSystem._applyDamageToTarget` 의 reflector 경로가 `ctx.gate.takeDamage(damage, ctx.augment.getGateDamageReduction())` 으로 호출되도록 수정. 4개 gate_damaged emit 경로 전부가 동일 damageReduction 파이프라인 경유.
-6. **UI state 의 궁극적 SSoT = domain 이벤트**. legacy `eventManager` 는 UI 내부 커맨드 채널(`scene:*` 계열) 에 국한하고, 게임 상태 변화 이벤트(`*_spawned`, `*_killed`, `gate_*`, `level_up*`, `game_over`) 는 domain GameController 가 유일한 발행자. task-006 에서 UIScene 이 legacy eventManager 구독을 domain 이벤트 구독으로 전환.
+6. **UI state 의 궁극적 SSoT = domain 이벤트**. legacy `eventManager` 는 UI 내부 커맨드 채널(`ui:modal_*`) 에 국한하고, 게임 상태 변화 이벤트(`*_spawned`, `*_killed`, `gate_*`, `level_up*`, `wave_changed`, `breakthrough_reached`, `initial_augment_required`, `game_over`) 는 domain GameController 가 유일한 발행자. task-008 P1 에서 dead emit 7종 + dead subscribe 3종 전량 제거 완료. 최종 잔존 eventManager 경로:
+   - emit: `ui:modal_opened` / `ui:modal_closed` (분석 훅 용도, 구독자 없어도 유지)
+   - subscribe: 없음 (UIScene 의 `cleanupEventListeners` 도 worldListener off 만 담당)
 
 **거절한 대안:**
 - β: `level_up` payload 에 `choices` 필드를 직접 추가 — 기존 구독자(특히 `isMilestone` 만 쓰는 통합 테스트) 에게 payload 부풀림. choices 를 필요로 하지 않는 소비자도 매번 StatUpgrade[3] 배열을 받음.
@@ -528,6 +541,87 @@ $ rg "from.*data/IGameDataSource|from.*data/MemoryDataSource|from.*data/UpgradeD
 
 **후속:**
 
-- **task-008 (후보)**: `src/types/GameTypes.ts` 전면 domain 이관. GSM 테스트 제거 후 `StatUpgrade` legacy narrow 정의 의존이 사라졌으므로 안전하게 진행 가능.
-- Lint: `@typescript-eslint/no-shadow` 도입 검토 — task-003 EffectSystem.LANES.middle 지뢰 재발 방지.
-- `src/services/interfaces.ts` 최종 단순화 — ICollisionService 인라인 후 파일 rm 가능성.
+- **task-008 (완료, 2026-04-24)**: `src/types/GameTypes.ts` 전면 domain 이관 완료. `src/ui/`, `src/services/` 빈 스텁화 완료. `src/config/Constants.ts` 다이어트 완료. 실제 `rm` 은 task-008 폐하 rm 블록 참조.
+- Lint: `@typescript-eslint/no-shadow` — 플러그인 미설치 상태라 task-008 에서는 도입 대신 README/CLAUDE.md 의 코드 컨벤션 섹션 강화로 대응. 향후 `@typescript-eslint` 도입 시 함께 활성화.
+
+---
+
+## task-008 Post-Migration Cleanup (2026-04-24) — 추가 정리
+
+`src/types/GameTypes.ts`, `src/ui/`, `src/services/` (전체), `src/config/Constants.ts` 의 legacy exports 를 빈 스텁/삭제했다. 실측 grep (2026-04-24):
+
+```
+$ rg "from.*types/GameTypes" src/                    → 0
+$ rg "from.*services/interfaces|services/CollisionService" src/ → 0
+$ rg "from.*ui/SkillPanel|ui/StatsPanel|ui/index" src/ → 0
+$ rg "HERO_STATS|KNIGHT_STATS|ARCHER_STATS|GATE_STATS|ENEMY_STATS|SKILL_DATA|PROJECTILE_CONFIG|WAVE_CONFIG|DIFFICULTY_SCALING|XP_CONFIG" src/ --glob '!config/Constants.ts' --glob '!__tests__/**' → 0
+$ rg "eventManager\.(emit|on)\s*\(\s*['\"](hero:skill_used|hero:stat_upgraded|ui:modal_opened|ui:modal_closed|game:started|hero:selected|wave:started|difficulty:breakthrough|hero:skill_key_pressed|game:initial_augment)['\"]" src/ → ui:modal_* 만 잔존, 나머지 0
+```
+
+tsc 0 / vitest 943 passed / 1 skipped / vite build success (index-*.js 217 kB + vendor-phaser-*.js 1,208 kB).
+
+---
+
+## ADR-017: Wave + Breakthrough Domain Events — task-008 P2
+
+**Status:** **Superseded by task-009 (UI 복원, 2026-04-24)** — UIScene 제거에 따라 `wave_changed` / `breakthrough_reached` / `initial_augment_required` 도메인 이벤트 3종 폐기. Breakthrough 연출은 `GameWorld.updateHUD()` 가 직접 감지 (`elapsedMs >= 600_000 && !this.breakthroughShown`). 초기 증강 모달은 `GameWorld.create()` 의 `delayedCall(500)` 로 자체 발동. 아래 기술은 **이력 참고용**.
+
+**Context:**
+
+- task-007 hotfix C2 에서 UIScene 의 dead 구독 3종 (`wave:started`, `difficulty:breakthrough`, `hero:skill_key_pressed`) 을 제거하면서 `waveText` 가 "Wave 1" 고정 / Breakthrough 연출 완전 부재의 **UX 회귀** 가 발생. 의도적 (domain SSoT 부재 상태에서 dead 경로 청소 우선) 이었고 task-008 로 이관.
+- domain 에는 이미 `GameClock.getConceptualWave(elapsedMs)` 가 있으나 (cycle/phase 기반 — `(cycle-1)*phaseCount + phase`), UI 로 변화를 알릴 이벤트가 없음.
+- 10분 돌파 (`SCORE.breakthroughTime = 600_000ms`) 연출도 `GameWorld.updateHUD` 의 `breakthroughShown` 플래그로 처리되던 것이 C1~C4 제거에서 사라짐.
+- 초기 증강 모달 트리거 경로 (`eventManager.emit('game:initial_augment')`) 는 legacy eventManager 에 대한 유일한 domain 밖 의존이었음.
+
+**Decision:**
+
+다음 3종을 `GameController` 가 emit 하는 **domain 이벤트** 로 신설한다:
+
+```ts
+| { type: 'wave_changed'; wave: number; previousWave: number }
+| { type: 'breakthrough_reached'; thresholdMs: number; elapsedMs: number }
+| { type: 'initial_augment_required'; level: number }
+```
+
+발행 규칙:
+1. **`wave_changed`** — tick() 진입 후 `clock.getConceptualWave(elapsedMs)` 가 `lastConceptualWave` 와 다른 순간 정확히 1회 emit. `lastConceptualWave` 은 controller 필드에 보관. 초기값 1 (elapsedMs=0 시점).
+2. **`breakthrough_reached`** — `elapsedMs >= SCORE.breakthroughTime` 최초 진입 시 1회. `breakthroughAnnounced` flag 로 재발행 차단.
+3. **`initial_augment_required`** — practiceMode=false 세션의 첫 tick 에 1회. `initialAugmentEmitted` flag 로 재발행 차단. 이 이벤트로 legacy `eventManager.emit('game:initial_augment', ...)` 경로는 완전 폐기.
+
+UIScene 의 `worldListener` 가 3종을 각각 구독하여:
+- `wave_changed` → `waveText.setText('Wave N')`
+- `breakthrough_reached` → `showBreakthroughAnnouncement()` (풀스크린 연출)
+- `initial_augment_required` → `showAugmentModal(level)`
+
+`IWorld.getCurrentWave(): number` 편의 getter 를 추가 — snapshot 없이 현재 wave 질의가 가능하다. `SessionSnapshot.wave` 에도 포함.
+
+**Alternatives 거절:**
+
+- β: `wave_changed` 대신 `updateHUD` 가 매 tick `getCurrentWave()` 를 polling — tick 마다 setText 호출 부담. 변경 순간에만 emit 하는 이벤트 모델이 자연스러움.
+- γ: breakthrough 를 별도 이벤트가 아닌 `game_over.cause = 'breakthrough'` 로 합침 — breakthrough 는 "승리"/"종료" 가 아니라 "난이도 phase 전환" 이므로 의미 차이.
+- δ: `initial_augment_required` 대신 `game_started` 같은 세션 개시 이벤트로 일반화 — 현 단계에서 다른 "세션 개시 훅" 소비자가 없어 일반화 이익 부재. 필요 시 후속 task 에서 추상화.
+
+**Consequence:**
+
+- **eventManager 의 domain 의존 0 달성**. 최종 eventManager 사용처는 `ui:modal_opened` / `ui:modal_closed` 분석 훅만 남음 (UIScene 의 4개 modal show/close 지점).
+- Wave HUD / Breakthrough 연출 복원. 초기 증강 모달이 500ms delayedCall race 없이 첫 tick 에 즉시 발동.
+- `SessionSnapshot.wave` 가 게임오버 후 통계에 포함 가능.
+- 신규 적 타입 추가 시 `wave_changed` 의 의미는 불변 (phase/cycle 은 시간 기반이라 스폰 스케줄과 분리).
+
+**Verification (2026-04-24):**
+
+- tsc 0 errors
+- vitest 943 passed / 1 skipped — `WaveChangedEvent.test.ts` (3 케이스) + `Breakthrough.test.ts` (2 케이스) 신규 포함
+- vite build success (code split 효과로 초기 chunk 217 kB / gzip 58 kB)
+- grep:
+  ```
+  $ rg "eventManager\.(on|emit)\s*\(\s*['\"]game:initial_augment['\"]" src/ → 0
+  $ rg "\.emit\(\s*['\"]game:initial_augment['\"]" src/ → 0
+  $ rg "'wave_changed'|'breakthrough_reached'|'initial_augment_required'" src/ → GameController/UIScene/tests 에서만 발견
+  ```
+
+**후속:**
+
+- Wave/Breakthrough sfx 키 추가 시 `SoundKey` 유니온 확장 + `audioManager.playSound('wave_up'|'breakthrough')` 호출 (현재는 연출만).
+- Wave 전환 시 난이도 스폰 스케줄러와 연동 필요하면 `SpawnScheduler` 가 `wave_changed` 구독하도록 설계 (현 단계 미필요).
+

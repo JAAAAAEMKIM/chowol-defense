@@ -1,6 +1,5 @@
 import type { ISkill } from './ISkill';
-import type { HeroType, SkillKey } from '../interfaces/types';
-import type { SkillConfig } from '../../types/GameTypes';
+import type { HeroType, SkillKey, SkillConfig } from '../interfaces/types';
 import { getSkillsForHero } from '../data/SkillData';
 import { KnightQSkill } from './KnightQSkill';
 import { KnightWSkill } from './KnightWSkill';

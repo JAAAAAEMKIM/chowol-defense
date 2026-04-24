@@ -1,7 +1,6 @@
 // Skill Data - Hero-specific skill definitions
 
-import type { SkillConfig } from '../../types/GameTypes';
-import type { HeroType, SkillKey } from '../interfaces/types';
+import type { SkillConfig, HeroType, SkillKey } from '../interfaces/types';
 
 export type { HeroType, SkillKey };
 

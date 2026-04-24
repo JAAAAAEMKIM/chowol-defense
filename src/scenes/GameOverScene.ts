@@ -1,10 +1,9 @@
 // Game Over Scene - Results & Leaderboard
-// task-006 Phase 6d (ADR-013): gameState singleton 의존 제거.
+// task-009 UI 복원: UIScene lingering 방어 / ui:modal_* emit 제거 — UIScene 자체가 폐기됨.
 // sessionStats / augments 는 scene.start payload 로 주입 (GameWorld.onGameEvent 'game_over').
 
 import Phaser from 'phaser';
 import { GAME_CONFIG, SCORE_CONFIG } from '../config/Constants';
-import { eventManager } from '../managers/EventManager';
 import { storageManager } from '../managers/StorageManager';
 import type { SessionSnapshot, Augment, EnemyType } from '../domain/interfaces/types';
 
@@ -47,8 +46,6 @@ export default class GameOverScene extends Phaser.Scene {
     this.createLeaderboard(centerX);
     this.createButtons(centerX);
     this.saveScore();
-
-    eventManager.emit('ui:modal_opened', { modalType: 'gameover' });
   }
 
   private calculateAugmentCounts(): { silver: number; gold: number; platinum: number } {
@@ -176,12 +173,10 @@ export default class GameOverScene extends Phaser.Scene {
     const y = GAME_CONFIG.HEIGHT - 60;
 
     this.createButton(centerX - 120, y, 'RETRY', () => {
-      eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('HeroSelectScene', { targetScene: 'GamePhaserScene' });
     });
 
     this.createButton(centerX + 120, y, 'MENU', () => {
-      eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('MenuScene');
     });
   }

@@ -1,8 +1,8 @@
 // Menu Scene - Start screen with How to Play
+// task-009 UI 복원: UIScene 제거 — lingering 방어/ui:modal_* emit 불필요.
 
 import Phaser from 'phaser';
 import { GAME_CONFIG } from '../config/Constants';
-import { eventManager } from '../managers/EventManager';
 
 export default class MenuScene extends Phaser.Scene {
   private howToPlayContainer!: Phaser.GameObjects.Container;
@@ -12,9 +12,6 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    // task-006 Phase 6d: gameState.reset() 제거 — GameWorld/PracticeWorld 가 init 에서
-    // new GameController(...) 로 자연 리셋됨. 전역 state 가 없으므로 명시적 reset 불필요.
-
     const centerX = GAME_CONFIG.WIDTH / 2;
     const centerY = GAME_CONFIG.HEIGHT / 2;
 
@@ -195,16 +192,13 @@ export default class MenuScene extends Phaser.Scene {
 
   private showHowToPlay(): void {
     this.howToPlayContainer.setVisible(true);
-    eventManager.emit('ui:modal_opened', { modalType: 'howtoplay' });
   }
 
   private hideHowToPlay(): void {
     this.howToPlayContainer.setVisible(false);
-    eventManager.emit('ui:modal_closed', { modalType: 'howtoplay' });
   }
 
   private startGame(): void {
-    eventManager.emit('game:started', { timestamp: Date.now() });
     this.scene.start('StoryScene', { scriptId: 'intro' });
   }
 }

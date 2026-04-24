@@ -1,5 +1,5 @@
 import type { ISkill, SkillContext, SkillResult } from './ISkill';
-import type { SkillConfig } from '../../types/GameTypes';
+import type { SkillConfig } from '../interfaces/types';
 
 export class ArcherWSkill implements ISkill {
   readonly skillType = 'self_buff';

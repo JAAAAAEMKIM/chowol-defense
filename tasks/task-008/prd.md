@@ -1,6 +1,7 @@
 # Task-008 — Post-Migration Cleanup & UX 복원
 
-- **상태**: 📋 계획 (2026-04-24 작성)
+- **상태**: **Superseded by task-009 UI 복원 (2026-04-24)** — UIScene / IWorld / wave_changed·breakthrough_reached·initial_augment_required·level_up_choices_offered 도메인 이벤트 4종 폐기. HUD/모달은 `GameWorld` 단독 소유 복귀 (27a3e84 원 의도). 아래 기술은 **이력 참고용**. 실제 복원 로그: `tasks/task-008/artifacts/ui-restoration-log.md`.
+- **원본 상태**: ✅ 완료 (2026-04-24, 단일 세션)
 - **선행**: task-003~007 완료 + pre-commit hotfix (C1~C4 — `tasks/task-007/artifacts/c1-c4-cleanup.md`)
 - **기반 리뷰**:
   - `.omc/drafts/final-review-architect.md` (Architect, APPROVE_WITH_FOLLOWUP)
@@ -213,3 +214,29 @@ task-003~007 Legacy Migration Phase 2 커밋 직전 두 Game dev 리뷰어가 �
 - QA 라운드: seed 랜덤 10회 10분 생존 성공률 ≥ 50%
 - Scene graph 리팩토링 (UIScene 을 presentation/ 아래로 이관 고려)
 - Audio/Event/Storage/Effect Manager 를 domain 의존성 주입으로 재구성
+
+## 9. 완료 결과 요약 (2026-04-24)
+
+| P | 조치 | 결과 |
+|---|------|------|
+| P0-a | `GameOverScene.create()` / `MenuScene.create()` / `GameWorld.onGameEvent('game_over')` 에 `scene.stop('UIScene')` | ✅ |
+| P1 | dead `eventManager.emit/on` 10종 전수 제거 (UIScene 7 / MenuScene 2 / HeroSelectScene 1) | ✅ |
+| P1-b | `game:initial_augment` → domain `initial_augment_required` 이벤트로 대체 | ✅ |
+| P2-a | `wave_changed` domain event + `IWorld.getCurrentWave()` + `SessionSnapshot.wave` + UIScene waveText 복원 | ✅ |
+| P2-b | `breakthrough_reached` domain event + UIScene full-screen 연출 | ✅ |
+| P3-a | `src/ui/` 3 파일 빈 스텁 | ✅ |
+| P3-b | `src/types/GameTypes.ts` → `src/domain/interfaces/types.ts` 이관 (SkillType/SkillConfig/HeroStats/SessionStats/EnemyStats) + 소비자 4 파일 + test 1 파일 import 치환 | ✅ |
+| P3-b(Events) | `src/types/Events.ts` 축소 — UI 커맨드만 유지 | ✅ |
+| P3-c | `src/services/CollisionService.ts` + `src/services/interfaces.ts` 빈 스텁 | ✅ |
+| P3-d | `src/config/Constants.ts` 10 dead export 제거 (HERO_STATS 등), MILESTONE_LEVELS 는 domain re-export | ✅ |
+| P4-a | UIScene `create9SliceButton` 동일 key 재사용 (`btn_9slice_pause_resume_btn_blue_big_200x94`) + `textures.exists` 가드 | ✅ |
+| P4-b | `pauseDragHandler` 변수로 저장 → `input.off('drag', handler)` | ✅ |
+| P4-c | `BaseGameWorld.heroSprite` getter null-guard (`?.`) + JSDoc | ✅ |
+| P4-d | `killCount: Partial<Record<EnemyType, number>>` + `ENEMY_TYPES` 상수 순회로 `BaseGameWorld.getSessionSnapshot` 12종 하드코딩 제거 | ✅ |
+| P5-a | Vite `manualChunks: { 'vendor-phaser': ['phaser'] }` → 초기 chunk 1,424 kB → 217 kB (−85%), gzip 390 kB → 58 kB (−85%) | ✅ |
+| P5-b | `StatUpgradeService` Fisher-Yates shuffle (rng 주입 가능) | ✅ |
+| P5-c | eslint 플러그인 미설치 — no-shadow 룰은 CLAUDE.md 불변식으로 강화 대체 | ✅ (범위 조정) |
+| P5-d | `SessionSnapshot.causeOfDeath: CauseOfDeath` 유니온 (`gate_destroyed\|timeout\|victory\|unknown`) | ✅ |
+| P5-e | task-007 prd "998 passed / 2 skipped" → 실측 "938 passed / 1 skipped" 정정 기록 | ✅ (commit-draft + artifacts 에 반영) |
+
+검증: tsc 0 errors · vitest **943 passed / 1 skipped / 60 test files** · vite build success (`index 217 kB / gzip 58 kB` + `vendor-phaser 1,208 kB / gzip 332 kB`).

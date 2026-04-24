@@ -36,7 +36,6 @@ interface SimSnapshot {
   enemyKilled: number;
   gateDamaged: number;
   levelUp: number;
-  levelUpChoicesOffered: number;
   projectileSpawned: number;
 }
 
@@ -67,7 +66,6 @@ function simulate(seed: number, heroType: 'knight' | 'archer', maxMs: number, st
       enemyKilled: countByType('enemy_killed'),
       gateDamaged: countByType('gate_damaged'),
       levelUp: countByType('level_up'),
-      levelUpChoicesOffered: countByType('level_up_choices_offered'),
       projectileSpawned: countByType('projectile_spawned'),
     };
   } finally {
@@ -91,8 +89,6 @@ describe('Regression Snapshot (ADR-016) — domain 시뮬레이션 결정론', (
     // 60s 동안 최소 적 1마리는 스폰 + 기본 공격 경로 동작.
     expect(a.enemySpawned).toBeGreaterThan(0);
     expect(a.gateDamaged).toBeGreaterThan(0);
-    // level_up 과 level_up_choices_offered 는 반드시 동수 (ADR-015 계약).
-    expect(a.levelUpChoicesOffered).toBe(a.levelUp);
   });
 
   it('seed=42, archer, 60s: 누적 이벤트 수치가 결정론적이다 (재현 가능)', () => {
@@ -101,7 +97,6 @@ describe('Regression Snapshot (ADR-016) — domain 시뮬레이션 결정론', (
 
     expect(a).toEqual(b);
     expect(a.enemySpawned).toBeGreaterThan(0);
-    expect(a.levelUpChoicesOffered).toBe(a.levelUp);
   });
 
   it('seed=7 vs seed=42: 서로 다른 시드는 서로 다른 시뮬레이션 궤적을 갖는다', () => {

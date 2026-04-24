@@ -11,8 +11,7 @@ import { getSkillStrategy } from '../../skills/SkillRegistry';
 import { EnemyModel } from '../../models/EnemyModel';
 import { HeroModel } from '../../models/HeroModel';
 import type { SkillContext } from '../../skills/ISkill';
-import type { Lane } from '../../interfaces/types';
-import type { SkillType } from '../../../types/GameTypes';
+import type { Lane, SkillType } from '../../interfaces/types';
 
 function makeEnemy(id: string, lane: Lane, x: number, hp: number = 100): EnemyModel {
   return new EnemyModel({

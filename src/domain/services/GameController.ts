@@ -32,9 +32,6 @@ export type GameEvent =
   | { type: 'enemy_killed'; enemyId: string; enemyType: EnemyType; xp: number; score: number }
   | { type: 'gate_damaged'; damage: number; remainingHp: number }
   | { type: 'level_up'; newLevel: number; isMilestone: boolean }
-  // task-005 / ADR-015: UI 레벨업 모달용 stat-upgrade 후보를 domain 이벤트로 제공한다.
-  // level_up 직후 동일 tick 에서 emit 된다 (UI 는 이 이벤트 단독 구독만으로 모달 표시 가능).
-  | { type: 'level_up_choices_offered'; newLevel: number; isMilestone: boolean; choices: StatUpgrade[] }
   | { type: 'game_over'; finalScore: number; timeSurvivedMs: number }
   | { type: 'enemy_split'; parentId: string; childIds: string[] }
   | { type: 'lane_shift'; enemyId: string; toLane: Lane }
@@ -84,7 +81,9 @@ export class GameController {
   private xp: number = 0;
   private totalScore: number = 0;
   private gameOver: boolean = false;
-  private killCount: Record<string, number> = {};
+  // task-008 P4-d: killCount 를 EnemyType 키로 좁힌다. 과거 `Record<string, number>` 는 `BaseGameWorld`
+  //   가 12종을 손으로 하나씩 복사하게 만들었음. 이제 `Object.keys(BEHAVIORS)` 기반 자동 순회 가능.
+  private killCount: Partial<Record<EnemyType, number>> = {};
   private practiceMode: boolean = false;
 
   constructor(config: GameControllerConfig) {
@@ -155,8 +154,8 @@ export class GameController {
   getCooldownMultiplier(): number { return this.augmentProcessor.getCooldownMultiplier(); }
   getDamageDealt(): number { return this.heroCombat.getTotalDamageDealt(); }
   resetDamageTracking(): void { this.heroCombat.resetDamageTracking(); }
-  /** kill count map (EnemyType → count). task-006 SessionSnapshot 용. */
-  getKillCount(): Readonly<Record<string, number>> { return this.killCount; }
+  /** kill count map (EnemyType → count). GameOverScene 통계용. */
+  getKillCount(): Readonly<Partial<Record<EnemyType, number>>> { return this.killCount; }
 
   // === task-006 6a: IWorld 가 UI 로부터 받는 쓰기 명령 ===
 
@@ -344,18 +343,10 @@ export class GameController {
     if (xpResult.levelsGained > 0) {
       this.level = xpResult.newLevel;
       events.push({ type: 'level_up', newLevel: this.level, isMilestone: xpResult.milestoneReached });
-      // ADR-015: UI 가 레벨업 모달을 띄울 수 있도록 후보 3개를 payload 에 포함한 별도 이벤트를 즉시 emit.
-      const choices = this.xpService.generateStatUpgradeChoices(3);
-      events.push({
-        type: 'level_up_choices_offered',
-        newLevel: this.level,
-        isMilestone: xpResult.milestoneReached,
-        choices,
-      });
     }
 
     const type = enemy.type;
-    this.killCount[type] = (this.killCount[type] || 0) + 1;
+    this.killCount[type] = (this.killCount[type] ?? 0) + 1;
 
     events.push({
       type: 'enemy_killed',

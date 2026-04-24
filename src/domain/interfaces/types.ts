@@ -1,4 +1,5 @@
-// Domain Types - Phaser 의존성 없는 순수 타입 정의
+// Domain Types - Phaser 의존성 없는 순수 타입 정의 (canonical SSoT).
+// task-008 P3-b: `src/types/GameTypes.ts` 의 타입들은 전부 이 파일로 이관. 신규 코드는 반드시 domain 경로를 import.
 
 // === 기본 타입 ===
 
@@ -11,6 +12,14 @@ export type BasicEnemyType = 'basic' | 'rush' | 'tank' | 'split' | 'split_child'
 export type SpecialEnemyType = 'shifter' | 'berserker' | 'phantom' | 'reflector' | 'tunneler';
 export type RangedEnemyType = 'archer' | 'thrower';
 export type EnemyType = BasicEnemyType | SpecialEnemyType | RangedEnemyType;
+
+// task-008 P4-d: EnemyType 유니온의 런타임 enumeration. 신규 적 추가 시 이 배열을 갱신해야
+//   `SessionSnapshot.killsByType` 가 자동 채움된다. 컴파일 타임 유니온 완전성은 `satisfies readonly EnemyType[]` 로 보장.
+export const ENEMY_TYPES = [
+  'basic', 'rush', 'tank', 'split', 'split_child',
+  'shifter', 'berserker', 'phantom', 'reflector', 'tunneler',
+  'archer', 'thrower',
+] as const satisfies readonly EnemyType[];
 
 // GDD §4.7: Enemy animation/behavior state machine
 export type EnemyAnimState = 'walking' | 'attacking' | 'attacked' | 'dying';
@@ -45,6 +54,23 @@ export interface HeroConfig {
   attackType: AttackType;
 }
 
+// task-008 P3-b: GameTypes.HeroStats 이관. HeroModel.getStats() 반환형과 호환.
+export interface HeroStats {
+  hp: number;
+  maxHp: number;
+  atk: number;
+  atkSpeed: number;
+  critChance: number;
+  critDamage: number;
+  def: number;
+  range: number;
+}
+
+export interface GateStats {
+  hp: number;
+  maxHp: number;
+}
+
 // === 적 스탯 ===
 
 export interface EnemyBaseStats {
@@ -54,6 +80,15 @@ export interface EnemyBaseStats {
   atkRange: number;
   xp: number;
   score: number;
+}
+
+// task-008 P3-b: GameTypes.EnemyStats 이관.
+export interface EnemyStats {
+  hp: number;
+  speed: number;
+  atk: number;
+  attackRange?: number;
+  children?: number;
 }
 
 // === 전투 결과 ===
@@ -100,22 +135,42 @@ export interface BuffEffect {
 }
 
 // === 스킬 ===
+// task-008 P3-b: `src/types/GameTypes.ts` 의 SkillType 유니온을 domain 으로 이관.
+export type SkillType =
+  | 'single'
+  | 'gate_area'
+  | 'lane_wide'
+  | 'all_lanes_melee'
+  | 'self_buff'
+  | 'lane_pierce'
+  | 'field_dot'
+  | 'multi_shot'
+  | 'all_lanes_pierce'
+  | 'all_lanes_instant';
 
 export interface SkillConfig {
   id: number;
   name: string;
-  description: string;
+  description?: string;
   damageMult: number;
   cooldown: number;
-  skillType: string;
+  skillType: SkillType | string;
+
+  // Legacy / optional
+  slow?: number;
+  slowDuration?: number;
+  freezeDuration?: number;
+  gateRange?: number;
+  unlockLevel?: number;
+
   // Optional fields
+  range?: number;
   duration?: number;
   atkSpeedBonus?: number;
   atkBonus?: number;
   healPercent?: number;
   projectileCount?: number;
   tickInterval?: number;
-  range?: number;
 }
 
 // === 증강 ===
@@ -173,13 +228,17 @@ export type SeedEventType =
 
 // === 게임 상태 ===
 
+// task-008 P5-d: causeOfDeath 를 확장 가능 유니온으로.
+// 현재 도메인은 항상 'gate_destroyed' 만 세팅하지만, 향후 timeout/victory/unknown 엔딩 대비.
+export type CauseOfDeath = 'gate_destroyed' | 'timeout' | 'victory' | 'unknown';
+
 export interface GameOverResult {
   finalScore: number;
   timeSurvivedMs: number;
   level: number;
   killCount: Record<EnemyType, number>;
   augments: Augment[];
-  cause: 'gate_destroyed';
+  cause: CauseOfDeath;
 }
 
 // === World snapshot 타입 (task-006 ADR-013) ===
@@ -209,7 +268,20 @@ export interface SessionSnapshot {
   readonly finalScore: number;
   readonly timeSurvivedMs: number;
   readonly finalLevel: number;
+  /** task-008 P2-a: UI Wave HUD 복원을 위해 current wave (1-indexed) 를 스냅샷에 포함. */
+  readonly wave: number;
   readonly killsByType: Record<EnemyType, number>;
   readonly augmentsChosen: readonly string[];
-  readonly causeOfDeath: 'gate_destroyed';
+  readonly causeOfDeath: CauseOfDeath;
+}
+
+// task-008 P3-b: GameTypes.SessionStats 이관. 단, SessionSnapshot 이 canonical 이며
+// 아래는 legacy 호환을 위해서만 남김 (소비자 0건 확인 시 후속 task 에서 제거 가능).
+export interface SessionStats {
+  killsByType: Record<EnemyType, number>;
+  timeSurvived: number;
+  augmentsChosen: string[];
+  causeOfDeath: CauseOfDeath;
+  finalScore: number;
+  finalLevel: number;
 }

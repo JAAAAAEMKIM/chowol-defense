@@ -27,7 +27,7 @@ tasks/
 | 005 | entities/objects/GraphicService 빈 스텁화 + register* API 제거 + `level_up_choices_offered` 이벤트 신설 | ✅ 완료 (2026-04-23) | [prd](task-005/prd.md) · [adr](task-005/adr.md) |
 | 006 | GameStateManager 해체 + UIScene World API (IWorld 주입) + pause('GameScene') 지뢰 해소 (6a~6f) | ✅ 완료 (2026-04-23) | [prd](task-006/prd.md) · [adr](task-006/adr.md) |
 | 007 | 최종 정리: LevelUpEventFlow 회귀 수정 + 테스트 이관 매트릭스 + GSM/DataManager rm + entities/behaviors/data/objects rmdir + ADR-012 갱신 + ADR-016 + regression snapshot + **pre-commit hotfix C1~C4 (HUD 이중 제거 · dead event 청소 · 초기 pause · state 일관화)** | ✅ 완료 (2026-04-24) | [prd](task-007/prd.md) · [adr](task-007/adr.md) · [hotfix](task-007/artifacts/c1-c4-cleanup.md) |
-| 008 | Post-Migration Cleanup: UIScene lingering · eventManager 완전 단일화 · Wave/Breakthrough domain SSoT 복원 · GameTypes/Constants/services/ui dead code · VRAM/성능 수정 | 📋 계획 | [prd](task-008/prd.md) |
+| 008 | Post-Migration Cleanup: UIScene lingering 제거 · eventManager 완전 단일화 · **Wave/Breakthrough domain SSoT 복원 (ADR-017)** · GameTypes/Constants/services/ui dead code 빈 스텁 · VRAM/drag/null-guard 성능 수정 · Vite code splitting · Fisher-Yates · causeOfDeath 유니온 | ✅ 완료 (2026-04-24) | [prd](task-008/prd.md) · [adr](task-008/adr.md) · [artifacts](task-008/artifacts) |
 
 ## 전체 아키텍처(횡단) 문서
 
