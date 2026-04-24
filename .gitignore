@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-sprite-lab/
+dist-sprite-cutter/
 .DS_Store
 *.log
 .omc/
@@ -17,3 +18,6 @@ dist-sprite-lab/
 public/assets/sprites/lf2/*/_left_sheet.png
 scripts/rows/
 scripts/lf2-bandit-map.json
+
+# Sprite Cutter test artifacts
+public/assets/sprites/cut/test_*

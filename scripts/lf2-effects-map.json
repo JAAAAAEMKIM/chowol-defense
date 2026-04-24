@@ -1,0 +1,19 @@
+{
+  "_source": "LF2 Spriters Resource Effects sheet (867×6431)",
+  "_note": "각 이펙트: {x, y, cols, rows, w, h}. rows>1 이면 2D grid 를 가로로 펼쳐서 sprite sheet 로 저장. 수동 측정 근사치 — Sprite Lab 에서 확인 후 조정.",
+  "effects": {
+    "davis_ball_flight":    { "x": 0,   "y": 208,  "cols": 4, "rows": 1, "w": 80,  "h": 52 },
+    "davis_ball_impact":    { "x": 0,   "y": 260,  "cols": 4, "rows": 1, "w": 80,  "h": 52 },
+    "davis_ball_dissipate": { "x": 0,   "y": 312,  "cols": 2, "rows": 1, "w": 80,  "h": 52 },
+    "bat_ball_red":         { "x": 0,   "y": 22,   "cols": 3, "rows": 1, "w": 140, "h": 80 },
+    "bat_ball_white":       { "x": 0,   "y": 102,  "cols": 3, "rows": 1, "w": 140, "h": 80 },
+    "deep_ball_flight":     { "x": 340, "y": 210,  "cols": 4, "rows": 2, "w": 80,  "h": 80 },
+    "firen_ball_flight":    { "x": 0,   "y": 672,  "cols": 4, "rows": 2, "w": 80,  "h": 80 },
+    "firen_ball_impact":    { "x": 0,   "y": 840,  "cols": 4, "rows": 1, "w": 80,  "h": 80 },
+    "firen_explosion":      { "x": 0,   "y": 960,  "cols": 5, "rows": 2, "w": 160, "h": 160 },
+    "freeze_col":           { "x": 0,   "y": 2270, "cols": 7, "rows": 2, "w": 80,  "h": 80 },
+    "dennis_ball_flight":   { "x": 0,   "y": 410,  "cols": 4, "rows": 1, "w": 80,  "h": 80 },
+    "dennis_ball_impact":   { "x": 0,   "y": 502,  "cols": 4, "rows": 1, "w": 80,  "h": 80 },
+    "julian_explosion":     { "x": 0,   "y": 5390, "cols": 5, "rows": 2, "w": 150, "h": 200 }
+  }
+}

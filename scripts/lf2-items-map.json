@@ -1,0 +1,17 @@
+{
+  "_source": "LF2 Spriters Resource Items sheet (710×2275)",
+  "_note": "각 아이템: 첫 row 회전 cycle 기준. 수동 측정 + iteration refine.",
+  "items": {
+    "stick":           { "x": 0, "y": 5,    "cols": 10, "rows": 1, "w": 71, "h": 40 },
+    "gold_head":       { "x": 0, "y": 196,  "cols": 6,  "rows": 1, "w": 71, "h": 60 },
+    "boomerang_blue":  { "x": 0, "y": 280,  "cols": 10, "rows": 1, "w": 71, "h": 45 },
+    "wooden_crate":    { "x": 0, "y": 475,  "cols": 6,  "rows": 1, "w": 71, "h": 65 },
+    "knife":           { "x": 0, "y": 572,  "cols": 10, "rows": 1, "w": 40, "h": 44 },
+    "baseball":        { "x": 0, "y": 761,  "cols": 10, "rows": 1, "w": 40, "h": 44 },
+    "milk":            { "x": 0, "y": 940,  "cols": 10, "rows": 1, "w": 40, "h": 50 },
+    "crystal_shard":   { "x": 0, "y": 1226, "cols": 10, "rows": 1, "w": 40, "h": 59 },
+    "beer":            { "x": 0, "y": 1440, "cols": 10, "rows": 1, "w": 71, "h": 45 },
+    "boomerang_gold":  { "x": 0, "y": 1650, "cols": 6,  "rows": 1, "w": 71, "h": 45 },
+    "flat_stone":      { "x": 0, "y": 1860, "cols": 6,  "rows": 1, "w": 71, "h": 40 }
+  }
+}

@@ -57,6 +57,8 @@ export interface ProjectileEntry {
   readonly flight: AnimationDef;
   /** 피격 시 재생 (보통 one-shot). 없을 수도 있음. */
   readonly impact?: AnimationDef;
+  /** 투사체가 공중 소멸하는 애니메이션 (impact 와 구분). 없을 수도 있음. */
+  readonly dissipate?: AnimationDef;
   readonly note?: string;
 }
 
@@ -67,7 +69,10 @@ export function listSlotsOf(entry: SpriteEntry): readonly string[] {
   if (entry.kind === 'unit') {
     return (Object.keys(entry.states) as UnitState[]).filter((k) => entry.states[k]);
   }
-  return entry.impact ? ['flight', 'impact'] : ['flight'];
+  const slots: string[] = ['flight'];
+  if (entry.impact) slots.push('impact');
+  if (entry.dissipate) slots.push('dissipate');
+  return slots;
 }
 
 export function getAnimation(entry: SpriteEntry, slot: string): AnimationDef | undefined {
@@ -76,5 +81,6 @@ export function getAnimation(entry: SpriteEntry, slot: string): AnimationDef | u
   }
   if (slot === 'flight') return entry.flight;
   if (slot === 'impact') return entry.impact;
+  if (slot === 'dissipate') return entry.dissipate;
   return undefined;
 }

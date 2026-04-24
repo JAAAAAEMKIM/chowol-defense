@@ -1,0 +1,52 @@
+{
+  "_note": "이펙트 region + row 별 (y,h,slot) manual 지정. 각 row 내 col 분할과 cell tight bbox 는 pixel 기반 auto.",
+  "effects": {
+    "davis_ball": {
+      "x": 0, "y": 180, "w": 340, "h": 210,
+      "borderColors": [[96, 176, 248]],
+      "rows": [
+        { "slot": "flight",    "y": 208, "h": 52, "cellW": 82, "cellX0": 5, "cellCount": 4 },
+        { "slot": "impact",    "y": 260, "h": 52, "cellW": 82, "cellX0": 5, "cellCount": 4 },
+        { "slot": "dissipate", "y": 312, "h": 52, "cellW": 82, "cellX0": 5, "cellCount": 2 }
+      ]
+    },
+    "dennis_ball": {
+      "x": 0, "y": 370, "w": 340, "h": 240,
+      "borderColors": [[96, 176, 248]],
+      "rows": [
+        { "slot": "flight", "y": 398, "h": 52, "cellW": 82, "cellX0": 5, "cellCount": 4 },
+        { "slot": "impact", "y": 450, "h": 52, "cellW": 82, "cellX0": 5, "cellCount": 4 }
+      ]
+    },
+    "bat_ball": {
+      "x": 0, "y": 0, "w": 470, "h": 130,
+      "rows": [
+        { "slot": "flight", "y": 19, "h": 32, "cellW": 154, "cellCount": 3 },
+        { "slot": "impact", "y": 65, "h": 32, "cellW": 154, "cellCount": 3 }
+      ]
+    },
+    "deep_ball": {
+      "x": 340, "y": 180, "w": 340, "h": 240,
+      "rows": [
+        { "slot": "flight", "y": 208, "h": 42, "cellW": 80, "cellCount": 4 },
+        { "slot": "flight", "y": 260, "h": 42, "cellW": 80, "cellCount": 3 }
+      ]
+    },
+    "firen_ball": {
+      "x": 0, "y": 670, "w": 340, "h": 200,
+      "borderColors": [[84, 156, 220], [84, 155, 220]],
+      "rows": [
+        { "slot": "flight", "y": 677, "h": 82, "cellW": 82, "cellX0": 5, "cellCount": 4 },
+        { "slot": "flight", "y": 760, "h": 82, "cellW": 82, "cellX0": 5, "cellCount": 2 }
+      ]
+    },
+    "firen_explosion": {
+      "x": 0, "y": 940, "w": 840, "h": 500,
+      "rows": [
+        { "slot": "flight", "y": 949,  "h": 148, "cellW": 160, "cellCount": 5 },
+        { "slot": "flight", "y": 1098, "h": 160, "cellW": 160, "cellCount": 5 },
+        { "slot": "flight", "y": 1258, "h": 140, "cellW": 160, "cellCount": 1 }
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@ import type { SpriteEntry } from '../registry/types';
 
 const LABELS: Record<string, string> = {
   idle: 'Idle', walk: 'Walk', attack: 'Attack', attacked: 'Attacked', death: 'Death',
-  flight: '비행', impact: '피격',
+  flight: '비행', impact: '피격', dissipate: '소멸',
 };
 
 interface AppState {
