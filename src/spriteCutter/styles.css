@@ -30,7 +30,8 @@ header.cutter-header nav a {
 }
 header.cutter-header nav a:hover { color: var(--text); border-color: var(--accent); }
 
-.phase-body { flex: 1; display: grid; grid-template-columns: 320px 1fr 320px; overflow: hidden; min-height: 0; }
+.phase-body { flex: 1; display: grid; grid-template-columns: 320px 1fr 400px; overflow: hidden; min-height: 0; }
+.picker-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px; min-height: 0; overflow: auto; }
 .panel { background: var(--panel); overflow-y: auto; }
 .panel.left { border-right: 1px solid var(--border); padding: 14px; }
 .panel.right { border-left: 1px solid var(--border); padding: 14px; }
@@ -81,22 +82,31 @@ input[type="file"] { font-size: 11px; color: var(--muted); }
   text-shadow: 0 0 2px #000;
 }
 
-/* frame phase */
+/* frame phase — flex-wrap 으로 각 card 가 aspect ratio 유지한 채 자연스럽게 줄바꿈 */
 .frames-grid {
-  display: grid; gap: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  padding: 14px;
+  display: flex; flex-wrap: wrap; gap: 10px; padding: 14px;
+  align-content: flex-start;
 }
 .frame-card {
+  flex: 0 0 auto;      /* shrink/grow 없음 - content 크기 고정 */
   border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
   overflow: hidden; cursor: grab; position: relative;
 }
 .frame-card.dragging { opacity: 0.4; }
 .frame-card.disabled { opacity: 0.4; }
-.frame-card .thumb { background: #000; display: flex; align-items: center; justify-content: center; padding: 8px; min-height: 80px; }
-.frame-card .thumb canvas { image-rendering: pixelated; max-width: 100%; height: auto; }
+.frame-card .thumb { background: #000; display: flex; align-items: center; justify-content: center; padding: 8px; }
+.frame-card .thumb canvas { image-rendering: pixelated; display: block; }
 .frame-card .meta { display: flex; justify-content: space-between; padding: 6px 8px; font-size: 11px; background: var(--panel-2); }
 .frame-card .meta input[type="checkbox"] { cursor: pointer; }
+
+/* FrameThumbnails - slice phase 우측 */
+.thumb-grid {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  align-content: flex-start;
+}
+.thumb-cell {
+  flex: 0 0 auto;  /* shrink 없음 */
+}
 
 .phase-tabs { display: flex; gap: 2px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .phase-tab {

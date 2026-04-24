@@ -1,0 +1,34 @@
+{
+  "name": "pc___computer___little_fighter_2___miscellaneous___effects",
+  "slot": "flight",
+  "frameWidth": 160,
+  "frameHeight": 160,
+  "frameCount": 15,
+  "endFrame": 14,
+  "fps": 10,
+  "loop": true,
+  "sheet": {
+    "width": 2400,
+    "height": 160
+  },
+  "generatedAt": "2026-04-24T08:37:14.062Z",
+  "registryEntry": {
+    "kind": "projectile",
+    "id": "cut_pc___computer___little_fighter_2___miscellaneous___effects",
+    "displayName": "pc___computer___little_fighter_2___miscellaneous___effects (cut)",
+    "group": "커터 / 사용자",
+    "scale": 1,
+    "origin": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "flight": {
+      "sheetPath": "assets/sprites/cut/pc___computer___little_fighter_2___miscellaneous___effects_flight.png",
+      "frameWidth": 160,
+      "frameHeight": 160,
+      "endFrame": 14,
+      "fps": 10,
+      "loop": true
+    }
+  }
+}

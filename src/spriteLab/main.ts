@@ -1,6 +1,38 @@
 import Phaser from 'phaser';
 import { PreviewScene } from './scene/PreviewScene';
 import { App } from './ui/App';
+import { registerDynamic } from './registry';
+import type { SpriteEntry } from './registry/types';
+
+/** Cutter 메타 JSON → SpriteEntry 형식 검증 (minimal). */
+function extractEntry(meta: unknown): SpriteEntry | null {
+  if (typeof meta !== 'object' || meta === null) return null;
+  const r = (meta as { registryEntry?: unknown }).registryEntry;
+  if (typeof r !== 'object' || r === null) return null;
+  const e = r as Record<string, unknown>;
+  if (typeof e.id !== 'string' || typeof e.displayName !== 'string') return null;
+  if (e.kind !== 'unit' && e.kind !== 'projectile') return null;
+  return r as SpriteEntry;
+}
+
+async function loadCutFolder(): Promise<void> {
+  try {
+    const res = await fetch('/api/list-cut');
+    if (!res.ok) return;
+    const metas = (await res.json()) as unknown[];
+    const entries: SpriteEntry[] = [];
+    for (const m of metas) {
+      const e = extractEntry(m);
+      if (e) entries.push(e);
+    }
+    if (entries.length > 0) {
+      registerDynamic(entries);
+      console.log(`[SpriteLab] loaded ${entries.length} cutter entries from /assets/sprites/cut/`);
+    }
+  } catch (e) {
+    console.warn('[SpriteLab] cut/ load skipped:', e);
+  }
+}
 
 /**
  * Sprite Lab — 독립 개발자 도구.
@@ -46,10 +78,12 @@ game.events.once('ready', () => {
   if (canvas) canvas.style.pointerEvents = 'none';
 });
 
-// scene.create() 완료 후 App 연결.
+// scene.create() 완료 후 cut/ 자동 로드 → App 연결.
 scene.onReady(() => {
-  const app = new App(scene);
-  app.init();
+  void loadCutFolder().finally(() => {
+    const app = new App(scene);
+    app.init();
+  });
 });
 
 // HMR / 디버깅 편의: 전역에 노출.

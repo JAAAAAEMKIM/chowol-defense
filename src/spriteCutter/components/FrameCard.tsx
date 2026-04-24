@@ -10,9 +10,11 @@ interface Props {
   image: HTMLImageElement;
   used: boolean;
   onToggleUse: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
 }
 
-export function FrameCard({ id, index, cell, image, used, onToggleUse }: Props) {
+export function FrameCard({ id, index, cell, image, used, onToggleUse, onDuplicate, onDelete }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -53,14 +55,26 @@ export function FrameCard({ id, index, cell, image, used, onToggleUse }: Props) 
       </div>
       <div className="meta">
         <span>#{index}</span>
-        <label onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            checked={used}
-            onChange={onToggleUse}
-          />
-          {' '}use
-        </label>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}
+             onPointerDown={(e) => e.stopPropagation()}
+             onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            title="복제"
+            onClick={onDuplicate}
+            style={{ padding: '0 6px', background: 'transparent', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 3, cursor: 'pointer', fontSize: 11 }}
+          >⊕</button>
+          <button
+            type="button"
+            title="삭제"
+            onClick={onDelete}
+            style={{ padding: '0 6px', background: 'transparent', border: '1px solid var(--border)', color: 'var(--danger)', borderRadius: 3, cursor: 'pointer', fontSize: 11 }}
+          >✕</button>
+          <label>
+            <input type="checkbox" checked={used} onChange={onToggleUse} />
+            {' '}use
+          </label>
+        </div>
       </div>
     </div>
   );

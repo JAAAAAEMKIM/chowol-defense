@@ -59,9 +59,9 @@ function SourcePicker({ onPick }: { onPick: (s: CutterSource) => void }) {
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 1, padding: 40 }}>
+    <div className="picker-wrap">
       <div style={{ maxWidth: 560, width: '100%' }}>
-        <h2 style={{ margin: '0 0 16px' }}>Sprite 선택</h2>
+        <h2 style={{ margin: '0 0 16px', textAlign: 'center' }}>✂ Sprite 선택</h2>
         <div className="form-group">
           <label>프로젝트 Asset 선택</label>
           <div style={{ display: 'flex', gap: 8 }}>

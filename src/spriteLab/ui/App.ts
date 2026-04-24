@@ -1,5 +1,5 @@
 import type { PreviewScene } from '../scene/PreviewScene';
-import { SPRITE_REGISTRY, listSlotsOf, getAnimation } from '../registry';
+import { getRegistry, listSlotsOf, getAnimation } from '../registry';
 import type { SpriteEntry } from '../registry/types';
 
 const LABELS: Record<string, string> = {
@@ -57,7 +57,7 @@ export class App {
       ['투사체', new Map()],
     ]);
 
-    for (const entry of SPRITE_REGISTRY) {
+    for (const entry of getRegistry()) {
       if (!this.matchesFilter(entry)) continue;
       const catKey = entry.kind === 'unit' ? '유닛' : '투사체';
       const group = (entry.kind === 'unit' ? entry.group : entry.group) ?? '기타';
@@ -237,7 +237,7 @@ export class App {
 
   private playCurrent(): void {
     if (!this.state.entryId || !this.state.slot) return;
-    const entry = SPRITE_REGISTRY.find((e) => e.id === this.state.entryId);
+    const entry = getRegistry().find((e) => e.id === this.state.entryId);
     if (!entry) return;
     const anim = getAnimation(entry, this.state.slot);
     if (!anim) return;

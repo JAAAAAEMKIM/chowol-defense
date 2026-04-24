@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import saveSpritePlugin from './scripts/vite-plugin-save-sprite';
 
 /**
  * Sprite Lab 전용 Vite 설정.
@@ -12,6 +13,7 @@ import { resolve } from 'node:path';
  */
 export default defineConfig({
   base: './',
+  plugins: [saveSpritePlugin()],
   publicDir: 'public',
   build: {
     outDir: 'dist-sprite-lab',

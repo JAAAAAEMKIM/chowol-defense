@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPlan, computeSheetSize } from '../frameBuilder';
+import { buildPlan, computeSheetSize, expandPingPong } from '../frameBuilder';
 import type { CellRect } from '../sliceMath';
 
 const CELLS: CellRect[] = [
@@ -48,6 +48,70 @@ describe('buildPlan', () => {
     ]);
     expect(plan.ordered).toHaveLength(1);
     expect(plan.ordered[0]).toBe(CELLS[0]);
+  });
+
+  it('supports duplicated cellIndex (same frame appears multiple times)', () => {
+    const plan = buildPlan(CELLS, [
+      { cellIndex: 0, used: true, order: 0 },
+      { cellIndex: 1, used: true, order: 1 },
+      { cellIndex: 0, used: true, order: 2 },  // cellIndex 0 복제
+    ]);
+    expect(plan.ordered).toHaveLength(3);
+    expect(plan.ordered[0]).toBe(CELLS[0]);
+    expect(plan.ordered[1]).toBe(CELLS[1]);
+    expect(plan.ordered[2]).toBe(CELLS[0]);
+  });
+});
+
+describe('expandPingPong', () => {
+  it('expands [0,1,2,3] to [0,1,2,3,2,1]', () => {
+    const result = expandPingPong([
+      { cellIndex: 0, used: true, order: 0 },
+      { cellIndex: 1, used: true, order: 1 },
+      { cellIndex: 2, used: true, order: 2 },
+      { cellIndex: 3, used: true, order: 3 },
+    ]);
+    expect(result.map((s) => s.cellIndex)).toEqual([0, 1, 2, 3, 2, 1]);
+  });
+
+  it('keeps 3-frame [0,1,2] as [0,1,2,1]', () => {
+    const result = expandPingPong([
+      { cellIndex: 0, used: true, order: 0 },
+      { cellIndex: 1, used: true, order: 1 },
+      { cellIndex: 2, used: true, order: 2 },
+    ]);
+    expect(result.map((s) => s.cellIndex)).toEqual([0, 1, 2, 1]);
+  });
+
+  it('returns as-is for <3 frames', () => {
+    const two = [
+      { cellIndex: 0, used: true, order: 0 },
+      { cellIndex: 1, used: true, order: 1 },
+    ];
+    expect(expandPingPong(two).map((s) => s.cellIndex)).toEqual([0, 1]);
+    const one = [{ cellIndex: 0, used: true, order: 0 }];
+    expect(expandPingPong(one).map((s) => s.cellIndex)).toEqual([0]);
+  });
+
+  it('ignores used=false', () => {
+    const result = expandPingPong([
+      { cellIndex: 0, used: true, order: 0 },
+      { cellIndex: 1, used: false, order: 1 },
+      { cellIndex: 2, used: true, order: 2 },
+      { cellIndex: 3, used: true, order: 3 },
+    ]);
+    expect(result.map((s) => s.cellIndex)).toEqual([0, 2, 3, 2]);
+  });
+
+  it('orders are sequential (0..len-1)', () => {
+    const result = expandPingPong([
+      { cellIndex: 0, used: true, order: 0 },
+      { cellIndex: 1, used: true, order: 1 },
+      { cellIndex: 2, used: true, order: 2 },
+      { cellIndex: 3, used: true, order: 3 },
+    ]);
+    // buildPlan 이 order 기준 정렬하므로 strictly monotonic 이어야 함
+    expect(result.map((s) => s.order)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });
 

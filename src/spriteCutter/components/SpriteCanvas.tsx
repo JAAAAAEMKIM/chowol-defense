@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { CellRect } from '../core/sliceMath';
 
 interface Props {
@@ -7,9 +7,11 @@ interface Props {
   scale: number;
   onScaleChange?: (s: number) => void;
   showIndexes?: boolean;
+  /** crop overlay 등 추가 레이어를 image 위에 덮어쓸 때 사용. */
+  overlay?: ReactNode;
 }
 
-export function SpriteCanvas({ image, cells, scale, onScaleChange, showIndexes = true }: Props) {
+export function SpriteCanvas({ image, cells, scale, onScaleChange, showIndexes = true, overlay }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export function SpriteCanvas({ image, cells, scale, onScaleChange, showIndexes =
             </g>
           ))}
         </svg>
+        {overlay}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { SpriteCanvas } from '../components/SpriteCanvas';
 import { FrameThumbnails } from '../components/FrameThumbnails';
+import { CropRect } from '../components/CropRect';
 import { computeCells, type CellRect, type SliceSpec } from '../core/sliceMath';
 import type { CutterSource } from '../types';
 
@@ -118,7 +119,13 @@ export function SlicePhase({ source, spec, onSpecChange, onReset, onConfirm }: P
       </aside>
 
       <div className="stage">
-        <SpriteCanvas image={source.image} cells={cells} scale={scale} onScaleChange={setScale} />
+        <SpriteCanvas
+          image={source.image}
+          cells={cells}
+          scale={scale}
+          onScaleChange={setScale}
+          overlay={<CropRect spec={spec} onSpecChange={onSpecChange} scale={scale} />}
+        />
       </div>
 
       <aside className="panel right">

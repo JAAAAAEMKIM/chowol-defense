@@ -1,0 +1,34 @@
+{
+  "name": "deepball_attack",
+  "slot": "flight",
+  "frameWidth": 81,
+  "frameHeight": 82,
+  "frameCount": 4,
+  "endFrame": 3,
+  "fps": 10,
+  "loop": false,
+  "sheet": {
+    "width": 324,
+    "height": 82
+  },
+  "generatedAt": "2026-04-24T08:45:50.583Z",
+  "registryEntry": {
+    "kind": "projectile",
+    "id": "cut_deepball_attack",
+    "displayName": "deepball_attack (cut)",
+    "group": "커터 / 사용자",
+    "scale": 1,
+    "origin": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "flight": {
+      "sheetPath": "assets/sprites/cut/deepball_attack_flight.png",
+      "frameWidth": 81,
+      "frameHeight": 82,
+      "endFrame": 3,
+      "fps": 10,
+      "loop": false
+    }
+  }
+}

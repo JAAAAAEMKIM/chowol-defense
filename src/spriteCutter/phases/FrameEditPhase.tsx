@@ -6,7 +6,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, arrayMove, rectSortingStrategy } from '@dnd-kit/sortable';
 import { FrameCard } from '../components/FrameCard';
 import { AnimationPlayer } from '../components/AnimationPlayer';
-import { buildPlan, drawSheet, type FrameSelection } from '../core/frameBuilder';
+import { buildPlan, drawSheet, expandPingPong, type FrameSelection } from '../core/frameBuilder';
 import { saveSprite } from '../core/saveSprite';
 import type { CellRect } from '../core/sliceMath';
 import type { CutterSource } from '../types';
@@ -24,13 +24,16 @@ interface OrderedEntry {
 }
 
 export function FrameEditPhase({ source, cells, onBack }: Props) {
+  const idCounter = useRef(0);
+  const nextId = () => `e-${idCounter.current++}`;
   const [entries, setEntries] = useState<OrderedEntry[]>(() =>
-    cells.map((_, i) => ({ id: `cell-${i}`, cellIndex: i, used: true })),
+    cells.map((_, i) => { idCounter.current = Math.max(idCounter.current, i + 1); return { id: `e-${i}`, cellIndex: i, used: true }; }),
   );
   const [name, setName] = useState(source.label.replace(/\..+$/, '').replace(/[^a-z0-9_]/gi, '_').toLowerCase());
   const [slot, setSlot] = useState('flight');
   const [fps, setFps] = useState(10);
   const [loop, setLoop] = useState(true);
+  const [pingPong, setPingPong] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
@@ -51,16 +54,26 @@ export function FrameEditPhase({ source, cells, onBack }: Props) {
     }
   };
 
-  const toggleUse = (cellIndex: number) => {
-    setEntries((prev) => prev.map((e) => e.cellIndex === cellIndex ? { ...e, used: !e.used } : e));
+  const toggleUse = (id: string) => {
+    setEntries((prev) => prev.map((e) => e.id === id ? { ...e, used: !e.used } : e));
+  };
+  const duplicate = (id: string) => {
+    setEntries((prev) => {
+      const idx = prev.findIndex((e) => e.id === id);
+      if (idx === -1) return prev;
+      const copy = { ...prev[idx], id: nextId() };
+      return [...prev.slice(0, idx + 1), copy, ...prev.slice(idx + 1)];
+    });
+  };
+  const removeEntry = (id: string) => {
+    setEntries((prev) => prev.filter((e) => e.id !== id));
   };
 
-  const selections: FrameSelection[] = entries.map((e, i) => ({
-    cellIndex: e.cellIndex,
-    used: e.used,
-    order: i,
+  const baseSelections: FrameSelection[] = entries.map((e, i) => ({
+    cellIndex: e.cellIndex, used: e.used, order: i,
   }));
-  const plan = buildPlan(cells, selections);
+  const effectiveSelections = pingPong ? expandPingPong(baseSelections) : baseSelections;
+  const plan = buildPlan(cells, effectiveSelections);
 
   // Preview 업데이트
   useEffect(() => {
@@ -82,7 +95,7 @@ export function FrameEditPhase({ source, cells, onBack }: Props) {
     setSaveResult(null);
     const r = await saveSprite({
       name: name.trim(), slot: slot.trim() || 'flight', fps, loop,
-      sourceImage: source.image, cells, selections,
+      sourceImage: source.image, cells, selections: effectiveSelections,
       sourcePath: source.assetPath,
     });
     setSaving(false);
@@ -129,6 +142,13 @@ export function FrameEditPhase({ source, cells, onBack }: Props) {
             </select>
           </div>
         </div>
+        <div className="form-group" style={{ marginTop: 8 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={pingPong} onChange={(e) => setPingPong(e.target.checked)} />
+            <span>Ping-pong (0→1→2→3→2→1)</span>
+          </label>
+          <div className="helper">저장/미리보기에 자동 reverse append. 3프레임 미만은 그대로.</div>
+        </div>
 
         <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '12px 0' }} />
 
@@ -162,7 +182,9 @@ export function FrameEditPhase({ source, cells, onBack }: Props) {
                   cell={cells[e.cellIndex]}
                   image={source.image}
                   used={e.used}
-                  onToggleUse={() => toggleUse(e.cellIndex)}
+                  onToggleUse={() => toggleUse(e.id)}
+                  onDuplicate={() => duplicate(e.id)}
+                  onDelete={() => removeEntry(e.id)}
                 />
               ))}
             </div>

@@ -10,7 +10,7 @@
 import type { CellRect } from './sliceMath';
 
 export interface FrameSelection {
-  /** sliceMath.computeCells() 출력의 index. */
+  /** sliceMath.computeCells() 출력의 index. 복제된 entry 는 같은 cellIndex 공유. */
   cellIndex: number;
   used: boolean;
   /** 최종 sheet 에서의 order (0부터). used=false 이면 무시. */
@@ -21,29 +21,44 @@ export interface BuildPlan {
   /** 각 frame 이 차지하는 canvas cell 크기 (모든 cell 통일). */
   cellW: number;
   cellH: number;
-  /** 순서대로 정렬된 최종 frame rect 리스트 (원본 이미지 좌표). */
+  /** 순서대로 정렬된 최종 frame rect 리스트 (원본 이미지 좌표). 복제된 경우 같은 rect 가 여러 번 등장. */
   ordered: CellRect[];
 }
 
 /**
  * 선택/순서 상태로부터 sheet 빌드 plan 계산.
- * used=true 만 포함, order 로 정렬.
+ * - used=true 만 포함
+ * - order 로 정렬
+ * - **cellIndex 중복 허용** (frame 복제 지원)
  */
 export function buildPlan(
   cells: readonly CellRect[],
   selections: readonly FrameSelection[],
 ): BuildPlan {
-  const byIndex = new Map(selections.map((s) => [s.cellIndex, s]));
-  const used = cells
-    .map((c, i) => ({ cell: c, sel: byIndex.get(i) }))
-    .filter((e) => e.sel && e.sel.used)
-    .sort((a, b) => (a.sel!.order - b.sel!.order));
+  const used = selections
+    .filter((s) => s.used)
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((s) => cells[s.cellIndex])
+    .filter((c): c is CellRect => !!c);
 
   if (used.length === 0) return { cellW: 0, cellH: 0, ordered: [] };
+  const cellW = Math.max(...used.map((c) => c.w));
+  const cellH = Math.max(...used.map((c) => c.h));
+  return { cellW, cellH, ordered: used };
+}
 
-  const cellW = Math.max(...used.map((e) => e.cell.w));
-  const cellH = Math.max(...used.map((e) => e.cell.h));
-  return { cellW, cellH, ordered: used.map((e) => e.cell) };
+/**
+ * ping-pong 확장: [0,1,2,...,N-1] → [0,1,2,...,N-1, N-2, N-3, ..., 1].
+ * 양끝 (첫/마지막) 은 reverse append 시 제외해서 부드러운 왕복.
+ * 3프레임 미만이면 그대로 반환.
+ */
+export function expandPingPong(selections: readonly FrameSelection[]): FrameSelection[] {
+  const used = selections.filter((s) => s.used).slice().sort((a, b) => a.order - b.order);
+  if (used.length < 3) return used;
+  const middle = used.slice(1, -1).reverse();
+  const appended = middle.map((s, i) => ({ ...s, order: used.length + i }));
+  return [...used, ...appended];
 }
 
 /**

@@ -1,0 +1,34 @@
+{
+  "name": "flameshot",
+  "slot": "flight",
+  "frameWidth": 60,
+  "frameHeight": 63,
+  "frameCount": 18,
+  "endFrame": 17,
+  "fps": 10,
+  "loop": true,
+  "sheet": {
+    "width": 1080,
+    "height": 63
+  },
+  "generatedAt": "2026-04-24T08:47:23.592Z",
+  "registryEntry": {
+    "kind": "projectile",
+    "id": "cut_flameshot",
+    "displayName": "flameshot (cut)",
+    "group": "커터 / 사용자",
+    "scale": 1,
+    "origin": {
+      "x": 0.5,
+      "y": 0.5
+    },
+    "flight": {
+      "sheetPath": "assets/sprites/cut/flameshot_flight.png",
+      "frameWidth": 60,
+      "frameHeight": 63,
+      "endFrame": 17,
+      "fps": 10,
+      "loop": true
+    }
+  }
+}

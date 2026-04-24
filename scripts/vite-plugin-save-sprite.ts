@@ -46,6 +46,27 @@ export default function saveSpritePlugin(): Plugin {
         }
       });
 
+      // cut/ 폴더의 메타 JSON 모두 반환 — Sprite Lab 이 dynamic 로드에 사용
+      server.middlewares.use('/api/list-cut', async (_req, res) => {
+        const cutDir = path.join(process.cwd(), 'public/assets/sprites/cut');
+        try {
+          const items = await fs.readdir(cutDir).catch(() => [] as string[]);
+          const metas = [] as unknown[];
+          for (const name of items) {
+            if (!name.endsWith('.json')) continue;
+            try {
+              const txt = await fs.readFile(path.join(cutDir, name), 'utf8');
+              metas.push(JSON.parse(txt));
+            } catch { /* skip malformed */ }
+          }
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(metas));
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e));
+        }
+      });
+
       // 사용자가 로컬 PNG 업로드 시 참고용: public/assets 트리 반환
       server.middlewares.use('/api/list-assets', async (_req, res) => {
         const root = path.join(process.cwd(), 'public/assets');
