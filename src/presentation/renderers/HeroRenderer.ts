@@ -2,8 +2,7 @@ import Phaser from 'phaser';
 import type { GameController } from '../../domain/services/GameController';
 import type { GameEvent } from '../../domain/services/GameController';
 import { getHeroRenderConfig } from '../../domain/constants/HeroRenderConfig';
-import { LANES } from '../../config/Constants';
-import { LAYOUT as DOMAIN_LAYOUT } from '../../domain/constants/BalanceConstants';
+import { LANE_Y, LAYOUT as DOMAIN_LAYOUT } from '../../domain/constants/BalanceConstants';
 import type { SkillKey } from '../../domain/data/SkillData';
 import type { IRenderer } from './IRenderer';
 import type { EffectRenderer } from './EffectRenderer';
@@ -125,7 +124,7 @@ export class HeroRenderer implements IRenderer {
     const renderConfig = getHeroRenderConfig(heroType);
     const x = heroX !== undefined ? heroX : (DOMAIN_LAYOUT.wallX + DOMAIN_LAYOUT.heroXOffset);
 
-    this.heroSprite = this.scene.add.sprite(x, LANES.mid.y, renderConfig.idleTexture);
+    this.heroSprite = this.scene.add.sprite(x, LANE_Y.mid, renderConfig.idleTexture);
     this.heroSprite.setDepth(10);
     this.heroSprite.setScale(renderConfig.scale);
     this.heroSprite.setOrigin(0.5, renderConfig.feetOriginY ?? 0.75);

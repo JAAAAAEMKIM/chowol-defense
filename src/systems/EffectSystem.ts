@@ -2,6 +2,7 @@
 // GameScene과 PracticeScene에서 공통으로 사용
 
 import Phaser from 'phaser';
+import { LANE_Y } from '../domain/constants/BalanceConstants';
 
 export interface EffectConfig {
   scale?: number;
@@ -802,9 +803,8 @@ export class EffectSystem {
    * Knight Q - 대지 가르기 (3레인 동시 슬래시)
    */
   showKnightQEffect(x: number, _y: number, _targetLane: string): void {
-    // Convert lane to Y coordinates for all 3 lanes
-    const LANES = { top: { y: 200 }, middle: { y: 400 }, bottom: { y: 600 } };
-    const laneYs = [LANES.top.y, LANES.middle.y, LANES.bottom.y];
+    // Convert lane to Y coordinates for all 3 lanes (domain LANE_Y SSoT)
+    const laneYs = [LANE_Y.top, LANE_Y.mid, LANE_Y.bottom];
     // 3레인 동시 슬래시
     laneYs.forEach((laneY, index) => {
       this.scene.time.delayedCall(index * 50, () => {
@@ -1562,8 +1562,8 @@ export class EffectSystem {
    * Archer E - 관통 사격 (화려한 투사체 + 폭발 트레일)
    */
   showArcherEEffect(): void {
-    const LANES = { top: { y: 200 }, middle: { y: 400 }, bottom: { y: 600 } };
-    const laneYs = [LANES.top.y, LANES.middle.y, LANES.bottom.y];
+    // domain LANE_Y SSoT
+    const laneYs = [LANE_Y.top, LANE_Y.mid, LANE_Y.bottom];
     const screenWidth = this.scene.cameras.main.width;
     const shapes: ('dot' | 'cross' | 'star' | 'diamond')[] = ['dot', 'cross', 'star', 'diamond'];
 

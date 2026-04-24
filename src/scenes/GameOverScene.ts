@@ -1,49 +1,51 @@
 // Game Over Scene - Results & Leaderboard
+// task-006 Phase 6d (ADR-013): gameState singleton 의존 제거.
+// sessionStats / augments 는 scene.start payload 로 주입 (GameWorld.onGameEvent 'game_over').
 
 import Phaser from 'phaser';
 import { GAME_CONFIG, SCORE_CONFIG } from '../config/Constants';
-import { gameState } from '../managers/GameStateManager';
 import { eventManager } from '../managers/EventManager';
 import { storageManager } from '../managers/StorageManager';
-import type { SessionStats } from '../types/GameTypes';
+import type { SessionSnapshot, Augment, EnemyType } from '../domain/interfaces/types';
+
+interface GameOverInitData {
+  sessionStats: SessionSnapshot;
+  augments: Augment[];
+}
 
 export default class GameOverScene extends Phaser.Scene {
-  private stats!: SessionStats;
+  private stats!: SessionSnapshot;
+  private augments: Augment[] = [];
   private augmentCounts!: { silver: number; gold: number; platinum: number };
 
   constructor() {
     super({ key: 'GameOverScene' });
   }
 
-  create(): void {
-    this.stats = gameState.getSessionStats();
-    this.augmentCounts = this.calculateAugmentCounts();
+  init(data?: GameOverInitData): void {
+    if (!data?.sessionStats) {
+      throw new Error('[GameOverScene] init requires { sessionStats, augments } payload (ADR-013).');
+    }
+    this.stats = data.sessionStats;
+    this.augments = data.augments ?? [];
+  }
 
-    // Log session stats for analytics
+  create(): void {
+    this.augmentCounts = this.calculateAugmentCounts();
     this.logSessionStats();
 
     const centerX = GAME_CONFIG.WIDTH / 2;
 
-    // Background overlay
     this.add.rectangle(centerX, GAME_CONFIG.HEIGHT / 2, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT, 0x1a1a2e, 1);
 
-    // Title
     const title = this.add.text(centerX, 60, 'Game Over', {
-      font: 'bold 48px NeoDGM',
-      color: '#e74c3c',
+      font: 'bold 48px NeoDGM', color: '#e74c3c',
     });
     title.setOrigin(0.5, 0.5);
 
-    // Stats display
     this.createStatsDisplay(centerX);
-
-    // Leaderboard
     this.createLeaderboard(centerX);
-
-    // Buttons
     this.createButtons(centerX);
-
-    // Save score to local storage
     this.saveScore();
 
     eventManager.emit('ui:modal_opened', { modalType: 'gameover' });
@@ -51,18 +53,13 @@ export default class GameOverScene extends Phaser.Scene {
 
   private calculateAugmentCounts(): { silver: number; gold: number; platinum: number } {
     const counts = { silver: 0, gold: 0, platinum: 0 };
-    const augments = gameState.getAugments();
-
-    augments.forEach((augment) => {
-      counts[augment.tier] += 1;
-    });
-
+    this.augments.forEach((augment) => { counts[augment.tier] += 1; });
     return counts;
   }
 
   private logSessionStats(): void {
     console.log('=== SESSION ANALYTICS ===');
-    console.log('Time Survived:', this.formatTime(this.stats.timeSurvived));
+    console.log('Time Survived:', this.formatTime(this.stats.timeSurvivedMs));
     console.log('Final Score:', this.stats.finalScore.toLocaleString());
     console.log('Final Level:', this.stats.finalLevel);
     console.log('Kills by Type:', this.stats.killsByType);
@@ -77,8 +74,8 @@ export default class GameOverScene extends Phaser.Scene {
     const lineHeight = 35;
 
     const totalKills = Object.values(this.stats.killsByType).reduce((a, b) => a + b, 0);
-    const timeSurvivedFormatted = this.formatTime(this.stats.timeSurvived);
-    const isBreakthrough = this.stats.timeSurvived >= 600000; // 10 minutes
+    const timeSurvivedFormatted = this.formatTime(this.stats.timeSurvivedMs);
+    const isBreakthrough = this.stats.timeSurvivedMs >= 600000;
 
     const statsLines = [
       { label: 'Survival Time', value: timeSurvivedFormatted, color: isBreakthrough ? '#ffd700' : '#ffffff' },
@@ -88,66 +85,52 @@ export default class GameOverScene extends Phaser.Scene {
 
     statsLines.forEach((stat, index) => {
       const y = startY + index * lineHeight;
-
       const labelText = this.add.text(centerX - 100, y, stat.label, {
-        font: '22px NeoDGM',
-        color: '#aaaaaa',
+        font: '22px NeoDGM', color: '#aaaaaa',
       });
       labelText.setOrigin(1, 0.5);
-
       const valueText = this.add.text(centerX + 100, y, stat.value, {
-        font: 'bold 24px NeoDGM',
-        color: stat.color,
+        font: 'bold 24px NeoDGM', color: stat.color,
       });
       valueText.setOrigin(0, 0.5);
     });
 
-    // Kill breakdown
     let breakdownY = startY + statsLines.length * lineHeight + 20;
+    const safeKill = (k: EnemyType): number => this.stats.killsByType[k] ?? 0;
     const killTypes = [
-      { type: 'Basic', count: this.stats.killsByType.basic },
-      { type: 'Rush', count: this.stats.killsByType.rush },
-      { type: 'Tank', count: this.stats.killsByType.tank },
-      { type: 'Split', count: this.stats.killsByType.split },
+      { type: 'Basic', count: safeKill('basic') },
+      { type: 'Rush', count: safeKill('rush') },
+      { type: 'Tank', count: safeKill('tank') },
+      { type: 'Split', count: safeKill('split') },
     ];
 
     const breakdownText = killTypes.map(k => `${k.type}: ${k.count}`).join('  |  ');
     const breakdown = this.add.text(centerX, breakdownY, breakdownText, {
-      font: '16px NeoDGM',
-      color: '#888888',
+      font: '16px NeoDGM', color: '#888888',
     });
     breakdown.setOrigin(0.5, 0.5);
 
-    // Augments collected
     breakdownY += 30;
     const augmentText = `Augments: 🥈${this.augmentCounts.silver} 🥇${this.augmentCounts.gold} 💎${this.augmentCounts.platinum}`;
     const augmentDisplay = this.add.text(centerX, breakdownY, augmentText, {
-      font: '18px NeoDGM',
-      color: '#9b59b6',
+      font: '18px NeoDGM', color: '#9b59b6',
     });
     augmentDisplay.setOrigin(0.5, 0.5);
 
-    // Final score (big)
     const scoreY = breakdownY + 60;
     const scoreLabel = this.add.text(centerX, scoreY, 'Final Score', {
-      font: '24px NeoDGM',
-      color: '#ffffff',
+      font: '24px NeoDGM', color: '#ffffff',
     });
     scoreLabel.setOrigin(0.5, 0.5);
 
     const scoreValue = this.add.text(centerX, scoreY + 50, this.stats.finalScore.toLocaleString(), {
-      font: 'bold 56px NeoDGM',
-      color: '#ffd700',
-      stroke: '#000000',
-      strokeThickness: 3,
+      font: 'bold 56px NeoDGM', color: '#ffd700', stroke: '#000000', strokeThickness: 3,
     });
     scoreValue.setOrigin(0.5, 0.5);
 
-    // Breakthrough bonus indicator
     if (isBreakthrough) {
       const bonusText = this.add.text(centerX, scoreY + 95, `+${SCORE_CONFIG.BREAKTHROUGH_BONUS.toLocaleString()} 돌파 보너스!`, {
-        font: '18px NeoDGM',
-        color: '#ffd700',
+        font: '18px NeoDGM', color: '#ffd700',
       });
       bonusText.setOrigin(0.5, 0.5);
     }
@@ -157,18 +140,15 @@ export default class GameOverScene extends Phaser.Scene {
     const startY = 450;
 
     const title = this.add.text(centerX, startY, '🏆 Leaderboard', {
-      font: 'bold 24px NeoDGM',
-      color: '#ffffff',
+      font: 'bold 24px NeoDGM', color: '#ffffff',
     });
     title.setOrigin(0.5, 0.5);
 
-    // Load leaderboard from storage manager
     const leaderboard = storageManager.getLeaderboard();
 
     if (leaderboard.length === 0) {
       const emptyText = this.add.text(centerX, startY + 50, '아직 기록이 없습니다', {
-        font: '18px NeoDGM',
-        color: '#666666',
+        font: '18px NeoDGM', color: '#666666',
       });
       emptyText.setOrigin(0.5, 0.5);
     } else {
@@ -176,7 +156,7 @@ export default class GameOverScene extends Phaser.Scene {
       top5.forEach((entry, index) => {
         const y = startY + 40 + index * 30;
         const isCurrentScore = entry.score === this.stats.finalScore &&
-                              Math.abs(entry.surviveTime - this.stats.timeSurvived) < 1000;
+                              Math.abs(entry.surviveTime - this.stats.timeSurvivedMs) < 1000;
         const color = isCurrentScore ? '#ffd700' : '#ffffff';
 
         const rankText = `${index + 1}.`;
@@ -185,8 +165,7 @@ export default class GameOverScene extends Phaser.Scene {
         const timeText = this.formatTime(entry.surviveTime);
 
         const line = this.add.text(centerX, y, `${rankText} ${nameText.padEnd(12)} ${scoreText.padStart(10)} (${timeText})`, {
-          font: '18px NeoDGM',
-          color,
+          font: '18px NeoDGM', color,
         });
         line.setOrigin(0.5, 0.5);
       });
@@ -196,13 +175,11 @@ export default class GameOverScene extends Phaser.Scene {
   private createButtons(centerX: number): void {
     const y = GAME_CONFIG.HEIGHT - 60;
 
-    // Retry button
     this.createButton(centerX - 120, y, 'RETRY', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('HeroSelectScene', { targetScene: 'GamePhaserScene' });
     });
 
-    // Menu button
     this.createButton(centerX + 120, y, 'MENU', () => {
       eventManager.emit('ui:modal_closed', { modalType: 'gameover' });
       this.scene.start('MenuScene');
@@ -218,9 +195,7 @@ export default class GameOverScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
 
     const label = this.add.text(0, 0, text, {
-      font: 'bold 20px NeoDGM',
-      color: '#1a1a2e',
-      fontStyle: 'bold',
+      font: 'bold 20px NeoDGM', color: '#1a1a2e', fontStyle: 'bold',
     });
     label.setOrigin(0.5, 0.5);
 
@@ -251,7 +226,7 @@ export default class GameOverScene extends Phaser.Scene {
     const totalKills = Object.values(this.stats.killsByType).reduce((a, b) => a + b, 0);
 
     const success = storageManager.saveScore(this.stats.finalScore, {
-      timeSurvived: this.stats.timeSurvived,
+      timeSurvived: this.stats.timeSurvivedMs,
       finalLevel: this.stats.finalLevel,
       totalKills,
       augmentCounts: this.augmentCounts,

@@ -193,9 +193,10 @@ export default class HeroSelectScene extends Phaser.Scene {
 
     eventManager.emit('hero:selected', { heroId });
 
-    // Start the target scene with selected hero
+    // task-006 Phase 6d (ADR-013): UIScene launch 경로를 target scene.create() 으로 이관.
+    // 여기서는 target scene 만 start. UIScene 은 target 의 create() 에서
+    // `this.scene.launch('UIScene', { world: this })` 로 안전하게 주입된다.
     this.scene.start(this.targetScene, { heroType: heroId, selectedHero: heroId });
-    this.scene.launch('UIScene');
   }
 
   private createButton(x: number, y: number, text: string, callback: () => void): Phaser.GameObjects.Container {

@@ -3,7 +3,7 @@
 
 import Phaser from 'phaser';
 import { GameController } from '../domain/services/GameController';
-import { GAME_CONFIG, LANES, LANE_ORDER, LAYOUT } from '../config/Constants';
+import { GAME_CONFIG, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { SILVER_AUGMENTS, GOLD_AUGMENTS, PLATINUM_AUGMENTS } from '../domain/data/AugmentData';
 import { getSkill } from '../domain/data/SkillData';
 import type { SkillKey } from '../domain/data/SkillData';
@@ -54,7 +54,7 @@ export class PracticeWorld extends BaseGameWorld {
     this.hitCount = 0;
     this.activeAugments.clear();
     this.scrollY = 0;
-    this.isPaused = false;
+    this.isPausedState = false;
     this.totalKills = 0;
     this.statValueTexts = new Map();
     this.augmentButtons = new Map();
@@ -156,9 +156,10 @@ export class PracticeWorld extends BaseGameWorld {
     const graphics = this.add.graphics();
     graphics.setDepth(1);
 
+    const lm = this.gameController.getLaneManager();
     graphics.lineStyle(2, 0x555555, 0.5);
-    graphics.lineBetween(0, LANES.top.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.top.y + LAYOUT.GAME_AREA_PX / 6);
-    graphics.lineBetween(0, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, LANES.mid.y + LAYOUT.GAME_AREA_PX / 6);
+    graphics.lineBetween(0, lm.laneY('top') + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, lm.laneY('top') + LAYOUT.GAME_AREA_PX / 6);
+    graphics.lineBetween(0, lm.laneY('mid') + LAYOUT.GAME_AREA_PX / 6, GAME_CONFIG.WIDTH, lm.laneY('mid') + LAYOUT.GAME_AREA_PX / 6);
   }
 
   protected createWall(): void {
@@ -194,6 +195,9 @@ export class PracticeWorld extends BaseGameWorld {
 
   create() {
     super.create();
+
+    // task-006 Phase 6d (ADR-013): PracticeWorld 도 자체 HUD 구성 — UIScene 은 launch 하지 않는다.
+    // 연습 모드는 자체 HUD 를 사용하므로 UIScene 오버레이는 오히려 방해. (task-005 notepad 2026-02-23 이슈에 대한 확정 답)
 
     // Dummies
     this.createDummies();

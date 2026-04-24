@@ -22,7 +22,12 @@ tasks/
 |---|------|------|------|
 | 001 | 아키텍처 리팩토링 R1~R8 | ✅ 완료 (2026-04-23) | [prd](task-001/prd.md) · [adr](task-001/adr.md) |
 | 002 | Legacy Migration Phase 1 (LANES.y 치환 / UIScene 등록 / MED-2) | ✅ 완료 (2026-04-23) | [prd](task-002/prd.md) |
-| 003+ | Legacy Migration Phase 2 (GameStateManager/DataManager 마이그레이션) | 📋 계획 | 미생성 |
+| 003 | LANES 전수 제거 + EffectSystem 지뢰 수정 + LocationService 정리 | ✅ 완료 (2026-04-23) | [prd](task-003/prd.md) · [adr](task-003/adr.md) |
+| 004 | DataManager 해체 (α) + STAT_UPGRADES domain 단일화 (GDD 준수 복원) | ✅ 완료 (2026-04-23) | [prd](task-004/prd.md) · [adr](task-004/adr.md) |
+| 005 | entities/objects/GraphicService 빈 스텁화 + register* API 제거 + `level_up_choices_offered` 이벤트 신설 | ✅ 완료 (2026-04-23) | [prd](task-005/prd.md) · [adr](task-005/adr.md) |
+| 006 | GameStateManager 해체 + UIScene World API (IWorld 주입) + pause('GameScene') 지뢰 해소 (6a~6f) | ✅ 완료 (2026-04-23) | [prd](task-006/prd.md) · [adr](task-006/adr.md) |
+| 007 | 최종 정리: LevelUpEventFlow 회귀 수정 + 테스트 이관 매트릭스 + GSM/DataManager rm + entities/behaviors/data/objects rmdir + ADR-012 갱신 + ADR-016 + regression snapshot + **pre-commit hotfix C1~C4 (HUD 이중 제거 · dead event 청소 · 초기 pause · state 일관화)** | ✅ 완료 (2026-04-24) | [prd](task-007/prd.md) · [adr](task-007/adr.md) · [hotfix](task-007/artifacts/c1-c4-cleanup.md) |
+| 008 | Post-Migration Cleanup: UIScene lingering · eventManager 완전 단일화 · Wave/Breakthrough domain SSoT 복원 · GameTypes/Constants/services/ui dead code · VRAM/성능 수정 | 📋 계획 | [prd](task-008/prd.md) |
 
 ## 전체 아키텍처(횡단) 문서
 

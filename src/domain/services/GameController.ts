@@ -12,7 +12,7 @@ import { AugmentService } from './AugmentService';
 import { AugmentEffectProcessor } from './AugmentEffectProcessor';
 import { LaneManager } from './LaneManager';
 import { GATE, LAYOUT } from '../constants/BalanceConstants';
-import type { HeroType, Lane, EnemyType, Augment } from '../interfaces/types';
+import type { HeroType, Lane, EnemyType, Augment, StatUpgrade } from '../interfaces/types';
 import type { IEnemyBehavior } from '../interfaces/IEnemyBehavior';
 import type { IEnemyActionContext } from '../interfaces/IEnemyActionContext';
 import { getSkillsForHero } from '../data/SkillData';
@@ -32,6 +32,9 @@ export type GameEvent =
   | { type: 'enemy_killed'; enemyId: string; enemyType: EnemyType; xp: number; score: number }
   | { type: 'gate_damaged'; damage: number; remainingHp: number }
   | { type: 'level_up'; newLevel: number; isMilestone: boolean }
+  // task-005 / ADR-015: UI 레벨업 모달용 stat-upgrade 후보를 domain 이벤트로 제공한다.
+  // level_up 직후 동일 tick 에서 emit 된다 (UI 는 이 이벤트 단독 구독만으로 모달 표시 가능).
+  | { type: 'level_up_choices_offered'; newLevel: number; isMilestone: boolean; choices: StatUpgrade[] }
   | { type: 'game_over'; finalScore: number; timeSurvivedMs: number }
   | { type: 'enemy_split'; parentId: string; childIds: string[] }
   | { type: 'lane_shift'; enemyId: string; toLane: Lane }
@@ -152,6 +155,28 @@ export class GameController {
   getCooldownMultiplier(): number { return this.augmentProcessor.getCooldownMultiplier(); }
   getDamageDealt(): number { return this.heroCombat.getTotalDamageDealt(); }
   resetDamageTracking(): void { this.heroCombat.resetDamageTracking(); }
+  /** kill count map (EnemyType → count). task-006 SessionSnapshot 용. */
+  getKillCount(): Readonly<Record<string, number>> { return this.killCount; }
+
+  // === task-006 6a: IWorld 가 UI 로부터 받는 쓰기 명령 ===
+
+  /**
+   * 레벨업 모달 선택의 domain 경로.
+   * - 'gateHp' → Gate.addMaxHp(value)
+   * - 'xpGain' → 무시 (AugmentEffectProcessor 경로가 XP multiplier 담당; stat upgrade 로는 무시)
+   * - 그 외 → HeroModel.applyStat(stat, value, isPercent)
+   */
+  applyStatUpgrade(upgrade: StatUpgrade): void {
+    if (upgrade.stat === 'gateHp') {
+      this.gate.addMaxHp(upgrade.value);
+      return;
+    }
+    if (upgrade.stat === 'xpGain') {
+      // StatUpgrade 경로는 xpGain 을 처리하지 않는다 (augment 가 담당).
+      return;
+    }
+    this.hero.applyStat(upgrade.stat, upgrade.value, upgrade.isPercent);
+  }
 
   spawnDummy(lane: Lane): string {
     const dummyId = `dummy_${lane}_${this.elapsedMs}_${this.projectileSystem.consumeNextProjectileId()}`;
@@ -319,6 +344,14 @@ export class GameController {
     if (xpResult.levelsGained > 0) {
       this.level = xpResult.newLevel;
       events.push({ type: 'level_up', newLevel: this.level, isMilestone: xpResult.milestoneReached });
+      // ADR-015: UI 가 레벨업 모달을 띄울 수 있도록 후보 3개를 payload 에 포함한 별도 이벤트를 즉시 emit.
+      const choices = this.xpService.generateStatUpgradeChoices(3);
+      events.push({
+        type: 'level_up_choices_offered',
+        newLevel: this.level,
+        isMilestone: xpResult.milestoneReached,
+        choices,
+      });
     }
 
     const type = enemy.type;

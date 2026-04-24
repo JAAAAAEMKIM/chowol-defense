@@ -1,6 +1,10 @@
 // Typed Event Definitions
 
-import type { Augment, EnemyType, StatUpgrade } from './GameTypes';
+import type { Augment, EnemyType } from './GameTypes';
+// StatUpgrade는 domain(GDD SSoT)이 canonical. legacy ./GameTypes는 stat 필드를
+// keyof HeroStats|'gateHp'|'xpGain'으로 과도하게 좁혀두어 domain과 호환되지 않음.
+// task-007에서 GameTypes 전체를 domain으로 이관 예정.
+import type { StatUpgrade } from '../domain/interfaces/types';
 
 // All game events with their payload types
 export interface GameEvents {

@@ -2,7 +2,6 @@
 
 import Phaser from 'phaser';
 import { audioManager } from '../managers/AudioManager';
-import { dataManager } from '../managers/DataManager';
 import { COLORS } from '../config/Constants';
 
 export default class BootScene extends Phaser.Scene {
@@ -404,15 +403,16 @@ export default class BootScene extends Phaser.Scene {
     graphics.destroy();
   }
 
-  async create(): Promise<void> {
+  create(): void {
     // Create animations
     this.createAnimations();
 
     // Initialize audio manager
     audioManager.init(this);
 
-    // Load balance data from JSON
-    await dataManager.initialize();
+    // Balance data is now statically imported from domain/constants/BalanceConstants.
+    // BGM/assets are loaded by Phaser's preload pipeline (see preload()), so by the
+    // time create() runs, all assets are already in the cache. No async needed.
 
     // Transition to menu
     this.scene.start('MenuScene');

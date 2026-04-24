@@ -3,7 +3,6 @@
 import Phaser from 'phaser';
 import { GAME_CONFIG } from '../config/Constants';
 import { eventManager } from '../managers/EventManager';
-import { gameState } from '../managers/GameStateManager';
 
 export default class MenuScene extends Phaser.Scene {
   private howToPlayContainer!: Phaser.GameObjects.Container;
@@ -13,8 +12,8 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    // Reset game state when returning to menu
-    gameState.reset();
+    // task-006 Phase 6d: gameState.reset() 제거 — GameWorld/PracticeWorld 가 init 에서
+    // new GameController(...) 로 자연 리셋됨. 전역 state 가 없으므로 명시적 reset 불필요.
 
     const centerX = GAME_CONFIG.WIDTH / 2;
     const centerY = GAME_CONFIG.HEIGHT / 2;

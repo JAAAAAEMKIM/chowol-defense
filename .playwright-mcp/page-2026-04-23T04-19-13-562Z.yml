@@ -1,0 +1,56 @@
+- generic [ref=e2]:
+  - complementary [ref=e3]:
+    - generic [ref=e4]:
+      - heading "🎞 Sprite Lab" [level=1] [ref=e5]
+      - paragraph [ref=e6]: 애니메이션 프리뷰 / 개발자 도구
+    - textbox "검색 (이름/ID)" [ref=e8]
+    - navigation [ref=e9]
+  - main [ref=e10]:
+    - generic [ref=e11]:
+      - generic: 왼쪽에서 스프라이트를 선택하세요
+    - generic [ref=e14]:
+      - generic [ref=e16]: —
+      - generic [ref=e18]: 상태
+      - generic [ref=e19]:
+        - generic [ref=e20]: FPS 10
+        - slider [ref=e21]: "10"
+      - generic [ref=e22]:
+        - generic [ref=e23]: Scale 1.0x
+        - slider [ref=e24]: "2"
+      - generic [ref=e25]:
+        - generic [ref=e26] [cursor=pointer]:
+          - checkbox "Loop" [checked] [ref=e27]
+          - text: Loop
+        - generic [ref=e28] [cursor=pointer]:
+          - checkbox "Flip X" [ref=e29]
+          - text: Flip X
+        - generic [ref=e30] [cursor=pointer]:
+          - checkbox "Origin 표시" [ref=e31]
+          - text: Origin 표시
+        - generic [ref=e32] [cursor=pointer]:
+          - checkbox "BBox" [ref=e33]
+          - text: BBox
+        - generic [ref=e34] [cursor=pointer]:
+          - checkbox "어두운 배경" [checked] [ref=e35]
+          - text: 어두운 배경
+      - generic [ref=e36]:
+        - button "▶ 재생" [ref=e37] [cursor=pointer]
+        - button "⏸ 일시정지" [ref=e38] [cursor=pointer]
+        - button "◀▏ 이전" [ref=e39] [cursor=pointer]
+        - button "▏▶ 다음" [ref=e40] [cursor=pointer]
+      - generic [ref=e41]:
+        - generic [ref=e42]: 속도 프리셋
+        - generic [ref=e43]:
+          - button "1" [ref=e44] [cursor=pointer]
+          - button "4" [ref=e45] [cursor=pointer]
+          - button "8" [ref=e46] [cursor=pointer]
+          - button "10" [ref=e47] [cursor=pointer]
+          - button "15" [ref=e48] [cursor=pointer]
+          - button "24" [ref=e49] [cursor=pointer]
+          - button "30" [ref=e50] [cursor=pointer]
+          - button "60" [ref=e51] [cursor=pointer]
+      - generic [ref=e52]:
+        - generic [ref=e53]: Frame 0 / 0
+        - slider [disabled] [ref=e54]: "0"
+      - group [ref=e55]:
+        - generic "메타데이터" [ref=e56] [cursor=pointer]

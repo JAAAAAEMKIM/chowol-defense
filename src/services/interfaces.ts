@@ -1,9 +1,13 @@
 // Service Interfaces - 관심사별 분리된 서비스 인터페이스
 // Scene 직접 참조 금지 - 필요한 기능을 interface로 주입
+//
+// task-005 정리: ITarget/IGraphicService/IEffectService/IDamageService/IProjectileService/ITargetService
+// 은 전부 레거시 entities 계층 전용이었고 entities 빈 스텁화로 고아가 됨. 해당 선언 및 Effect/Projectile
+// import 를 모두 제거한다. Phaser 추상화 인터페이스(ITimer/ITween/IGameObjectFactory 등) 는 presentation
+// 계층이 잠재적으로 재사용 가능하므로 유지. ICollisionService 는 src/services/CollisionService.ts 와
+// 쌍을 이루므로 유지. 완전한 파일 제거는 task-007 에서 재검토.
 
 import type { Lane } from '../types/GameTypes';
-import type { Effect } from '../objects/Effect';
-import type { Projectile } from '../objects/Projectile';
 
 // =====================================================
 // Phaser 기능 추상화 인터페이스
@@ -130,111 +134,33 @@ export interface IAnims {
 }
 
 // =====================================================
-// 도메인 인터페이스
+// 도메인 인터페이스 (잔여)
 // =====================================================
+//
+// 주의: 과거 이 섹션에 있던 아래 인터페이스들은 전부 entities 전용이었고 task-005 에서 제거됨:
+//   - ITarget / IEffectService / IDamageService / IProjectileService / ITargetService / IGraphicService
+// 현재 남은 ICollisionService 는 presentation/CollisionService 와 쌍을 이루며 사용된다.
+// ILocationService 는 task-003 에서 이미 제거됨 (LaneManager.laneY() 로 일원화).
 
 /**
- * 적 타겟 인터페이스
+ * 간이 타겟 뷰 (충돌 서비스 전용). 과거 ITarget 을 대체하는 좁은 인터페이스.
+ * domain EnemyModel 의 일부 필드만 노출한다.
  */
-export interface ITarget {
+export interface ICollisionTarget {
   x: number;
   y: number;
-  hp: number;
-  maxHp: number;
   lane: Lane;
   active: boolean;
 }
 
-// =====================================================
-// 도메인 서비스 인터페이스
-// =====================================================
-
 /**
- * 이펙트 서비스 - 시각 효과 담당
- */
-export interface IEffectService {
-  showSlash(from: { x: number; y: number }, to: { x: number; y: number }): void;
-  showLightning(x: number, y: number): void;
-  showDamageNumber(x: number, y: number, damage: number, isCrit: boolean): void;
-  showImpact(x: number, y: number, config?: { scale?: number; tint?: number }): void;
-  showExplosion(x: number, y: number, radius?: number): void;
-  darkenBackground(duration: number): void;
-
-  // 스킬 이펙트
-  showKnightQEffect(x: number, y: number, lane: string): void;
-  showKnightWEffect(x: number, y: number): void;
-  showKnightEEffect(laneY: number): void;
-  showKnightREffect(): void;
-  showArcherQEffect(x: number, y: number, targetX?: number, targetY?: number): void;
-  showArcherWEffect(x: number, y: number): void;
-  showArcherEEffect(): void;
-  showArcherREffect(): void;
-}
-
-/**
- * 피해 서비스 - 피해 적용 담당
- */
-export interface IDamageService {
-  applyDamage(target: ITarget, damage: number, isCrit: boolean): void;
-  applyMagicEffects(target: ITarget, damage: number, isCrit: boolean, attackCount: number): void;
-}
-
-/**
- * 투사체 서비스 - 투사체 발사 담당
- */
-export interface IProjectileService {
-  // Projectile 객체 기반 (새 API)
-  fire?(projectile: Projectile): void;
-
-  // 기존 API (호환성)
-  fireBasic(fromX: number, fromY: number, target: ITarget, damage: number, isCrit: boolean): void;
-  fireWithAugment(fromX: number, fromY: number, target: ITarget, lane: Lane, damage: number, isCrit: boolean): boolean;
-  createPiercingProjectile(lane: Lane, damage: number, onHit: (target: ITarget) => void): void;
-}
-
-/**
- * 타겟 서비스 - 적 탐색 담당
- */
-export interface ITargetService {
-  findNearestEnemy(): ITarget | null;
-  findEnemiesInMeleeRange(range: number): ITarget[];
-  findEnemiesInLane(lane: Lane): ITarget[];
-  getAllEnemies(): ITarget[];
-}
-
-/**
- * 그래픽 서비스 - Effect 객체 렌더링
- */
-export interface IGraphicService {
-  render(effect: Effect): void;
-  showDamageNumber(x: number, y: number, damage: number, isCrit: boolean): void;
-  shakeCamera(duration: number, intensity: number): void;
-  flashScreen(color: number, alpha: number, duration: number): void;
-  darkenBackground(duration: number): void;
-}
-
-/**
- * 충돌 서비스 - 충돌 감지 담당
+ * 충돌 서비스 - 충돌 감지 담당 (presentation/CollisionService 와 쌍)
  */
 export interface ICollisionService {
-  distance(x: number, y: number, target: ITarget): number;
-  checkCircleCollision(x: number, y: number, radius: number, target: ITarget): boolean;
-  findInRadius(x: number, y: number, radius: number, targets: ITarget[]): ITarget[];
-  findNearest(x: number, y: number, targets: ITarget[]): ITarget | null;
-  filterByLane(targets: ITarget[], lane: Lane): ITarget[];
-  findInMeleeRange(heroX: number, heroY: number, range: number, targets: ITarget[]): ITarget[];
-}
-
-/**
- * 위치 서비스 - 좌표/레인 관련
- */
-export interface ILocationService {
-  getLaneY(lane: Lane): number;
-  getScreenWidth(): number;
-  getScreenHeight(): number;
-  isOutOfBounds(x: number, y: number, margin?: number): boolean;
-  distance(x1: number, y1: number, x2: number, y2: number): number;
-  angle(x1: number, y1: number, x2: number, y2: number): number;
-  lerp(start: number, end: number, t: number): number;
-  getArcPosition(startX: number, startY: number, endX: number, endY: number, t: number, arcHeight?: number): { x: number; y: number };
+  distance(x: number, y: number, target: ICollisionTarget): number;
+  checkCircleCollision(x: number, y: number, radius: number, target: ICollisionTarget): boolean;
+  findInRadius(x: number, y: number, radius: number, targets: ICollisionTarget[]): ICollisionTarget[];
+  findNearest(x: number, y: number, targets: ICollisionTarget[]): ICollisionTarget | null;
+  filterByLane(targets: ICollisionTarget[], lane: Lane): ICollisionTarget[];
+  findInMeleeRange(heroX: number, heroY: number, range: number, targets: ICollisionTarget[]): ICollisionTarget[];
 }

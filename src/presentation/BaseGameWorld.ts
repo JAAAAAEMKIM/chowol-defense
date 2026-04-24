@@ -7,6 +7,17 @@ import type { GameEvent } from '../domain/services/GameController';
 import { GAME_CONFIG, LANE_ORDER, LAYOUT } from '../config/Constants';
 import { LAYOUT as DOMAIN_LAYOUT } from '../domain/constants/BalanceConstants';
 import type { SkillKey } from '../domain/data/SkillData';
+import type {
+  Augment,
+  StatUpgrade,
+  HeroSnapshot,
+  GateSnapshot,
+  SessionSnapshot,
+  Lane,
+  HeroType,
+  EnemyType,
+} from '../domain/interfaces/types';
+import type { IWorld, WorldEventListener } from './interfaces/IWorld';
 
 import { EffectRenderer } from './renderers/EffectRenderer';
 import { EnemyRenderer } from './renderers/EnemyRenderer';
@@ -14,7 +25,7 @@ import { ProjectileRenderer } from './renderers/ProjectileRenderer';
 import { HeroRenderer } from './renderers/HeroRenderer';
 import type { IRenderer } from './renderers/IRenderer';
 
-export abstract class BaseGameWorld extends Phaser.Scene {
+export abstract class BaseGameWorld extends Phaser.Scene implements IWorld {
   // Domain
   protected gameController!: GameController;
 
@@ -29,8 +40,16 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   protected wallGraphics!: Phaser.GameObjects.Graphics;
 
   // State
-  protected isPaused: boolean = false;
+  protected isPausedState: boolean = false;
   protected totalKills: number = 0;
+
+  // task-006 6a: UI (UIScene, Skill/StatsPanel) 가 구독하는 domain event listener 버스.
+  // BaseGameWorld.update() 의 event fan-out 에서 호출된다.
+  private worldListeners: Set<WorldEventListener> = new Set();
+
+  // IWorld.isPaused() 메서드 시그니처 확보 — 기존 protected 필드는 isPausedState 로 리네임.
+  // 서브클래스는 `this.isPausedState` 를 직접 set/get 한다.
+  isPaused(): boolean { return this.isPausedState; }
 
   // Subclass compat: proxy getters for hero state used by GameWorld/PracticeWorld.
   // HeroRenderer is instantiated in create(); Phaser calls init() BEFORE create(),
@@ -75,7 +94,7 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (!this.gameController || this.gameController.isGameOver() || this.isPaused) return;
+    if (!this.gameController || this.gameController.isGameOver() || this.isPausedState) return;
 
     const result = this.gameController.tick(delta);
     const elapsedMs = result.elapsedMs;
@@ -89,6 +108,8 @@ export abstract class BaseGameWorld extends Phaser.Scene {
       }
       // Fanout to renderers
       for (const r of this.renderers) r.handleEvent(ev);
+      // task-006 6a: fan-out to UI subscribers (UIScene/SkillPanel/StatsPanel via IWorld).
+      for (const listener of this.worldListeners) listener(ev);
       // totalKills tracking
       if (ev.type === 'enemy_killed') this.totalKills++;
     }
@@ -457,5 +478,166 @@ export abstract class BaseGameWorld extends Phaser.Scene {
   shutdown(): void {
     for (const r of this.renderers) r.destroy();
     this.renderers = [];
+    this.worldListeners.clear();
+  }
+
+  // =============================================
+  // IWorld IMPLEMENTATION (task-006 6a)
+  // =============================================
+
+  isReady(): boolean {
+    return !!this.gameController;
+  }
+
+  isGameOver(): boolean {
+    return !!this.gameController && this.gameController.isGameOver();
+  }
+
+  getLevel(): number {
+    return this.gameController?.getLevel() ?? 1;
+  }
+
+  getXP(): number {
+    return this.gameController?.getXP() ?? 0;
+  }
+
+  getXPToNextLevel(): number {
+    return this.gameController?.getXPToNext() ?? 0;
+  }
+
+  getScore(): number {
+    return this.gameController?.getScore() ?? 0;
+  }
+
+  getTime(): number {
+    return this.gameController?.getElapsedMs() ?? 0;
+  }
+
+  laneY(lane: Lane): number {
+    return this.gameController.getLaneManager().laneY(lane);
+  }
+
+  getHeroType(): HeroType {
+    return this.gameController.getHeroType();
+  }
+
+  getHeroSnapshot(): HeroSnapshot {
+    const hero = this.gameController.getHero();
+    const stats = hero.getStats();
+    return {
+      heroType: hero.heroType,
+      hp: stats.hp,
+      maxHp: stats.maxHp,
+      atk: hero.getEffectiveAtk(),
+      atkSpeed: hero.getEffectiveAtkSpeed(),
+      critChance: stats.critChance,
+      critDamage: stats.critDamage,
+      def: stats.def,
+      range: stats.range,
+      lane: hero.getLane(),
+      cooldowns: {
+        Q: hero.getCooldown('Q'),
+        W: hero.getCooldown('W'),
+        E: hero.getCooldown('E'),
+        R: hero.getCooldown('R'),
+      },
+    };
+  }
+
+  getGateSnapshot(): GateSnapshot {
+    const gate = this.gameController.getGate();
+    return {
+      hp: gate.getHp(),
+      maxHp: gate.getMaxHp(),
+      isDestroyed: gate.isDestroyed(),
+    };
+  }
+
+  getSessionSnapshot(): SessionSnapshot {
+    const killCount = this.gameController.getKillCount();
+    const killsByType: Record<EnemyType, number> = {
+      basic: killCount.basic ?? 0,
+      rush: killCount.rush ?? 0,
+      tank: killCount.tank ?? 0,
+      split: killCount.split ?? 0,
+      split_child: killCount.split_child ?? 0,
+      shifter: killCount.shifter ?? 0,
+      berserker: killCount.berserker ?? 0,
+      phantom: killCount.phantom ?? 0,
+      reflector: killCount.reflector ?? 0,
+      tunneler: killCount.tunneler ?? 0,
+      archer: killCount.archer ?? 0,
+      thrower: killCount.thrower ?? 0,
+    };
+    const augments = this.gameController.getAugmentService().getAugments();
+    return {
+      finalScore: this.gameController.getScore(),
+      timeSurvivedMs: this.gameController.getElapsedMs(),
+      finalLevel: this.gameController.getLevel(),
+      killsByType,
+      augmentsChosen: augments.map((a) => a.id),
+      causeOfDeath: 'gate_destroyed',
+    };
+  }
+
+  getAugmentSnapshot(): readonly Augment[] {
+    return this.gameController.getAugmentService().getAugments();
+  }
+
+  getSkillCooldown(key: SkillKey): number {
+    return this.gameController.getHero().getCooldown(key);
+  }
+
+  getCooldownMultiplier(): number {
+    return this.gameController.getCooldownMultiplier();
+  }
+
+  pause(): void {
+    if (this.isPausedState) return;
+    this.isPausedState = true;
+  }
+
+  resume(): void {
+    if (!this.isPausedState) return;
+    this.isPausedState = false;
+  }
+
+  moveHeroUp(): void {
+    if (this.isPausedState || this.isGameOver()) return;
+    if (this.heroRenderer?.isMovingLane) return;
+    this.gameController.moveHeroUp();
+    this.heroRenderer?.animateHeroMove();
+  }
+
+  moveHeroDown(): void {
+    if (this.isPausedState || this.isGameOver()) return;
+    if (this.heroRenderer?.isMovingLane) return;
+    this.gameController.moveHeroDown();
+    this.heroRenderer?.animateHeroMove();
+  }
+
+  useSkill(key: SkillKey): void {
+    if (this.isPausedState || this.isGameOver()) return;
+    this.tryUseSkill(key);
+  }
+
+  selectStatUpgrade(upgrade: StatUpgrade): void {
+    this.gameController.applyStatUpgrade(upgrade);
+  }
+
+  selectAugment(augment: Augment): void {
+    this.gameController.addAugment(augment);
+  }
+
+  removeAugment(id: string): void {
+    this.gameController.removeAugment(id);
+  }
+
+  on(listener: WorldEventListener): void {
+    this.worldListeners.add(listener);
+  }
+
+  off(listener: WorldEventListener): void {
+    this.worldListeners.delete(listener);
   }
 }

@@ -203,7 +203,8 @@ export class HeroCombatSystem {
   ): boolean {
     const entry = ctx.laneManager.getAllEnemies().get(nearest.id);
     if (entry && entry.behavior.isReflecting?.() === true) {
-      const gateDmg = ctx.gate.takeDamage(damage);
+      // task-005: gate_boost 증강 damage reduction 을 reflector 반사 경로에도 일관 적용.
+      const gateDmg = ctx.gate.takeDamage(damage, ctx.augment.getGateDamageReduction());
       ctx.events.push({ type: 'gate_damaged', damage: gateDmg, remainingHp: ctx.gate.getHp() });
       ctx.events.push({ type: 'enemy_damaged', enemyId: nearest.id, damage: 0, isCrit: false, remainingHp: nearest.model.getHp() });
       return true;

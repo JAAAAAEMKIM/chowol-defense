@@ -29,6 +29,9 @@ export const phaserConfig: Phaser.Types.Core.GameConfig = {
       debug: import.meta.env.DEV,
     },
   },
+  // task-006 Phase 6d (ADR-013): UIScene 은 자체 constructor 에서 `active: false, visible: false` 로 선언됨.
+  // - auto-start 방지: HeroSelect 종료 후 GameWorld.create() 가 `scene.launch('UIScene', { world: this })` 로 명시 활성화.
+  // - init data payload (world: IWorld) 를 받기 전에 create() 가 먼저 실행되어 crash 하는 race 를 차단.
   scene: [BootScene, MenuScene, StoryScene, HeroSelectScene, GameWorld, UIScene, GameOverScene, PracticeWorld],
   render: {
     pixelArt: false,

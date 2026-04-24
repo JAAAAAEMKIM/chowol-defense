@@ -158,16 +158,9 @@ export const LAYOUT = {
 // Lane System (within game area - bottom 70%)
 export type Lane = 'top' | 'mid' | 'bottom';
 
-// Game area: GAME_AREA_START_Y..(GAME_AREA_START_Y + GAME_AREA_PX). 3 visible lanes.
-// LANES.y values match domain/constants/BalanceConstants.LANE_Y (single source of truth).
+// LANES 는 domain BalanceConstants.LANE_Y 로 일원화됨 (2026-04-23 task-003)
 const LANE_HEIGHT_PX = Math.floor(LAYOUT.GAME_AREA_PX / 3);   // ~141px per lane
 const GAME_START = LAYOUT.GAME_AREA_START_Y;
-
-export const LANES: Record<Lane, { y: number; index: number }> = {
-  top:    { y: 287, index: 0 },
-  mid:    { y: 428, index: 1 },
-  bottom: { y: 569, index: 2 },
-} as const;
 
 export const LANE_ORDER: Lane[] = ['top', 'mid', 'bottom'];
 

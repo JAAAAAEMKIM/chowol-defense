@@ -181,3 +181,35 @@ export interface GameOverResult {
   augments: Augment[];
   cause: 'gate_destroyed';
 }
+
+// === World snapshot 타입 (task-006 ADR-013) ===
+// IWorld 가 UI 로 노출하는 읽기전용 스냅샷. UI 는 이 스냅샷만 읽고 절대 변이하지 않는다.
+
+export interface HeroSnapshot {
+  readonly heroType: HeroType;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly atk: number;
+  readonly atkSpeed: number;
+  readonly critChance: number;
+  readonly critDamage: number;
+  readonly def: number;
+  readonly range: number;
+  readonly lane: Lane;
+  readonly cooldowns: Readonly<Record<SkillKey, number>>;
+}
+
+export interface GateSnapshot {
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly isDestroyed: boolean;
+}
+
+export interface SessionSnapshot {
+  readonly finalScore: number;
+  readonly timeSurvivedMs: number;
+  readonly finalLevel: number;
+  readonly killsByType: Record<EnemyType, number>;
+  readonly augmentsChosen: readonly string[];
+  readonly causeOfDeath: 'gate_destroyed';
+}
